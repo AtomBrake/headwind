@@ -1,13 +1,7 @@
 package io.github.atombrake.headwind.ui
 
-import android.annotation.SuppressLint
-import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
-import android.os.VibrationEffect
-import android.os.Vibrator
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -70,7 +64,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationCompat
-import io.github.atombrake.headwind.R
 import io.github.atombrake.headwind.core.AppError
 import io.github.atombrake.headwind.core.FollowRoute
 import io.github.atombrake.headwind.core.OffRouteAlarm
@@ -311,9 +304,9 @@ internal fun RouteOutline(points: List<List<Double>>, modifier: Modifier) = Canv
 
 /** Off the route, back on it, and before a turn: the phone vibrates with the app open, else a notification, which the next one replaces. */
 internal object RouteAlerts {
-    private const val CHANNEL = "route"
     private const val TURN = 2
     private const val OFF = 3
+    private val channel = AlertChannel("route", "Route alerts", "The next turn of the route that you follow, and when you leave the route", NotificationCompat.CATEGORY_NAVIGATION)
 
     fun turn(context: Context, event: TurnAlarm.Event, units: Units) =
         say(context, TURN, event.words, "In ${units.nearby(event.metres)}.")
@@ -328,24 +321,6 @@ internal object RouteAlerts {
         context.getSystemService(NotificationManager::class.java)?.apply { cancel(TURN); cancel(OFF) }
     }
 
-    private fun say(context: Context, id: Int, title: String, text: String) {
-        if (MainActivity.inFront) {
-            @Suppress("DEPRECATION") val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 200, 120, 200), -1))
-            return
-        }
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Route alerts", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "The next turn of the route that you follow, and when you leave the route"
-            enableVibration(true)
-        })
-        @SuppressLint("NotificationPermission")                         // without it nothing shows, and the recording continues
-        fun show() = manager.notify(id, NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_recording).setContentTitle(title).setContentText(text)
-            .setCategory(NotificationCompat.CATEGORY_NAVIGATION).setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true)
-            .setContentIntent(PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).putExtra(MainActivity.TAB, Tab.Record.name).setAction("tab.Record"),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-            .build())
-        show()
-    }
+    private fun say(context: Context, id: Int, title: String, text: String) =
+        if (MainActivity.inFront) buzz(context) else channel.show(context, id, title, text)
 }

@@ -248,10 +248,8 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] **More about progress:** the card on the dashboard, a predicted finish time for an event (`SportEffort`), the FTP against its target, and a calorie goal that agrees with a weight target (`services/goal_model.py`).
   - [ ] **A log for strength:** nothing saves sets, reps or weights of an activity. Add exercises to an activity on the web, the iPhone and the Watch. Then a lift goal follows the best set, and the AI plans the progression from the lifted weights.
   - [ ] A week view of the calendar, and the export of a workout as a FIT workout file or `.zwo` for Garmin and Zwift.
-  - [ ] The Android and Wear OS apps, when they are available (**Android** below).
+  - [ ] The Wear OS app, when it is available (**Android** below).
 
-- [ ] **Readiness and the vitals of the night on Android.** The iPhone has them on the Recovery card of Overview (`ReadinessView` and `VitalsView` in `ios/Headwind/Overview/OverviewView.swift`). They come in `recovery` of `GET /api/v1/overview`: `readiness`, `readiness_word` (api 27), `readiness_reasons` and `vitals`.
-  - Show readiness only if there is no `bodyBattery`, with the name of Headwind.
 - [ ] **The figures of the night on a real iPhone and Watch.** The app sends the HRV of the night and the vitals (`HealthSync.vitals`, `nightWindows`). Only unit tests examined them, because a simulator has no sleep data. On the iPhone:
   - Set **Vitals in the night** to on, and accept the Health sheet. Compare a night with the Health app: breathing rate, blood oxygen, wrist temperature, breathing disturbances, HRV and the hours of sleep.
   - After the update, make sure that readiness uses the HRV of the night, and that the hours of sleep of the last weeks agree with the Health app.
@@ -409,9 +407,7 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] Upload it to `POST /api/v1/sensors` in the sidecar format that `services/sensors.py` reads (`client_id`, `fields` from `FIELDS`, `rows`, `mount`, `device`, `sensors_only`). Then the server attaches it to the activity that it overlaps. It shows on the phone sensor charts of the activity page, as the data of Android does.
   - [ ] Then put back the sidebar link, and "road roughness" in the README line on map types.
 
-- [ ] **Training in the Android app.** Use `GET /api/v1/training` (api 29, `services/phone_training.py`). The screens are in `ios/Headwind/Training/`, and the rules of a recording are in `ios/Shared/Training.swift`. `TrainingTests.swift` has the cases as numbers, with `training.json` and `training_pending.json` in the fixtures. The app must show the text that the server sends for a kind, a status or a metric that it does not know. The part for the recording comes after Record.
 - [ ] **Complications and tiles for Wear OS.** The Watch has **Record**, **Calories** and **Week's time** (`ios/HeadwindWatchWidgets/WatchWidgets.swift`, figures from `ios/Shared/WidgetFigures.swift`). They use `GET /api/v1/today` and `/overview` with the token of the watch, thus the server needs nothing new.
-- [ ] **Light, dark or automatic in the Android app.** The iPhone app has the selection in its Settings (`ios/Headwind/Core/Appearance.swift`), and keeps it on the phone. Text in a status colour needs a contrast of 4.5 to 1 or more in the two modes (`AppearanceTests`).
 
 ### Android
 

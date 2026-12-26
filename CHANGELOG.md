@@ -27,6 +27,12 @@
 - **You can turn off Gallery and Analytics** in **Settings → Features and sports**. Before, they were the only optional pages in the sidebar without a switch.
   - **Gallery** off: your photos and videos stay on the pages of your activities. The iPhone and Android apps do not show their gallery.
   - **Analytics** off: the dashboard keeps its totals, and its tiles open the list of activities on the dashboard.
+- **Training in the Android app,** as in the iPhone app. The **Training** tab has your form, the suggestions, and the planned workouts of this week and the next. The **Overview** is in the same tab. If Training is off on the server, the tab is the Overview, as before.
+  - Open a workout to see its steps. You can skip it, accept a suggestion and undo the change.
+  - **Start** opens the **Record** tab with the workout. During the recording, you see the step, what is left of it, its target and the next step. A sound and a vibration tell you when the step changes, also with the screen off.
+  - For a pace target, a gauge shows if you are in the target. The app cannot read sensors yet. Thus it shows a target in watts or heart rate without your own reading.
+- **Readiness and the vitals of the night in the Android app.** The **Recovery** card of **Overview** shows your readiness from Headwind, with what moved it, if there is no Body Battery from Garmin. It also tells you when a vital is out of your usual range.
+- **Light or dark in the Android app.** **Settings → Appearance** has **Auto**, **Light** and **Dark**. Auto follows the phone, as before. The text in orange, green and red is easier to read in the two modes.
 
 ### Changed
 - **The pages open immediately after an update.** Before, no page opened until Headwind corrected all your saved activities. Headwind now makes these corrections in the background, and a bar at the top of each page shows the progress.
@@ -73,7 +79,7 @@
 - **No false speed of 232 km/h from Strava files.** The iPhone app of Strava writes this speed in a FIT file when it does not know the speed. The speed chart showed it as spikes. Headwind now ignores it, and removes it from your saved activities. The top speed was already correct.
 - **On a phone, the menu opens in front of the map.** Before, on each page with a map, such as Segments, Heatmap or an activity, the map covered part of the open menu.
 - **iPhone:** on the page of an activity, a tap on a photo next to a wide photo could open the wide one.
-- **Android:** **To check** stays open when you turn the phone, or when it changes between light and dark.
+- **Android:** an activity and **To check** stay open when you turn the phone, or when it changes between light and dark.
 - **In a challenge with a target, the first athlete to reach the target wins.** Before, the standings used only the totals. Thus an athlete who reached the target later, and then did more, went ahead of the winner. This applies to distance, climbing, time and activities, for all sports.
   - The card shows the day on which each athlete reached the target. Athletes who reach it on the same day share the place. The others come after them, in the order of their totals.
   - The challenge continues until its last day, as before. Current and finished challenges with a target show the correct order after the update.

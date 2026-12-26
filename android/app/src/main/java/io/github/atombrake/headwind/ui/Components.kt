@@ -55,7 +55,7 @@ import kotlin.math.log10
 import kotlin.math.pow
 import kotlinx.coroutines.launch
 
-/** The colours that the web and the iPhone app use for good, behind and bad. */
+/** The colours that the web and the iPhone app use for good, behind and bad, on bars, dots and lines. Text has those of [LocalStatus]. */
 internal val GOOD = Color(0xFF2E9E4F)
 internal val BEHIND = Color(0xFFF08C00)
 internal val BAD = Color(0xFFE03131)

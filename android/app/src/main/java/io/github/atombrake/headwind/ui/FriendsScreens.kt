@@ -97,7 +97,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 /** Keeps a value over a turn of the phone, as JSON: a code is shown only once, so turning the phone mustn't lose it. */
-private fun <T : Any> jsonSaver(of: KSerializer<T>): Saver<T?, String> = Saver(
+internal fun <T : Any> jsonSaver(of: KSerializer<T>): Saver<T?, String> = Saver(
     save = { it?.let { v -> ApiClient.json.encodeToString(of, v) } },
     restore = { ApiClient.json.decodeFromString(of, it) },
 )

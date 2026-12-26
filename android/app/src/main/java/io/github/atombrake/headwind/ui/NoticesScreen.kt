@@ -72,7 +72,7 @@ private val Notice.icon: ImageVector
 private fun Notice.tint(): Color = when {
     hidden -> MaterialTheme.colorScheme.onSurfaceVariant
     level == "broken" -> MaterialTheme.colorScheme.error
-    level == "person" || level == "todo" -> Color(0xFFE08A00)
+    level == "person" || level == "todo" -> LocalStatus.current.caution
     else -> MaterialTheme.colorScheme.primary
 }
 

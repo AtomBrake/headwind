@@ -46,7 +46,7 @@ class DashboardTest : LiveServerTest() {
         val overview = runBlocking { api.get<Overview>("overview") }
         assumeTrue("The server needs activities", overview.groups.isNotEmpty())
         val group = overview.groups.first()
-        tab("Overview")
+        openOverview()
         waitForTag("group-${group.key}")
         compose.onNodeWithTag("choice-all").performClick()
         val count = group.totals.getValue("all").count

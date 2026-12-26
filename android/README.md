@@ -35,8 +35,8 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | Weight trend | ✓ | ✓ |
 | What the last weigh-in means, on the weight trend | ✓ | |
 | Overview: week, month, year and all time for each sport group, 12-week chart, latest recovery | ✓ | ✓ |
-| Readiness and the vitals in the night, on Overview | ✓ | |
-| Training: the form, suggestions and planned workouts, and a workout step by step in a recording | ✓ | |
+| Readiness and the vitals in the night, on Overview | ✓ | ✓ |
+| Training: the form, suggestions and planned workouts, and a workout step by step in a recording (on Android, heart rate and power targets show without your reading, because the app has no sensors yet) | ✓ | ✓ |
 | Share on an activity: a link that any person can open, or the GPX file; the current links, to send again or switch off | ✓ | ✓ |
 | Share on a saved route | ✓ | ✓ |
 | Follow a route: the next turn, the distance to go, the finish time, and alerts for a turn and off the route | ✓ | ✓ |
@@ -48,7 +48,7 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | Friends: make a code (QR code or text, when it runs out, a new one), add a friend from a code | ✓ | ✓ |
 | Health data (Apple Health on the iPhone, Health Connect on Android) | ✓ | |
 | Settings: server, athlete, units, unpair | ✓ | ✓ |
-| Light, dark or automatic in Settings | ✓ | |
+| Light, dark or automatic in Settings | ✓ | ✓ |
 | Move to the new address of the server | ✓ | ✓ |
 | Export logs in Settings: what the app did and why something failed, as a text file | ✓ | ✓ |
 | Watch (Apple Watch, Wear OS) | ✓ | |
@@ -114,6 +114,7 @@ These arguments are not the id of an activity:
 |---|---|
 | `hw_food` | `1` to run the food tests, which write to the food diary, or `online` to include a search and a barcode (Open Food Facts) |
 | `hw_record` | `1` to run the Record tests, which give the app positions in place of the GPS of the emulator, and make activities on the server. They also follow a route of the server, and add and remove a contact |
+| `hw_training` | `<ride id>,<other id>`: two planned workouts of today. The first is an indoor ride (`VirtualRide`) with three steps: **Warm-up** of 20 seconds, **Work** of 60 seconds with a target, and **Cool-down** of 60 seconds. The test discards its recording |
 | `hw_meal` | `ai` if a stand-in AI is behind the server, with the answers in `MealPhotoUITests.swift` |
 
 Start each `./gradlew` through `python3 ../scripts/one_at_a_time.py`. The builds and test runs on the same computer then wait for each other, and no Gradle daemon stays in memory ([docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md)).
@@ -164,6 +165,8 @@ Each function that comes from the iPhone app adds its own category (refer to "Lo
   - `RideRecorder`: the recording that runs, which belongs to the app and not to a screen. `Recording` has the rules of the iPhone app for the track, the time, the climb and the GPX file. Each point goes to a journal (`RideJournal`) at once, thus a stop of the app loses no more than the last second.
   - `RideStore`: the finished recordings and their uploads, each with a `client_id`, thus a second try makes no second activity. Each one belongs to the server that the phone was paired with.
   - `RouteFollow` and `Routes`: where you are along a route, the alerts, and the routes that the phone keeps.
+  - `Training`: the plan that the server sends, with a copy on the phone, and the steps of a workout during a recording (`WorkoutGuide`). The rules are those of `ios/Shared/Training.swift`. The phone can sleep during a recording. Thus the app keeps the processor on (`WAKE_LOCK`) while a workout runs, and the next step comes on time.
+  - `Appearance`: light, dark or automatic. The phone keeps the selection. For text in a status colour, use `LocalStatus` (`ui/Theme.kt`), which has a contrast of 4.5 to 1 or more in the two modes.
   - `LiveShare`: the live link of a recording. A problem with it never stops the recording.
   - `RecordingStarter`: the one way to start a recording, for the button, a shortcut and the tile. It never replaces a recording that runs.
   - `AppLog`: the log of the app (refer to **Logs**).

@@ -117,6 +117,8 @@ class RideRecorder(
         private set
     private var bikeId: Int? = null
     private var kitId: Int? = null
+    /** The planned workout that the recording is. */
+    private var workoutId: Int? = null
     private var onScreen = false
     private var lastLive = 0L
     private var ticking: Job? = null
@@ -177,7 +179,7 @@ class RideRecorder(
     }
 
     /** Nothing happens while a recovered recording waits, because the new journal would replace it ([startAfterSaving] saves it first). */
-    fun start(bike: Int? = null, kit: Int? = null) {
+    fun start(bike: Int? = null, kit: Int? = null, workout: Int? = null) {
         if (state != State.Idle || recovered != null) return
         val at = now()
         val id = UUID.randomUUID()
@@ -185,9 +187,10 @@ class RideRecorder(
         fixes = 0
         bikeId = bike.takeIf { sport.isRide }
         kitId = kit.takeIf { !sport.isRide }
+        workoutId = workout
         recordingId = id
         clock = ActiveClock.started(at)
-        journal.begin(at, sport, bikeId, kitId, id)
+        journal.begin(at, sport, bikeId, kitId, id, workoutId)
         leftOut = 0
         lastHeard = null
         state = State.Recording
@@ -209,10 +212,10 @@ class RideRecorder(
     }
 
     /** Start as the button does it: one that was cut off is saved first. If that fails, this throws and nothing starts. */
-    fun startAfterSaving(bikes: List<Bike>, kit: List<Kit>, keep: (ByteArray?, RideSummary, UUID) -> SavedRide) {
+    fun startAfterSaving(bikes: List<Bike>, kit: List<Kit>, workout: Int? = null, keep: (ByteArray?, RideSummary, UUID) -> SavedRide) {
         if (isRecording) return
         if (recovered != null) saveRecovered(keep)
-        start(Bike.pick(chosenBike, bikes, sport), Kit.pick(chosenKit, kit, sport))
+        start(Bike.pick(chosenBike, bikes, sport), Kit.pick(chosenKit, kit, sport), workout)
     }
 
     /** A timed session has no fixes in the journal, only how far it is. */
@@ -264,10 +267,10 @@ class RideRecorder(
         val id = recordingId ?: UUID.randomUUID()
         if (!sport.usesGps) {
             if (active < RideSummary.MINIMUM_SESSION_S) throw AppError.sessionTooShort
-            return keep(null, RideSummary.session(start, active, sport, bikeId, kitId), id)
+            return keep(null, RideSummary.session(start, active, sport, bikeId, kitId).copy(workoutId = workoutId), id)
         }
         if (tracker.pointCount < 2) throw AppError.rideTooShort
-        val summary = RideSummary.of(start, tracker, active, sport, bikeId, kitId)
+        val summary = RideSummary.of(start, tracker, active, sport, bikeId, kitId).copy(workoutId = workoutId)
         return keep(GpxWriter.gpx(tracker.segments, summary), summary, id)
     }
 

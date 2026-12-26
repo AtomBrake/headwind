@@ -81,7 +81,7 @@ private fun LiveLinkCard(link: LiveShareController.Link, recorder: RideRecorder)
     var copied by remember(link.url) { mutableStateOf(false) }
     PanelCard(Modifier.testTag("live-link")) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Sensors, contentDescription = null, tint = if (link.ended) MaterialTheme.colorScheme.onSurface else GOOD)
+            Icon(Icons.Filled.Sensors, contentDescription = null, tint = if (link.ended) MaterialTheme.colorScheme.onSurface else LocalStatus.current.good)
             Text(if (link.ended) "Live link" else "Sharing live location", fontWeight = FontWeight.SemiBold)
         }
         Small(if (link.ended) "Your recording has ended. Each person with the link can see it until ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(link.expiresAt))}."

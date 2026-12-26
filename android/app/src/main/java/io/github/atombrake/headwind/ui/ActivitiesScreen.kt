@@ -98,7 +98,8 @@ fun ActivitiesScreen() {
 
     // Replaced whole, never changed in place: a list that gets shorter between two frames stops the app
     var items by remember { mutableStateOf(emptyList<ActivityItem>()) }
-    var selectedActivity by remember { mutableStateOf<ActivityItem?>(null) }
+    // Saved, thus the activity stays open when the phone turns, or changes between light and dark
+    var selectedActivity by rememberSaveable(stateSaver = jsonSaver(ActivityItem.serializer())) { mutableStateOf<ActivityItem?>(null) }
     var total by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<AppError?>(null) }
     var loading by remember { mutableStateOf(false) }

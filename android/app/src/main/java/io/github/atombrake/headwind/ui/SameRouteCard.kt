@@ -39,7 +39,7 @@ internal fun SameRouteCard(m: SameRoute, onOpen: (ActivityItem) -> Unit) {
         StatGrid(listOf(
             Figure(Units.ordinal(m.rank), "quickest of ${m.total}"),
             if (delta != null && median != null) Figure(Units.gap(delta), "vs your last ${m.recentCount} (typical ${Units.clock(median)})",
-                if (delta < 0) GOOD else if (delta > 0) BAD else androidx.compose.ui.graphics.Color.Unspecified)
+                if (delta < 0) LocalStatus.current.good else if (delta > 0) LocalStatus.current.bad else androidx.compose.ui.graphics.Color.Unspecified)
             else Figure("First", "time this way"),
         ))
         val times = m.series.mapNotNull { p -> ActivityDates.day(p.date)?.let { it to p } }
