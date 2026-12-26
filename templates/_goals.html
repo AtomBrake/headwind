@@ -5,7 +5,7 @@
 <div class="goal">
   <div class="goal-head">
     <span class="goal-title">{{ g.icon }} {{ g.title }}</span>
-    <span class="chip {{ 'ok' if g.status != 'behind' else 'soon' }}">{{ {'done': 'Done', 'ahead': 'On track', 'behind': 'Not yet' if g.rolling else 'Behind'}[g.status] }}</span>
+    <span class="chip {{ 'ok' if g.status != 'behind' else 'soon' }}">{{ {'done': 'Currently met' if g.rolling else 'Done', 'ahead': 'On track', 'behind': 'Not yet' if g.rolling else 'Behind'}[g.status] }}</span>
   </div>
   <div class="goal-bar"{% if not g.rolling %} title="The mark shows where an even pace puts you at the end of today"{% endif %}>
     <div class="goal-fill {{ g.status }}" style="width:{{ g.pct }}%;"></div>

@@ -227,17 +227,19 @@ data class Today(
     @Serializable data class ActivityGoal(
         val id: Int, val title: String, val icon: String? = null, val pct: Double? = null,
         val status: String? = null, val doneText: String? = null, val toGoText: String? = null,
-        val daysLeft: Int? = null, val period: String? = null, val streak: Int? = null,
+        val daysLeft: Int? = null, val period: String? = null, val streak: Int? = null, val rolling: Boolean? = null,
     ) {
         val reached: Boolean get() = status == "done"
 
-        /** "Reached · 3 weeks in a row", or "12.4 mi to go · 3 days left". */
+        /** "Reached · 3 weeks in a row", or "12.4 mi to go · 3 days left". The past 7 or 28 days move on each day: "Currently met". */
         val caption: String get() {
             if (reached) {
                 val row = (streak ?: 0) + 1
-                return if (row > 1) "Reached · $row ${period ?: "period"}s in a row" else "Reached"
+                val met = if (rolling == true) "Currently met" else "Reached"
+                return if (row > 1) "$met · $row ${period ?: "period"}s in a row" else met
             }
-            return listOfNotNull(toGoText?.let { "$it to go" }, daysLeft?.let { if (it == 1) "last day" else "$it days left" }).joinToString(" · ")
+            val left = daysLeft?.takeIf { rolling != true }?.let { if (it == 1) "last day" else "$it days left" }      // the past 7 or 28 days have no end
+            return listOfNotNull(toGoText?.let { "$it to go" }, left).joinToString(" · ")
         }
     }
     @Serializable data class ChallengeStanding(

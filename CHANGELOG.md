@@ -51,6 +51,7 @@
   - Update Headwind before the app. With an older Headwind, the Watch shows the 12 sports from before.
 - **The phone API accepts a session without a track for all sports.** `GET /api/v1/ping` now has the list of sports (`sports`).
 - **Android:** a photo that loads shows a progress circle, and not "Photo unavailable". Photos that you saw a moment ago do not load again when you scroll back.
+- **A goal for the past 7 or 28 days shows "Currently met", and not "Done".** These days move on each day, thus a goal that you meet today is possibly not met tomorrow. This applies to all sports, on the dashboard and the Goals page. The iPhone and Android apps show it instead of "Reached". Goals for a calendar week, a calendar month or a year do not change.
 
 ### Fixed
 - **The distance, moving time and climb of a GPX recording are correct.** This applies to recordings from the iPhone, Watch and Android apps, and to other GPX files, for all sports.
@@ -91,6 +92,7 @@
   - In a trail challenge, athletes who finish on the same day share the place.
   - The API is now version 30, with `leaders` and `lead_line` for each challenge. If the first place is shared, `leader` is empty.
 - **Saved routes work while the route planner is off.** Before, if you turned off **Route planner** in Settings, you could not save an activity as a route. You also could not import, download or delete a route, and its page did not show the map.
+- **iPhone and Android:** a goal for the past 7 or 28 days that you do not meet no longer shows "last day". These days have no end.
 - **The key of a chart lists only what the chart shows.** Before, the 12-week chart on the dashboard listed all the sports that you ever did.
   - The key now follows the tab. For example, a sport without climbing is not in the key of **Elevation**. The same rule applies to the keys of all other charts on the web, and to the 12-week chart in the iPhone and Android apps.
   - Sports in the same chart have different colours, up to 12 on the web and 8 in the apps. Before, some sports shared a colour.
