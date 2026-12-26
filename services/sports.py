@@ -449,7 +449,8 @@ def stat_group(sport):
 
 
 def stat_label(group):
-    return STAT_LABELS.get(group, group)
+    """What a page calls a stat group: 'On foot', and for a sport on its own its label ('Alpine ski' for AlpineSki)."""
+    return STAT_LABELS.get(group) or label(group)
 
 
 def stat_order(group):

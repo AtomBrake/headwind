@@ -85,6 +85,11 @@
   - In a trail challenge, athletes who finish on the same day share the place.
   - The API is now version 30, with `leaders` and `lead_line` for each challenge. If the first place is shared, `leader` is empty.
 - **Saved routes work while the route planner is off.** Before, if you turned off **Route planner** in Settings, you could not save an activity as a route. You also could not import, download or delete a route, and its page did not show the map.
+- **The key of a chart lists only what the chart shows.** Before, the 12-week chart on the dashboard listed all the sports that you ever did.
+  - The key now follows the tab. For example, a sport without climbing is not in the key of **Elevation**. The same rule applies to the keys of all other charts on the web, and to the 12-week chart in the iPhone and Android apps.
+  - Sports in the same chart have different colours, up to 12 on the web and 8 in the apps. Before, some sports shared a colour.
+  - The key shows the name of the sport, such as **Alpine ski**, and not its code. This also applies to the totals on the dashboard and in the apps, and to Home Assistant.
+  - **iPhone:** a week without activities keeps its place in the 12-week chart.
 
 ## [1.0.0-beta.4] - 2026-12-25
 

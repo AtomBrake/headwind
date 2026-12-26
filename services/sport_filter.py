@@ -25,7 +25,8 @@ NO_SPORT = 'Ride'          # a row with no sport counts as a ride (services/spor
 COL_SQL = "COALESCE(NULLIF({col}, ''), '" + NO_SPORT + "')"
 # Colour variables from static/css/style.css; the page reads them with cssVar()
 GROUP_COLOURS = {'ride': '--accent', 'foot': '--c-violet', 'swim': '--c-sky'}
-OTHER_COLOURS = ('--success', '--warning', '--c-pink', '--c-cyan', '--c-grey')
+OTHER_COLOURS = ('--success', '--warning', '--c-pink', '--c-cyan', '--c-grey', '--c-lime', '--c-indigo', '--c-gold', '--c-teal')     # all different, so
+# that two sports in one chart look the same only when it has more than nine of these
 COMMUTE_SQL = {'only': '{p}commute = 1', 'no': 'COALESCE({p}commute, 0) != 1'}
 COMMUTE_LABELS = (('', 'Every activity'), ('only', 'Commutes'), ('no', 'Not commutes'))
 
@@ -36,8 +37,12 @@ def speed_sql(p=''):
             f"WHEN {p}movingTime > 0 AND {p}distance > 0 THEN {p}distance * 1.0 / {p}movingTime END)")
 
 
-def chart_groups(groups):
-    """[{key, label, color}] for the stacked charts, one per stat group, in stack order; color is a CSS variable name."""
+def chart_groups(groups, weeks):
+    """[{key, label, color}] for the stacked chart of these weeks (routes/dashboard._weekly_data), one per stat group with something in them, in
+    stack order; color is a CSS variable name. Colours go only to the groups in the chart, so they don't repeat because of a sport from years ago.
+    A group on its own is always there: its colour is also the speed line's."""
+    if len(groups) > 1:
+        groups = [g for g in groups if any(any(w['by'].get(g, {}).values()) for w in weeks)]
     others = cycle(OTHER_COLOURS)
     return [{'key': g, 'label': sports.stat_label(g), 'color': GROUP_COLOURS.get(g) or next(others)} for g in groups]
 
