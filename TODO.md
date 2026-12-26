@@ -357,6 +357,15 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] The rank uses only the moving time. A route that matches at ±12% could use the speed. A "fair" comparison could include the wind (`weatherWindRel` shows but is not used).
   - [ ] Pedal rides and e-bike rides of one commute stay apart, as segment PRs do. Offer to show the two in one chart, with a mark for each.
 
+- [ ] **Find e-bike rides from the speed on the same climb** (asked 2026-12-26). The sport check asks "Was this an e-bike ride?" only if the ride has measured power (`services/ebike_guess.py`). `waiting` and `_look` leave out rides without `averageWatts`. Thus an athlete without a power meter gets no question.
+  - **What works:** compare each climb with the other pedal rides of the athlete on the same ground. The test used stretches of 150 m with a grade of 3% or more. Two rides match if a stretch is in the same square of 60 m and has the same direction. Each stretch needs a minimum of 4 other rides, and each ride needs a minimum of 8 such stretches. Leave out uplift days. Ask if the median is more than 1.2 times the 90th percentile of the athlete's speed there.
+  - **Result on real data:** it found 22 of 79 e-bike rides, and 3 of 954 pedal rides were false alarms.
+  - **What is difficult:** e-bike rides that are saved as rides increase the usual speed, and hide each other. In one data set it found 19 such rides, and not 100. Leave out the rides that the power check asks about, and do the check again when the athlete answers.
+  - [ ] Save the climb stretches of each ride. A calculation for all rides read approximately 1,600 tracks and made 160,000 squares, thus do it in the worker (`services/best_times_redo.py` is the pattern).
+  - [ ] Add the source `speed` to `services/checks/sport.py`, after `power`, and a line in the phone API notes (`routes/api_v1.py`).
+  - Do not use these, because they gave too many false alarms: the climbing speed of the full ride, a lasting increase of speed over 6 to 10 rides, and the 25 km/h limit of the motor.
+  - It is for rides only, because no other sport has a motor to find.
+
 - [ ] **GPS drift in open-water swim best times.** Drift below 2.5 m/s (`CEILING_MPS`, `services/best_efforts.py`) still counts. The 7 open-water swims with GPS in the test data do not support a lower limit. Down to 1.8 m/s, no best 100 m changes. A limit of 1.2 m/s, which is slower than the best 100 m of the same swimmer in a pool, changes 5 of the 7. Examine this again with swims from a faster swimmer.
 
 ### Friends
