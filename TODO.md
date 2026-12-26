@@ -97,13 +97,9 @@ The sequence is: the dev branch and the channels, the new name, then the first s
 
 ### Activities and stats
 
-- [ ] **Show the same point on all the charts of an activity** (asked 2026-12-26). When you point at a chart, that chart shows its values and the map shows a dot. The other charts show nothing, so you cannot compare the speed, power and heart rate at one moment.
-  - **What is there now:** `onHover` in `linkChart` (`static/js/activity.js`) only calls `showOnMap`. The other direction works: when you point at the track, `at` marks the point and shows the values on each chart in `_linkedCharts`.
-  - [ ] Move the part of `at` that marks the charts into a function that the two directions use. `chartToCoord` and `coordToChart` find the same point in each chart. Do this a maximum of one time for each frame, as the map does. Clear all the charts when the pointer leaves the chart.
-  - [ ] Make it work without a map. `linkChart` stops if the activity has no track, so the charts of an indoor session are not linked. Match their points by `idx`, the position in the recording.
-  - [ ] Make sure that it works against distance and against time, with the phone sensor charts, and while you make a segment. Try it with touch on a phone also.
-  - [ ] Do the same on **Compare side by side** (`static/js/ride_duplicate.js`), which has the same gap in its own `linkChart`.
-  - [ ] **The iPhone and Android apps:** the charts of an activity do not react to touch at all (`SeriesChart` in `ios/Headwind/Activities/ActivityDetailView.swift`, `ActivitySeriesChart` in `ActivityDetailScreen.kt` in `android/`). Add the point to all the charts and the map there also.
+- [ ] **Show the same point on all the charts of an activity in the iPhone and Android apps** (asked 2026-12-26). The web has this (`static/js/chart_link.js`). In the apps, the charts of an activity do not react to touch: `SeriesChart` in `ios/Headwind/Activities/ActivityDetailView.swift`, and `ActivitySeriesChart` in `ActivityDetailScreen.kt` in `android/`.
+  - [ ] When you drag on a chart, show the values at that point on all the charts, and a dot on the map. The page must still scroll.
+  - [ ] Do the same on the comparison with a friend (`TogetherView.swift`, `TogetherScreen.kt`).
 
 - [ ] **Check recorded elevation against the ground, and offer the calculated one.** This is built: refer to **Check climbs against the map** in the changelog (`services/elevation.py`, `tests/test_elevation.py`). For the phone apps, refer to **Climbs to check in the iPhone and Android apps** (the `findings` of the API, `tests/test_phone_findings.py`). It uses Open-Meteo: Copernicus GLO-90, a point each 90 m, 100 for each request, and a maximum of 500 requests each UTC day for the checks. The GPX export of the planner and the Garmin courses are not in that limit. What is left:
   - [ ] Optional: a GLO-90 selection, for a smaller download of the terrain on this server (`services/dem_tiles.py`). Its squares have approximately a ninth of the size (`copernicus-dem-90m`, `Copernicus_DSM_COG_30_...`), and gave the same results. A download of a region before a trip is not necessary (decided 2026-12-22).
