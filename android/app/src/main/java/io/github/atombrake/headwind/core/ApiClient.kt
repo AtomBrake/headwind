@@ -1,6 +1,8 @@
 package io.github.atombrake.headwind.core
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.DeserializationStrategy
@@ -13,12 +15,17 @@ import kotlinx.serialization.serializer
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.MultipartBody
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.BufferedSink
+import okio.source
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -114,6 +121,23 @@ class ApiClient(val pairing: Pairing, private val http: OkHttpClient = shared) {
         return reply(response, status, strategy)
     }
 
+    /** As [upload], from a file too large to have in memory. [sent] gets how much is gone, from 0 to 1, on the main thread. */
+    suspend inline fun <reified T> uploadFile(
+        path: String, file: File, filename: String, fields: Map<String, String>, type: String, timeoutS: Long, noinline sent: (Float) -> Unit,
+    ): T = uploadFile(path, file, filename, fields, type, timeoutS, serializer<T>(), sent)
+
+    suspend fun <T> uploadFile(
+        path: String, file: File, filename: String, fields: Map<String, String>, type: String, timeoutS: Long,
+        strategy: DeserializationStrategy<T>, sent: (Float) -> Unit,
+    ): T = coroutineScope {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .apply { fields.forEach { (key, value) -> addFormDataPart(key, value) } }
+            .addFormDataPart("file", filename, FileBody(file, type.toMediaType()) { launch(Dispatchers.Main) { sent(it) } })
+            .build()
+        val (status, response) = perform(request(path).newBuilder().post(body).build(), timeoutS)
+        reply(response, status, strategy)
+    }
+
     /** A [path] is below /api/v1/; one that begins with / is from the server's root, as the nutrition endpoints are. */
     fun request(path: String, query: Map<String, String> = emptyMap()): Request {
         val url = "${pairing.server}${if (path.startsWith("/")) path else "/api/v1/$path"}".toHttpUrlOrNull()?.newBuilder()?.apply {
@@ -184,6 +208,29 @@ class ApiClient(val pairing: Pairing, private val http: OkHttpClient = shared) {
             val words = core.split('_').filter { it.isNotEmpty() }
             val joined = words.first() + words.drop(1).joinToString("") { w -> w.lowercase().replaceFirstChar { it.uppercase() } }
             return lead + joined + trail
+        }
+    }
+}
+
+/** Tells how much of the file is gone, each percent. */
+private class FileBody(private val file: File, private val type: MediaType, private val sent: (Float) -> Unit) : RequestBody() {
+    override fun contentType() = type
+    override fun contentLength() = file.length()
+    override fun writeTo(sink: BufferedSink) {
+        val all = contentLength().coerceAtLeast(1)
+        var gone = 0L
+        var told = 0L
+        file.source().use { source ->
+            while (true) {
+                val n = source.read(sink.buffer, 64 * 1024)
+                if (n < 0) break
+                sink.emitCompleteSegments()
+                gone += n
+                if (gone * 100 / all > told) {
+                    told = gone * 100 / all
+                    sent(gone.toFloat() / all)
+                }
+            }
         }
     }
 }

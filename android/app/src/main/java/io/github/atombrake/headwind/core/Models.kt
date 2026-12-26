@@ -58,6 +58,9 @@ data class PingInfo(
     /** GET /api/v1/gallery is there (api 31) and Gallery isn't switched off. */
     val hasGallery: Boolean get() = (api ?: 0) >= 31 && isOn(Feature.Gallery)
 
+    /** POST /api/v1/activities/<id>/photos takes a video (api 33). */
+    val canAddVideos: Boolean get() = (api ?: 0) >= 33
+
     /** A friend's code can share your photos (api 23). */
     val hasFriendPhotos: Boolean get() = (api ?: 0) >= 23 && isOn(Feature.Friends)
 
@@ -394,7 +397,7 @@ data class ActivityDetail(
     @Serializable data class Series(val elevation: List<Point>? = null, val speed: List<Point>? = null, val heartrate: List<Point>? = null, val watts: List<Point>? = null)
     @Serializable data class Photo(
         val id: Int, val caption: String? = null, val url: String,
-        /** Null for a video, which has no thumbnail on the server. */
+        /** For a video, a frame of it (api 33); null from an older server, and for one that it can't decode. */
         val thumbUrl: String? = null,
         val lat: Double? = null, val lng: Double? = null, val placedBy: String? = null,
         /** A video from a Strava export (api 21, for a request with videos=1); null from an older server, which sends the pictures only. */

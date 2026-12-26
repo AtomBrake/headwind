@@ -24,12 +24,47 @@ final class VideosUITests: XCTestCase {
         }
     }
 
-    func testAVideoPlaysAndIsCaptionedPlacedMovedAndDeleted() throws {
+    /// A video from the photo library goes up and gets its tile. HW_ADD_VIDEO_ACTIVITY names an activity with none, and the library's newest
+    /// must be a video: `xcrun simctl addmedia booted ios/HeadwindTests/Fixtures/hevc-4k.mov`. The video is deleted again.
+    func testAVideoIsAddedFromTheLibrary() throws {
         let (server, token) = try liveServer()
-        guard let activity = ProcessInfo.processInfo.environment["HW_VIDEO_ACTIVITY"] else {
-            throw XCTSkip("Set TEST_RUNNER_HW_VIDEO_ACTIVITY to the name of an activity to try it on.")
+        guard let activity = ProcessInfo.processInfo.environment["HW_ADD_VIDEO_ACTIVITY"] else {
+            throw XCTSkip("Set TEST_RUNNER_HW_ADD_VIDEO_ACTIVITY to the name of an activity to add a video to.")
         }
         let app = launchPaired(server: server, token: token)
+        open(activity, in: app)
+        let add = app.buttons["Add photos or videos"]
+        bringIntoTheOpen(add, in: app)
+        add.tap()
+        let newest = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Video'")).firstMatch
+        XCTAssertTrue(newest.waitForExistence(timeout: 20), "No video in the library")
+        snapshot(app, "1-picker")
+        newest.tap()
+        app.navigationBars.buttons["Add"].firstMatch.tap()
+
+        let tile = app.buttons.matching(identifier: "video-tile").firstMatch
+        let going = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Video waiting' OR label == 'Video uploading'")).firstMatch
+        XCTAssertTrue(going.waitForExistence(timeout: 15) || tile.exists, "No tile while it uploads")
+        snapshot(app, "2-uploading")
+        XCTAssertTrue(tile.waitForExistence(timeout: 90), "The video didn't reach the server")
+        XCTAssertTrue(going.waitForNonExistence(timeout: 5))
+        bringIntoTheOpen(tile, in: app)
+        sleep(3)
+        snapshot(app, "3-uploaded")
+
+        tile.tap()
+        XCTAssertTrue(app.navigationBars["Video"].waitForExistence(timeout: 5))
+        sleep(2)
+        XCTAssertFalse(app.staticTexts["The app could not play this video"].exists)
+        snapshot(app, "4-playing")
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Delete this video?"].waitForExistence(timeout: 5))
+        app.buttons.matching(identifier: "Delete").allElementsBoundByIndex.last!.tap()
+        XCTAssertTrue(tile.waitForNonExistence(timeout: 10))
+    }
+
+    /// The page of the activity called this, from the Activities list.
+    private func open(_ activity: String, in app: XCUIApplication) {
         app.tabBars.buttons["Activities"].tap()
         let search = app.searchFields.firstMatch
         if !search.waitForExistence(timeout: 3) { app.swipeDown() }
@@ -38,6 +73,15 @@ final class VideosUITests: XCTestCase {
         let row = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", activity)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10), "No activity called \(activity)")
         row.tap()
+    }
+
+    func testAVideoPlaysAndIsCaptionedPlacedMovedAndDeleted() throws {
+        let (server, token) = try liveServer()
+        guard let activity = ProcessInfo.processInfo.environment["HW_VIDEO_ACTIVITY"] else {
+            throw XCTSkip("Set TEST_RUNNER_HW_VIDEO_ACTIVITY to the name of an activity to try it on.")
+        }
+        let app = launchPaired(server: server, token: token)
+        open(activity, in: app)
 
         // The tiles, each video with a frame and a ▶
         let videos = app.buttons.matching(identifier: "video-tile"), photo = app.buttons["photo-tile"].firstMatch

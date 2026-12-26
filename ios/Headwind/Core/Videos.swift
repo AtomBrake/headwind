@@ -13,7 +13,7 @@ extension APIClient {
     }
 }
 
-/// A frame from a video, half a second in as on the web's tiles: the server keeps no thumbnail of one (services/photos.py). Kept in memory for
+/// A frame from a video, half a second in as the server's thumbnail is, for one that has none (an older server, or a video that it can't decode). Kept in memory for
 /// the session, as AuthedImage's are.
 struct VideoFrame: View {
     /// The server's path for the video, e.g. "/api/v1/photos/act_1a2b.mp4".

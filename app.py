@@ -611,7 +611,9 @@ def create_app():
         ep = request.endpoint
         if ep in _WHOLE_UPLOADS:
             return None
-        if request.path.startswith('/api/v1/') or ep == 'import_rides.api_upload_ride':
+        if ep == 'api_v1.add_photo':
+            limit = limits.MAX_PHONE_VIDEO
+        elif request.path.startswith('/api/v1/') or ep == 'import_rides.api_upload_ride':
             limit = limits.MAX_PHONE_REQUEST
         elif ep in _PUBLIC or ep is None:
             limit = limits.MAX_PUBLIC_REQUEST

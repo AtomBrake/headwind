@@ -8,6 +8,7 @@
         <exclude domain="sharedpref" path="live.xml" />
         <exclude domain="file" path="recordings" />
         <exclude domain="file" path="routes" />
+        <exclude domain="file" path="videos" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="pairing.xml" />

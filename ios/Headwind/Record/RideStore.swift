@@ -17,7 +17,7 @@ struct SavedRide: Codable, Identifiable, Equatable {
     var message: String?
     /// Activity id on the server once uploaded.
     var serverId: String?
-    /// Photos added on the phone that haven't reached the server yet (file names in RideStore's photo folder for this ride).
+    /// Photos and videos added on the phone that haven't reached the server yet (file names in RideStore's photo folder for this ride).
     var pendingPhotos: [String]?
     /// The server the phone was paired with when this was recorded (RideStore.serverForNewRides). The recording, its photos and a change of
     /// bike go there and nowhere else, so pairing with another server doesn't send them on unasked. nil for one from before this was kept:
@@ -66,6 +66,8 @@ final class RideStore {
     @ObservationIgnored var serverForNewRides: () -> URL? = { nil }
     /// Set by the app: a recording has reached the server.
     @ObservationIgnored var onUploaded: (() -> Void)?
+    /// Set by the app: takes over the file of a recording's video once the recording is on the server (VideoUploads.add).
+    @ObservationIgnored var takeVideo: ((_ file: URL, _ activity: String, _ id: UUID) throws(AppError) -> Void)?
 
     init(directory: URL? = nil) {
         let base = (try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
@@ -172,6 +174,34 @@ final class RideStore {
         } catch {
             throw .storage(underlying: error)
         }
+        await added(name, to: ride, using: session)
+    }
+
+    /// The same for a video's file as it was picked, which is moved here. VideoUploads makes it smaller and sends it.
+    func addVideo(_ file: URL, to ride: SavedRide, using session: Session) async throws(AppError) {
+        let folder = photoFolder(ride.id)
+        let name = "\(UUID().uuidString)\(Self.videoSuffix)"
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.moveItem(at: file, to: folder.appending(path: name))
+        } catch {
+            throw .storage(underlying: error)
+        }
+        await added(name, to: ride, using: session)
+    }
+
+    private nonisolated static let videoSuffix = ".mov"
+    /// Whether a waiting photo is a video.
+    nonisolated static func isVideo(_ name: String) -> Bool { name.hasSuffix(videoSuffix) }
+
+    /// "2 photos and 1 video", for the waiting files of a recording.
+    nonisolated static func counted(_ names: [String]) -> String {
+        let videos = names.filter(isVideo).count
+        return [(names.count - videos, "photo"), (videos, "video")].filter { $0.0 > 0 }
+            .map { "\($0) \($1)\($0 == 1 ? "" : "s")" }.joined(separator: " and ")
+    }
+
+    private func added(_ name: String, to ride: SavedRide, using session: Session) async {
         update(ride.id) { $0.pendingPhotos = ($0.pendingPhotos ?? []) + [name] }
         if let latest = rides.first(where: { $0.id == ride.id }), latest.status == .uploaded, latest.belongs(to: session.pairing?.server) {
             await uploadPhotos(of: latest, using: session)
@@ -190,6 +220,21 @@ final class RideStore {
             guard !Task.isCancelled else { return }
             sendingPhoto[ride.id] = name
             let file = folder.appending(path: name)
+            if Self.isVideo(name) {
+                if FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) {
+                    do throws(AppError) {
+                        guard let takeVideo, let id = UUID(uuidString: String(name.dropLast(Self.videoSuffix.count))) else { return }
+                        try takeVideo(file, ActivityPath.of(serverId), id)
+                    } catch {
+                        AppLog.upload.error("A video of \(id: ride.id), waiting: \(why: error)")
+                        return
+                    }
+                } else {
+                    AppLog.upload.error("A video of \(id: ride.id): its file is missing")
+                }
+                update(ride.id) { $0.pendingPhotos?.removeAll { $0 == name } }
+                continue
+            }
             guard let data = try? Data(contentsOf: file) else {
                 AppLog.upload.error("A photo of \(id: ride.id): its file is missing")
                 update(ride.id) { $0.pendingPhotos?.removeAll { $0 == name } }

@@ -92,10 +92,10 @@
   POST /api/v1/activities/<id>/bike   change a ride's bike (JSON {bike_id: id or null}); .../kit the shoes or other kit of anything else
                             (JSON {kit_id: id or null}, api 8); .../sport (kept in the activity's history, and settling its sport
                             finding, api 14), .../commute, .../duplicate/<dup>/<action>
-  POST /api/v1/activities/<id>/photos   add one photo (multipart: file); DELETE .../photos/<pid>; GET /api/v1/photos/<name> serves one;
+  POST /api/v1/activities/<id>/photos   add one photo, or a video (api 33) (multipart: file); DELETE .../photos/<pid>; GET /api/v1/photos/<name> serves one;
                             POST .../photos/order puts them in order (JSON {ids}); PATCH .../photos/<pid> sets a caption (JSON {caption}).
                             ?videos=1 on any of these, and on GET /api/v1/activities/<id>, has the videos in the photos too, each with
-                            video true and no thumb_url; the file answers Range requests, so a player can stream it (api 21)
+                            video true and thumb_url a frame of it (api 33; null before, and for one that can't be decoded); the file answers Range requests, so a player can stream it (api 21)
   GET  /api/v1/activities/<id>/friend-photo/<pid>   a photo on a friend's activity, full size, and .../<pid>/thumb its thumbnail, fetched from
                             their Headwind each time and kept nowhere (services/friend_photos.py). The detail's photos list a friend's with
                             friend true and these addresses, to look at only: 404 for one no longer shared, 502 with theirs off (api 23)
@@ -158,7 +158,7 @@ bp = Blueprint('api_v1', __name__, url_prefix='/api/v1')
 MAX_GPX = 25 * 1024 * 1024
 CROP_POINTS = 1500                 # on the Crop screen's map and chart
 MAX_PHOTOS = 60                    # per activity, from the app
-# A whole request is at most limits.MAX_PHONE_REQUEST (the size hook in app.py)
+# A whole request is at most limits.MAX_PHONE_REQUEST, or MAX_PHONE_VIDEO for add_photo (the size hook in app.py)
 
 
 def _today():
@@ -196,8 +196,8 @@ def ping():
     # 26: paused_s in the efforts of /segments/<id>. 27: readiness_word in /overview's recovery.
     # 28: turns in /routes/<id>. 29: GET /training, POST /training/suggestion and /training/workouts/<id>/<what>, and workout_id with an upload.
     # 30: leaders and lead_line of a challenge, in /today and /goals, and place in its standings.
-    # 31: GET /gallery. 32: done_on in a challenge's standings.
-    return jsonify({'ok': True, 'api': 32, 'ai': get_chat() is not None,
+    # 31: GET /gallery. 32: done_on in a challenge's standings. 33: POST /activities/<id>/photos takes a video.
+    return jsonify({'ok': True, 'api': 33, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -1480,18 +1480,18 @@ def zwift_map(slug):
 
 
 def _photo(p):
-    """One photo or video for the app: its caption and where to fetch it. A video has no thumbnail file."""
+    """One photo or video for the app: its caption and where to fetch it. thumb_url is null for a video that Headwind can't decode."""
     from services import photos
-    video = photos.is_video(p['filename'])
-    return {'id': p['id'], 'caption': p['caption'], 'url': f"/api/v1/photos/{p['filename']}", 'video': video,
-            'thumb_url': None if video else f"/api/v1/photos/{photos.thumb_name(p['filename'])}"}
+    thumb = photos.thumb_of(p['filename'], current_app.config['DATABASE'])
+    return {'id': p['id'], 'caption': p['caption'], 'url': f"/api/v1/photos/{p['filename']}", 'video': photos.is_video(p['filename']),
+            'thumb_url': thumb and f'/api/v1/photos/{thumb}'}
 
 
 def _photo_list(activity_id):
     """An activity's photos for the app: id, caption, where to fetch each (GET /api/v1/photos/<name>, with the device token), and where it's
     pinned on the activity's map (lat, lng and placed_by: 'exif', 'time' or 'manual'; null for one that isn't, services/photos.place).
-    With ?videos=1 on the request (api 21), its videos (from a Strava export) are among them, video true and thumb_url null, as they have no
-    thumbnail file. An app that doesn't ask can't play one, so it gets the pictures only, and photos.reorder takes its order without them."""
+    With ?videos=1 on the request (api 21), its videos are among them, video true, and thumb_url a frame of it (api 33;
+    null before, and for one that can't be decoded). An app that doesn't ask can't play one, so it gets the pictures only, and photos.reorder takes its order without them."""
     from services import photos
     return [{**_photo(p), 'lat': p['lat'], 'lng': p['lng'], 'placed_by': p['placedBy']}
             for p in photos.for_activity(get_db(), activity_id, videos=request.args.get('videos') == '1')]
@@ -1552,25 +1552,32 @@ def _own_activity(rid):
 
 @bp.route('/activities/<rid>/photos', methods=['POST'])
 def add_photo(rid):
-    """One photo for an activity (multipart: file, optional caption, and lat, lng and taken: where and when it was taken, as the app read them
-    from the original, ISO 8601 with its offset; photos.place pins it on the map by them). The app sends a JPEG it has already shrunk; photos.save makes the full-size and
-    thumbnail copies and drops the EXIF (location and all). Returns the activity's photos."""
+    """One photo or video for an activity (multipart: file, optional caption, and lat, lng and taken: where and when it was taken, as the app read
+    them from the original, ISO 8601 with its offset; photos.place pins it on the map by them). The app sends a JPEG it has already shrunk;
+    photos.save makes the full-size and thumbnail copies and drops the EXIF (location and all). A video (api 33: an MP4 or MOV of at most
+    photos.MAX_VIDEO_BYTES, told by its type or name) is kept as it comes, but for where it was taken (photos.save_video). Returns the
+    activity's photos."""
     from services import photos
     if not _own_activity(rid):
         return jsonify({'error': 'not found'}), 404
     f = request.files.get('file')
     if not f:
-        return jsonify({'error': 'file (a picture) is required'}), 400
-    data = f.read(photos.MAX_BYTES + 1)
+        return jsonify({'error': 'file (a picture or a video) is required'}), 400
+    video = photos.is_video_upload(f.filename, f.mimetype)
+    data = f.stream if video else f.read(photos.MAX_BYTES + 1)
     db = get_db()
     if db.execute('SELECT COUNT(*) FROM ActivityPhoto WHERE activityId=?', [str(rid)]).fetchone()[0] >= MAX_PHOTOS:
         return jsonify({'error': f'The maximum is {MAX_PHOTOS} photos for each activity.'}), 413
+    details = dict(caption=(request.form.get('caption') or '')[:photos.MAX_CAPTION] or None,
+                   lat=request.form.get('lat') or None, lng=request.form.get('lng') or None, taken=request.form.get('taken') or None,
+                   source_key=_photo_key(rid, request.form.get('client_id')), position=photos.next_position(db, rid))
     try:
-        photos.save(db, rid, data, current_app.config['DATABASE'], caption=(request.form.get('caption') or '')[:photos.MAX_CAPTION] or None,
-                    lat=request.form.get('lat') or None, lng=request.form.get('lng') or None, taken=request.form.get('taken') or None,
-                    source_key=_photo_key(rid, request.form.get('client_id')), position=photos.next_position(db, rid))
+        if video:
+            photos.save_video(db, rid, data, current_app.config['DATABASE'], on_map=True, **details)
+        else:
+            photos.save(db, rid, data, current_app.config['DATABASE'], **details)
     except ValueError as e:
-        return jsonify({'error': str(e)}), 413 if len(data) > photos.MAX_BYTES else 422
+        return jsonify({'error': str(e)}), 413 if not video and len(data) > photos.MAX_BYTES else 422
     from services import friend_photos
     friend_photos.changed(db)
     db.commit()
