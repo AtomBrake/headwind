@@ -165,6 +165,7 @@ class DecodingTest {
         assertEquals("No date", ActivityDates.month(""))
         assertTrue(decode<PingInfo>("""{"api": 31}""").hasGallery)
         assertFalse(decode<PingInfo>("""{"api": 30}""").hasGallery)
+        assertFalse(decode<PingInfo>("""{"api": 31, "features_off": ["gallery"]}""").hasGallery)
     }
 
     /** As routes/api_v1._friend_photo_list writes them (tests/test_friend_photos.py). */

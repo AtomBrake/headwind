@@ -55,8 +55,8 @@ data class PingInfo(
     /** GET /api/v1/activities/<id>/matched is there (api 8), for the Same route card. */
     val hasSameRoute: Boolean get() = (api ?: 0) >= 8
 
-    /** GET /api/v1/gallery is there (api 31), for the gallery. */
-    val hasGallery: Boolean get() = (api ?: 0) >= 31
+    /** GET /api/v1/gallery is there (api 31) and Gallery isn't switched off. */
+    val hasGallery: Boolean get() = (api ?: 0) >= 31 && isOn(Feature.Gallery)
 
     /** A friend's code can share your photos (api 23). */
     val hasFriendPhotos: Boolean get() = (api ?: 0) >= 23 && isOn(Feature.Friends)
@@ -68,7 +68,7 @@ data class PingInfo(
 enum class Feature(val key: String) {
     Health("health"), Nutrition("nutrition"), Steps("steps"), Weight("weight"), Recovery("recovery"), Gear("gear"),
     Segments("segments"), Goals("goals"), Challenges("challenges"), Friends("friends"), Live("live"),
-    Coach("coach"), Routes("routes"),
+    Coach("coach"), Routes("routes"), Gallery("gallery"),
 }
 
 @Serializable

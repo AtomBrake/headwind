@@ -12,6 +12,9 @@
 - **Lock the screen of the Apple Watch during a recording.** Swipe right to the controls and tap **Lock**. Rain, a sleeve or an accidental tap then does nothing, and the recording continues. Hold the Digital Crown to unlock the screen. It works for all sports.
 - **You can edit a goal.** Before, you had to delete the goal and add a new one. On the Goals page, **Edit** opens the form of the goal with its values. You can change what it counts, its period, its target and its sports. The entity of the goal in Home Assistant stays the same.
 - **Gallery in the iPhone and Android apps:** all your photos and videos together, as on the **Gallery** page of the web. Open it at the top of the **Activities** list. The newest activity is first, in groups by month, and more load when you scroll. The filters are the sport, the year, and photos or videos only. Tap a photo or a video to see it large, and from there open its activity. The apps show the gallery after you update the server (`GET /api/v1/gallery`, API 31).
+- **You can turn off Gallery and Analytics** in **Settings → Features and sports**. Before, they were the only optional pages in the sidebar without a switch.
+  - **Gallery** off: your photos and videos stay on the pages of your activities. The iPhone and Android apps do not show their gallery.
+  - **Analytics** off: the dashboard keeps its totals, and its tiles open the list of activities on the dashboard.
 
 ### Changed
 - **The Apple Watch has the same list of sports as the web.** Before, it had only 12 sports. Now it has all the families, such as **Water sports**, **Snow sports** and **Racket sports**, with the same names in the same sequence. Tap **Sport**, then a family, then the sport.
@@ -55,6 +58,7 @@
   - In a segment race with equal points, the card and the page of the race now tell you what decided: segments won, segments done or the total time, with the two figures. Segments done is a new rule. Before, an athlete with fewer segments could go ahead, because their total time was lower.
   - In a trail challenge, athletes who finish on the same day share the place.
   - The API is now version 30, with `leaders` and `lead_line` for each challenge. If the first place is shared, `leader` is empty.
+- **Saved routes work while the route planner is off.** Before, if you turned off **Route planner** in Settings, you could not save an activity as a route. You also could not import, download or delete a route, and its page did not show the map.
 
 ## [1.0.0-beta.4] - 2026-12-25
 

@@ -43,7 +43,7 @@ SETTINGS = (
     Setting('Light or dark', 'appearance', 'dark mode light mode theme colours appearance night'),
     Setting('Weeks and months', 'periods', 'week starts on monday sunday calendar rolling 7 days 28 days month'),
     Setting('Time zone', 'time-zone', 'timezone clock today midnight'),
-    Setting('Features', 'features', 'turn off hide switch sidebar nutrition steps weight recovery gear segments routes heatmap goals challenges coach friends live'),
+    Setting('Features', 'features', 'turn off hide switch sidebar health nutrition steps weight recovery gear maintenance gallery photos analytics segments routes heatmap goals challenges training coach friends live roughness planner'),
     Setting('Favourite sports', 'favourites', 'sidebar rides runs swims walks menu shortcut'),
     Setting('Profile and goals', 'profileCard', 'sex age date of birth birthday height weight goal weight kg stone pounds loss target steps goal calories macros', 'nutrition'),
     Setting('Calorie burn adjustment', 'calories', 'kcal percent too high shave estimate'),
