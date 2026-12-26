@@ -254,6 +254,19 @@ def test_goals_page_adds_shows_and_deletes_a_goal(client):
     assert 'No goals yet' in client.get('/goals').get_data(as_text=True)
 
 
+def test_a_met_goal_is_done_in_a_calendar_week_and_only_currently_met_in_the_past_7_days(client):
+    """The past 7 days move on each day, so a goal met today is possibly not met tomorrow: it's never "Done"."""
+    client.post('/goals/add', data={'metric': 'distance', 'sport': 'ride', 'period': 'week', 'target': '10'})
+    for mode, says, not_says in ((periods.ROLLING, 'Currently met', 'Done'), (periods.CALENDAR, 'Done', 'Currently met')):
+        with client.application.app_context():
+            d = database.get_db()
+            periods.save(d, 1, mode, 0)
+            d.commit()
+        for page in ('/goals', '/dashboard'):
+            html = client.get(page).get_data(as_text=True)
+            assert f'<span class="chip ok">{says}</span>' in html and f'<span class="chip ok">{not_says}</span>' not in html, (mode, page)
+
+
 def test_the_goal_form_takes_any_set_of_sports(client):
     html = client.get('/goals').get_data(as_text=True)
     for key in ('group:ride', 'group:run', 'group:walk', 'group:swim', 'group:racket', 'sport:Ride', 'sport:TrailRun'):    # the whole tree
