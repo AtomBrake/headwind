@@ -127,7 +127,7 @@ The dashboard shows lifetime totals, a 12-week chart, your goals and your recent
 ### Activity detail
 The page has a map with wind, direction and distance markers. Its charts show elevation, heart rate, speed or pace, power and cadence against distance or time. The page also shows the weather at the start, and tells you if you had a headwind or a tailwind. It ranks the activity against the other times that you did the same route.
 
-**Each page is correct for its sport.** A run has splits, a pool swim has SWOLF, a ski day shows each run, and a ski tour shows each climb and descent. For a bike park day or a ski day, the time, climb and speed do not include the lifts.
+**Each page is correct for its sport.** A run and a Nordic ski have splits, a pool swim has SWOLF, a ski day shows each run, and a ski tour shows each climb and descent. For a bike park day or a ski day, the time, climb and speed do not include the lifts.
 
 **Share**, on the web or in the phone apps, makes a link to the track of an activity or to a saved route. Any person with the link can open it. Headwind removes your privacy zones from it.
 
