@@ -343,6 +343,14 @@ def test_a_planned_route_is_saved_with_its_line_and_can_be_changed(client, brout
     assert client.get(f"/routes/{new['id']}").status_code == 200
 
 
+def test_the_same_line_under_a_new_name_is_refused_with_the_name_it_has(client, brouter):
+    """Save as new with nothing changed: the new name would be lost without a word."""
+    client.post('/planner/routes', json={'name': 'Moor', 'waypoints': WPS, **BIKE})
+    r = client.post('/planner/routes', json={'name': 'Moor on Sunday', 'waypoints': WPS, **BIKE})
+    assert r.status_code == 409 and 'this line: Moor.' in r.get_json()['error']
+    assert [x['name'] for x in client.get('/planner/routes').get_json()] == ['Moor']
+
+
 def test_only_a_route_of_the_planners_is_changed_in_place(client, brouter):
     client.post('/planner/routes/from-activity/run1')
     rid = client.get('/planner/routes').get_json()[0]['id']

@@ -858,7 +858,7 @@ On the page of a route, you can rename it, or download it as a GPX file with its
 
 **Edit** on the page of a route from the planner opens it in the planner. **Save** then changes the route, and **Save as new** keeps the two. For a route from a file, an activity, Strava or Garmin, **Edit as a copy** makes a new route and does not change the original.
 
-Headwind does not save a route again if it has the same points as a route that is already here, whatever its name is. Thus a second import of the same file, export or courses makes no copies.
+Headwind does not save a route again if it has the same points as a route that is already here, whatever its name is. Thus a second import of the same file, export or courses makes no copies. The planner tells you the name of the route that you already have.
 
 ### Send a route to Garmin
 With Garmin connected, **Send to Garmin** on the page of a route makes a course on Garmin Connect, with the name, heights and sport of the route. After that, the page has a link to the course (**On Garmin**).

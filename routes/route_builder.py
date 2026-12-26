@@ -192,14 +192,17 @@ def _saved(route_id):
 
 @bp.route('/routes', methods=['POST'])
 def save_route():
-    """The planner's route ({name}, and as plan_route takes it) as a new one, found again here, so what's saved is what the rules allow."""
+    """The planner's route ({name}, and as plan_route takes it) as a new one, found again here, so what's saved is what the rules allow. 409 when
+    a route with the same line is here already, as the new name would be lost."""
     data = request.get_json(silent=True) or {}
     try:
         keep = _to_save(data)
     except (ValueError, route_planner.PlannerError) as e:
         return _refused(e)
     db = get_db()
-    route_id, _ = planned_routes.save(db, whose.rider_id(), data.get('name'), **keep)
+    route_id, new = planned_routes.save(db, whose.rider_id(), data.get('name'), **keep)
+    if not new:
+        return jsonify(error=f"You already have a route with this line: {_saved(route_id)['name']}. Change the line, or rename that route"), 409
     db.commit()
     return jsonify(**_saved(route_id), count=len(keep['waypoints'])), 201
 
