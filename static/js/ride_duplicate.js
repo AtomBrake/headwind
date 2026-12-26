@@ -33,7 +33,7 @@ const PAGE = JSON.parse(document.getElementById('duplicateData').textContent);
     if (bounds) map.fitBounds(bounds, { padding: [20, 20] });
   }
 
-  // Hovering a chart puts a dot on the map where each recording was at that minute, and the cursor on a track shows that minute on every chart.
+  // Hovering a chart shows that minute on every chart, and puts a dot on the map where each recording was. The cursor on a track does the same.
   var dots = [], charts = [];
   function nearest(n, at, t) {          // the index of 0..n-1 whose at(i) is closest to t; at() rises with i
     var lo = 0, hi = n - 1;
@@ -53,15 +53,28 @@ const PAGE = JSON.parse(document.getElementById('duplicateData').textContent);
       else dots[i] = L.circleMarker(ll, { radius: 7, weight: 2, color: cssVar('--card-bg'), fillColor: colours[i], fillOpacity: 1, interactive: false }).addTo(map);
     });
   }
+  function pointsAt(chart, t) {         // each recording's point nearest to a minute, where it has one: the recordings don't share their times
+    var points = [];
+    chart.data.datasets.forEach(function (d, k) {
+      var pts = d.data;
+      if (pts.length && t >= pts[0].x && t <= pts[pts.length - 1].x) points.push({ datasetIndex: k, index: nearest(pts.length, function (j) { return pts[j].x; }, t) });
+    });
+    return points;
+  }
+  function show(t, except) {            // a minute, on the map and the charts, or null to take it away
+    showOnMap(t);
+    charts.forEach(function (ch) { if (ch !== except) ChartLink.mark(ch, t == null ? [] : pointsAt(ch, t)); });
+  }
+  // The chart that's pointed at marks the same points as the others do
+  if (window.Chart) Chart.Interaction.modes.minute = function (chart, e) {
+    return pointsAt(chart, chart.scales.x.getValueForPixel(e.x)).map(function (p) {
+      return { element: chart.getDatasetMeta(p.datasetIndex).data[p.index], datasetIndex: p.datasetIndex, index: p.index };
+    }).filter(function (p) { return p.element && !p.element.skip; });
+  };
   function linkChart(chart) {
-    if (!map) return;
     charts.push(chart);
-    chart.options.onHover = function (e) {
-      var a = chart.chartArea;
-      showOnMap(e.x >= a.left && e.x <= a.right ? chart.scales.x.getValueForPixel(e.x) : null);
-    };
+    ChartLink.follow(chart, function (e) { show(chart.scales.x.getValueForPixel(e.x), chart); }, function () { show(null); });
     chart.update('none');
-    chart.canvas.addEventListener('mouseleave', function () { showOnMap(null); });
   }
 
   if (map) (function () {
@@ -69,8 +82,7 @@ const PAGE = JSON.parse(document.getElementById('duplicateData').textContent);
     function clearCharts() {
       if (!shown) return;
       shown = false;
-      showOnMap(null);
-      charts.forEach(function (ch) { ch.setActiveElements([]); ch.tooltip.setActiveElements([], { x: 0, y: 0 }); ch.update('none'); });
+      show(null);
     }
     // The minute of the track point under the cursor (within 15 px of either line), or null
     function under(latlng) {
@@ -91,18 +103,7 @@ const PAGE = JSON.parse(document.getElementById('duplicateData').textContent);
       var t = charts.length ? under(latlng) : null;
       if (t == null) return clearCharts();
       shown = true;
-      showOnMap(t);
-      charts.forEach(function (ch) {
-        var active = [];
-        ch.data.datasets.forEach(function (d, k) {
-          var pts = d.data;
-          if (pts.length && t >= pts[0].x && t <= pts[pts.length - 1].x) active.push({ datasetIndex: k, index: nearest(pts.length, function (j) { return pts[j].x; }, t) });
-        });
-        var pt = active.length && ch.getDatasetMeta(active[0].datasetIndex).data[active[0].index];
-        ch.setActiveElements(active);
-        ch.tooltip.setActiveElements(active, { x: pt ? pt.x : 0, y: pt && isFinite(pt.y) ? pt.y : ch.chartArea.top });
-        ch.update('none');
-      });
+      show(t);
     }
     map.on('mousemove', function (e) {            // once a frame at most
       if (pending === null) requestAnimationFrame(function () { var ll = pending; pending = null; at(ll); });
@@ -123,10 +124,10 @@ const PAGE = JSON.parse(document.getElementById('duplicateData').textContent);
     var canvas = document.createElement('canvas'); box.appendChild(canvas); wrap.appendChild(box);
     var unit = m[2] || units[key] || '';
     linkChart(new Chart(canvas, { type: 'line', data: { datasets: datasets },
-      options: { animation: false, maintainAspectRatio: false, spanGaps: true, parsing: true,
+      options: { animation: false, maintainAspectRatio: false, spanGaps: true, parsing: true, interaction: { mode: 'minute', intersect: false },
         plugins: { legend: { display: datasets.length > 1, labels: { color: cssVar('--text-soft'), boxWidth: 10 } },
                    title: { display: true, text: m[1] + (unit ? ' (' + unit + ')' : ''), color: cssVar('--text-soft'), font: { size: 11 } },
-                   tooltip: { mode: 'nearest', intersect: false, callbacks: { title: function(c) { return c[0].parsed.x.toFixed(1) + ' min'; } } } },
+                   tooltip: { callbacks: { title: function(c) { return c[0].parsed.x.toFixed(1) + ' min'; } } } },
         scales: { x: { type: 'linear', ticks: { color: cssVar('--text-muted'), font: { size: 10 }, maxTicksLimit: 8, callback: function(v) { return Math.round(v) + 'm'; } }, grid: { display: false } },
                   y: { ticks: { color: cssVar('--text-muted'), font: { size: 10 } }, grid: { color: cssVar('--border') } } } } }));
   });

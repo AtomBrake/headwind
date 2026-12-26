@@ -752,11 +752,12 @@ function segSnapIdx(latlng, which) {
 })();
 
 // ── Charts and the map ───────────────────────────────────────────
-// Hovering a chart puts a dot on the map where that point is, and the map's cursor on the track shows on every chart. A chart point's idx is
+// Hovering a chart shows that point on every other chart (chartToChart), and puts a dot on the map where it is. The map's cursor on the track
+// shows on every chart too. An activity with no track has the charts alone. A chart point's idx is
 // its place in the streams, the same as the map's points when they're the latlng stream; on a track drawn from the summary polyline the
 // spot is matched by how far along the activity it is instead (by distance, else time, else idx). Either way it doesn't matter which
 // x-axis the charts are drawn against. A chart against minutes (the phone sensors: data.mins) is matched by the time at each point,
-// and isn't linked when there are no times; a minute outside the chart, or the track, has no spot.
+// and isn't linked to what has no times; a minute outside the chart, or the track, has no spot.
 var _linkedCharts = [], _hoverDot = null, COORDS_FROM_STREAM = PAGE.coordsFromStream;
 
 function chartAlong(data, j) {            // how far along the activity a chart point is, 0 to 1
@@ -767,6 +768,7 @@ function chartAlong(data, j) {            // how far along the activity a chart 
 
 function chartToCoord(data, j) {
   var coords = window._rideCoords, dist = window._rideDist, time = window._rideTime, lo, hi, mid;
+  if (!coords || !coords.length || (data.mins && !time)) return null;
   if (data.mins) {
     var s = data.mins[j] * 60;
     lo = 0; hi = time.length - 1;
@@ -784,6 +786,7 @@ function chartToCoord(data, j) {
 function coordToChart(data, ci) {
   var best = 0, gap = Infinity, k;
   if (data.mins) {
+    if (!window._rideTime) return -1;
     var mins = data.mins, at = window._rideTime[ci] / 60;
     if (at < mins[0] || at > mins[mins.length - 1]) return -1;
     for (k = 0; k < mins.length; k++) if (Math.abs(mins[k] - at) < gap) { gap = Math.abs(mins[k] - at); best = k; }
@@ -802,6 +805,36 @@ function coordToChart(data, ci) {
   return best;
 }
 
+function chartToChart(from, j, to) {      // the point of one chart's data nearest to a point of another's, or -1
+  var byTime = from.mins || to.mins, best = -1, gap = Infinity, first = null, last = null, n = 0;
+  var value = function (data, k) {
+    if (!byTime) return data.idx[k];
+    return data.mins ? data.mins[k] * 60 : data.secs ? data.secs[k] : null;
+  };
+  var v = value(from, j), count = (to.mins || to.idx).length;
+  if (v == null) return -1;
+  for (var k = 0; k < count; k++) {
+    var w = value(to, k);
+    if (w == null) continue;
+    if (first === null) first = w;
+    last = w;
+    n++;
+    if (Math.abs(w - v) < gap) { gap = Math.abs(w - v); best = k; }
+  }
+  // Past either end there's no point. The ends of two charts can be a step apart, as each has only some of the points.
+  var step = n > 1 ? (last - first) / (n - 1) : 0;
+  return best < 0 || v < first - step || v > last + step ? -1 : best;
+}
+
+function markChart(l, j) {                // point j on each line of a chart, or -1 for none
+  ChartLink.mark(l.chart, j < 0 ? [] : l.chart.data.datasets.map(function (d, k) { return { datasetIndex: k, index: j }; }));
+}
+
+function clearPoint() {                   // off the map and every chart
+  showOnMap(null);
+  _linkedCharts.forEach(function (l) { markChart(l, -1); });
+}
+
 function showOnMap(ci) {                  // a point of the track, or null to take the dot away
   var map = window._rideMap;
   if (!map) return;
@@ -812,13 +845,16 @@ function showOnMap(ci) {                  // a point of the track, or null to ta
 }
 
 function linkChart(chart, data) {
-  if (!window._rideMap || !window._rideCoords || !window._rideCoords.length || (data.mins && !window._rideTime)) return;
   var link = { chart: chart, data: data };           // data changes with the part of the activity the chart shows (drawAxisCharts)
   _linkedCharts.push(link);
   chart.options.interaction = { mode: 'index', intersect: false };
-  chart.options.onHover = function (e, active) { showOnMap(active.length ? chartToCoord(link.data, active[0].index) : null); };
+  ChartLink.follow(chart, function (e, active) {
+    if (!active.length) return clearPoint();
+    var j = active[0].index;
+    showOnMap(chartToCoord(link.data, j));
+    _linkedCharts.forEach(function (l) { if (l !== link) markChart(l, chartToChart(link.data, j, l.data)); });
+  }, clearPoint);
   chart.update('none');
-  chart.canvas.addEventListener('mouseleave', function () { showOnMap(null); });
   return link;
 }
 
@@ -828,8 +864,7 @@ function linkChart(chart, data) {
   function clearCharts() {
     if (!shown) return;
     shown = false;
-    showOnMap(null);
-    _linkedCharts.forEach(function (l) { l.chart.setActiveElements([]); l.chart.tooltip.setActiveElements([], { x: 0, y: 0 }); l.chart.update('none'); });
+    clearPoint();
   }
   // The point of the track under the cursor (within 15 px of the line), or -1. Not while a segment is being made: that has the map's cursor.
   function under(latlng) {
@@ -848,14 +883,7 @@ function linkChart(chart, data) {
     if (ci < 0) return clearCharts();
     shown = true;
     showOnMap(ci);
-    _linkedCharts.forEach(function (l) {
-      var j = coordToChart(l.data, ci), pt = l.chart.getDatasetMeta(0).data[j];
-      if (j < 0) { l.chart.setActiveElements([]); l.chart.tooltip.setActiveElements([], { x: 0, y: 0 }); l.chart.update('none'); return; }
-      var active = l.chart.data.datasets.map(function (d, k) { return { datasetIndex: k, index: j }; });
-      l.chart.setActiveElements(active);
-      l.chart.tooltip.setActiveElements(active, { x: pt ? pt.x : 0, y: pt && isFinite(pt.y) ? pt.y : l.chart.chartArea.top });
-      l.chart.update('none');
-    });
+    _linkedCharts.forEach(function (l) { markChart(l, coordToChart(l.data, ci)); });
   }
   map.on('mousemove', function (e) {            // once a frame at most
     if (pending === null) requestAnimationFrame(function () { var ll = pending; pending = null; at(ll); });

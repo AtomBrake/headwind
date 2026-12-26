@@ -1173,5 +1173,6 @@
   'sensors': {'series': phone_sensors.series, 'track': phone_sensors.track or [], 'pocket': phone_sensors.mount == 'pocket'} if phone_sensors else none,
   'matchedUrl': url_for('matched.card', rid=activity.id), 'photos': photos,
   'trackColour': track_colour, 'withTracks': with_tracks} | tojson }}</script>
+<script src="{{ url_for('static', filename='js/chart_link.js') }}"></script>
 <script src="{{ url_for('static', filename='js/activity.js') }}"></script>
 {% endblock %}
