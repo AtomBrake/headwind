@@ -18,6 +18,9 @@
   - Three segments have no line in the data, so they have no map and no times.
 - **The page of a Zwift ride or run shows its route,** for example "Volcano Flat in Watopia · 3 laps". The iPhone and Android apps also show it. Update the server first: `GET /api/v1/activities/<id>` now has `zwift_route` (API 35).
 - **Filter by Zwift world in the iPhone and Android apps,** as on the web. It is in the filters of the **Activities** list, if you have activities in a Zwift world. Update the server first: `GET /api/v1/activities` now has `world=` and `world_choices` (API 35).
+- **Merge two segments by hand.** Headwind combines your segment and the same one from a friend, but it can miss one that your friend drew longer, or with a different finish. On the page of a segment, select **⋯**, and then the other segment below **Merge with…**. It works for the segments of all sports.
+  - Your own segment stays, with its line, efforts and PRs. The times on the other line go, because they are for a different distance. A race keeps the line that it started with.
+  - The segments stay merged at the next sync. **Not the same** makes them separate again. If one friend has two copies in a segment, there is now one button for each copy.
 - **The route planner follows roads and paths, and is in the sidebar.** Before, it drew straight lines and was hidden. Select **On foot** or **By bike**, and **Road** or **Off road**, then click the map.
   - It uses the access that OpenStreetMap records, with the rules for England and Wales, Scotland, and Northern Ireland. By bike in England and Wales, it uses bridleways and byways, and not public footpaths.
   - The line has a different colour where the map does not say if you can go there, where the owner gives permission, and where you must push the bike. OpenStreetMap is not the legal record, so make sure before you go.
@@ -43,6 +46,10 @@
   - It needs a ride with measured power. It does not apply to other sports, because they have no motor to find.
   - In the phone API, the source of this question is `power` (the finding `sport`).
 - **Lock the screen of the Apple Watch during a recording.** Swipe right to the controls and tap **Lock**. Rain, a sleeve or an accidental tap then does nothing, and the recording continues. Hold the Digital Crown to unlock the screen. It works for all sports.
+- **A ski tour shows its climbs and descents.** The page of a **Backcountry ski** activity now lists each climb and descent, with its vertical metres, distance, time and speed. A climb also has its climb rate, and a descent its top speed.
+  - New tiles show the total time that you climbed and descended, without the stops.
+  - Click the start of a climb or a descent to see it on the map.
+  - It also applies to the ski tours that you already have. It needs an activity with altitude.
 - **You can edit a goal.** Before, you had to delete the goal and add a new one. On the Goals page, **Edit** opens the form of the goal with its values. You can change what it counts, its period, its target and its sports. The entity of the goal in Home Assistant stays the same.
 - **Gallery in the iPhone and Android apps:** all your photos and videos together, as on the **Gallery** page of the web. Open it at the top of the **Activities** list. The newest activity is first, in groups by month, and more load when you scroll. The filters are the sport, the year, and photos or videos only. Tap a photo or a video to see it large, and from there open its activity. The apps show the gallery after you update the server (`GET /api/v1/gallery`, API 31).
 - **You can turn off Gallery and Analytics** in **Settings → Features and sports**. Before, they were the only optional pages in the sidebar without a switch.
@@ -73,12 +80,14 @@
 - **You cannot add the same friend two times.** Headwind now knows when a code or an address goes to the Headwind of a friend that you already have, also if the address is different. It tells you, and does not use up the code. To change the address or use a new code, select **Edit** adjacent to that friend on the Friends page. This also applies when you add a friend from the iPhone and Android apps.
   - To make this possible, each Headwind has a random ID, which it sends only to its friends. If the Headwind of your friend is older, Headwind can compare only the address when you add them. After the sync, it compares their activities.
   - Database step 78 adds `Settings.headwindId`, `Friend.headwindId` and `Friend.sameAs`.
+- **Headwind no longer asks which athlete to add when you add a friend.** Each Headwind is for one person, thus there was only one answer. The Friends page asks only if the Headwind of your friend is older than 1.0 and has more than one athlete, as in the iPhone and Android apps.
 - **The phone API accepts a session without a track for all sports.** `GET /api/v1/ping` now has the list of sports (`sports`).
 - **Android:** a photo that loads shows a progress circle, and not "Photo unavailable". Photos that you saw a moment ago do not load again when you scroll back.
 - **A goal for the past 7 or 28 days shows "Currently met", and not "Done".** These days move on each day, thus a goal that you meet today is possibly not met tomorrow. This applies to all sports, on the dashboard and the Goals page. The iPhone and Android apps show it instead of "Reached". Goals for a calendar week, a calendar month or a year do not change.
 
 ### Fixed
 - **The map of a Zwift activity shows again when Heatmap is off.** With **Heatmap** off in **Settings → Features and sports**, the page of a Zwift ride or run had a track without the map of its world.
+- **A friend can change their name.** Before, a friend who changed the name on their profile no longer sent you activities, because Headwind looked for them by their old name.
 - **A friend that you added two times no longer counts two times in a challenge.** Such a friend took two places, thus the points and places of the others were wrong. After the next sync, a notice tells you about it. **Combine** on the Friends page then makes one friend, and keeps their challenges and segments. Nothing changes until you select it. This applies to challenges for all sports.
 - **The distance, moving time and climb of a GPX recording are correct.** This applies to recordings from the iPhone, Watch and Android apps, and to other GPX files, for all sports.
   - **Distance:** noise in the altitude made the distance too long, by approximately 1% on a hilly ride. Headwind now measures along the ground, as the chart of the activity and the apps do.

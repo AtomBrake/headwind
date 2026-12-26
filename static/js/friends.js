@@ -195,7 +195,9 @@ function probeInstance(via) {
       return;
     }
     var riders = data.riders || [];
+    // Only a Headwind from before 1.0 can hold several athletes: any other has one, so there's nothing to ask
     var sel = document.getElementById('rider-select');
+    sel.disabled = document.getElementById('rider-field').hidden = riders.length < 2;
     sel.innerHTML = '';
     riders.forEach(function(r) {
       var opt = document.createElement('option');
