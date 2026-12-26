@@ -1,13 +1,16 @@
-"""Did this check already pass with the same app files? (.github/workflows/ios.yml and android.yml)
+"""Did this check already pass with the same files? (.github/workflows/ios.yml, android.yml and tests.yml)
 
     python3 scripts/app_checked.py ios.yml
 
 A push that brings dev into a branch looks to GitHub as if the branch changed the app files that came with it, and a merge into dev checks what
 its branch just passed. This compares the files under the workflow's own `paths` with those of its latest successful runs in this repository.
-Only pushes count: a pull request from a fork runs the fork's copy of the workflow. A run that skipped the build counts too, as its files
-equal those of a run that built them.
+The Python tests (tests.yml) run on every push, so for them it compares everything but the documents: a push of only documents then has nothing
+to test, unless the code before it never passed, as when that push cancelled its run.
 
-Writes `passed` (true or false) to GITHUB_OUTPUT. Whatever goes wrong here, the answer is false, and the app is built. Needs GH_TOKEN and
+Only pushes count: a pull request from a fork runs the fork's copy of the workflow. A run that skipped the work counts too, as its files
+equal those of a run that did it.
+
+Writes `passed` (true or false) to GITHUB_OUTPUT. Whatever goes wrong here, the answer is false, and the check runs. Needs GH_TOKEN and
 GITHUB_REPOSITORY, and only a shallow checkout.
 """
 import json
@@ -19,6 +22,9 @@ from pathlib import Path
 
 WORKFLOWS = Path(__file__).resolve().parent.parent / '.github' / 'workflows'
 RUNS = 30   # each costs a small fetch, until one matches
+DOCUMENTS_TESTED = ['docs/BACKUPS.md']   # a test reads it (tests/test_backup_script.py)
+# groups of pathspecs, as git can't take back a file that an exclusion covers
+TESTS = [[':(glob)**', ':(exclude,glob)**/*.md'], DOCUMENTS_TESTED]
 
 
 def pathspecs(workflow_text):
@@ -30,14 +36,22 @@ def pathspecs(workflow_text):
     return [f':(exclude,glob){g[1:]}' if g.startswith('!') else f':(glob){g}' for g in globs]
 
 
-def same_files(commit, specs, cwd=None):
-    """True if commit has the same files as HEAD under specs. Fetches the commit, without the contents of its files."""
+def groups(workflow):
+    """The files that the check depends on: lists of pathspecs, each compared on its own."""
+    return TESTS if workflow == 'tests.yml' else [pathspecs((WORKFLOWS / workflow).read_text(encoding='utf-8'))]
+
+
+def same_files(commit, spec_groups, cwd=None):
+    """True if commit has the same files as HEAD under every group of pathspecs. Fetches the commit, without the contents of its files."""
     fetched = subprocess.run(['git', 'fetch', '-q', '--depth=1', '--filter=blob:none', 'origin', commit], cwd=cwd)
     if fetched.returncode:   # a commit GitHub no longer has
         return False
-    diff = subprocess.run(['git', 'diff-tree', '-r', '--no-renames', '--name-only', commit, 'HEAD', '--', *specs],
-                          cwd=cwd, capture_output=True, text=True, encoding='utf-8')
-    return diff.returncode == 0 and not diff.stdout.strip()
+    for specs in spec_groups:
+        diff = subprocess.run(['git', 'diff-tree', '-r', '--no-renames', '--name-only', commit, 'HEAD', '--', *specs],
+                              cwd=cwd, capture_output=True, text=True, encoding='utf-8')
+        if diff.returncode or diff.stdout.strip():
+            return False
+    return True
 
 
 def passed_runs(workflow):
@@ -50,10 +64,10 @@ def passed_runs(workflow):
 
 def earlier_pass(workflow):
     """The run that already passed with these files, or None."""
-    specs = pathspecs((WORKFLOWS / workflow).read_text(encoding='utf-8'))
+    files = groups(workflow)
     seen = set()
     for run in passed_runs(workflow):
-        if run['head_sha'] not in seen and same_files(run['head_sha'], specs):
+        if run['head_sha'] not in seen and same_files(run['head_sha'], files):
             return run
         seen.add(run['head_sha'])
     return None
@@ -64,8 +78,8 @@ def main(argv):
         raise SystemExit(__doc__)
     try:
         run = earlier_pass(argv[0])
-    except Exception as e:   # noqa: BLE001 - a needless build is better than a missing one
-        print(f'Could not look for an earlier pass, so the app is built: {e!r}')
+    except Exception as e:   # noqa: BLE001 - a needless run is better than a missing one
+        print(f'Could not look for an earlier pass, so the check runs: {e!r}')
         run = None
     else:
         print(f'The same files passed on {run["head_branch"]}: {run["html_url"]}' if run else 'No earlier pass with these files.')
