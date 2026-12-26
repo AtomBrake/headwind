@@ -25,9 +25,10 @@ import io.github.atombrake.headwind.core.ActivityItem
 import io.github.atombrake.headwind.core.SameRoute
 import io.github.atombrake.headwind.core.Units
 
-/** The Same route card of the web (templates/_matched.html) and the iPhone: the other times this way, by moving time. A row opens its activity. */
+/** The Same route card of the web (templates/_matched.html) and the iPhone: the other times this way, by moving time. [friend] is whose activity
+ *  it is, null for your own. A row opens its activity. */
 @Composable
-internal fun SameRouteCard(m: SameRoute, onOpen: (ActivityItem) -> Unit) {
+internal fun SameRouteCard(m: SameRoute, friend: String?, onOpen: (ActivityItem) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     val faint = MaterialTheme.colorScheme.onSurfaceVariant
     val accent = Accent
@@ -38,7 +39,7 @@ internal fun SameRouteCard(m: SameRoute, onOpen: (ActivityItem) -> Unit) {
         val median = m.medianS
         StatGrid(listOf(
             Figure(Units.ordinal(m.rank), "quickest of ${m.total}"),
-            if (delta != null && median != null) Figure(Units.gap(delta), "vs your last ${m.recentCount} (typical ${Units.clock(median)})",
+            if (delta != null && median != null) Figure(Units.gap(delta), "vs ${m.lastTimes(friend)} (${if (m.recentCount == 1) "" else "typical "}${Units.clock(median)})",
                 if (delta < 0) LocalStatus.current.good else if (delta > 0) LocalStatus.current.bad else androidx.compose.ui.graphics.Color.Unspecified)
             else Figure("First", "time this way"),
         ))
@@ -48,11 +49,11 @@ internal fun SameRouteCard(m: SameRoute, onOpen: (ActivityItem) -> Unit) {
                 drawCircle(if (p.current) accent else faint.copy(alpha = 0.6f), (if (p.current) 6.dp else 3.dp).toPx(), plot.at(at(day), p.movingS))
             }
         }
-        Text("Quickest: ${Units.clock(m.best.movingS)} on ${ActivityDates.short(m.best.date)}" + if (m.rank == 1) " (this one was quicker)" else "",
+        Text("${if (m.rank == 1) "Next quickest" else "Quickest"}: ${Units.clock(m.best.movingS)} on ${ActivityDates.short(m.best.date)}",
             style = MaterialTheme.typography.bodySmall, color = faint)
         if (m.recent.isNotEmpty()) {
             TextButton(onClick = { open = !open }, Modifier.testTag("same-route-times")) {
-                Text(if (open) "Hide the times" else if (m.recentCount > 0) "Your last ${m.recentCount} here, newest first" else "Since then, newest first")
+                Text(if (open) "Hide the times" else m.listTitle(friend))
             }
             val now = m.series.firstOrNull { it.current }?.movingS
             if (open) m.recent.forEachIndexed { i, o ->

@@ -6,6 +6,8 @@ import SwiftUI
 /// someone has been this way before. A row opens that time's activity.
 struct SameRouteCard: View {
     var route: SameRoute
+    /// The friend whose activity this is, nil for your own.
+    var friend: String?
     /// An activity opened from here was deleted: the times change.
     var onChange: () -> Void
 
@@ -30,7 +32,7 @@ struct SameRouteCard: View {
                                 .font(.title3.weight(.semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(delta < 0 ? .good : delta > 0 ? .red : .primary)
-                            Text("vs your last \(m.recentCount) (typical \(Units.clock(seconds: median)))")
+                            Text("vs \(Self.lastTimes(m.recentCount, of: friend)) (\(m.recentCount == 1 ? "" : "typical ")\(Units.clock(seconds: median)))")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -40,12 +42,11 @@ struct SameRouteCard: View {
                     }
                 }
                 TimesChart(points: m.series)
-                Text("Quickest: \(Units.clock(seconds: m.best.movingS)) on \(SameRouteDates.short(m.best.date))"
-                     + (m.rank == 1 ? " (this one was quicker)" : ""))
+                Text("\(m.rank == 1 ? "Next quickest" : "Quickest"): \(Units.clock(seconds: m.best.movingS)) on \(SameRouteDates.short(m.best.date))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if !m.recent.isEmpty {
-                    DisclosureGroup(m.recentCount > 0 ? "Your last \(m.recentCount) here, newest first" : "Since then, newest first") {
+                    DisclosureGroup(Self.listTitle(m, of: friend)) {
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(m.recent.enumerated()), id: \.element.id) { i, other in
                                 if i > 0 { Divider().padding(.vertical, 8) }
@@ -86,6 +87,19 @@ struct SameRouteCard: View {
             Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
         }
         .contentShape(Rectangle())
+    }
+
+    /// "your last 5" or "your last time", or "Sam's last 5" on a friend's activity, as the web card says it.
+    static func lastTimes(_ n: Int, of friend: String?) -> String {
+        "\(friend.map { "\($0)'s" } ?? "your") \(n == 1 ? "last time" : "last \(n)")"
+    }
+
+    /// Above the list: "Your last 5 here, newest first", or "Since then, newest first" for the first time this way.
+    static func listTitle(_ m: SameRoute, of friend: String?) -> String {
+        let order = m.recent.count > 1 ? ", newest first" : ""
+        guard m.recentCount > 0 else { return "Since then\(order)" }
+        let times = lastTimes(m.recentCount, of: friend)
+        return "\(friend == nil ? "Y\(times.dropFirst())" : times) here\(order)"
     }
 
     /// 1st, 2nd, 3rd, 4th ... 11th, 12th, 13th, 21st.

@@ -45,6 +45,18 @@ class DecodingTest {
         assertFalse(decode<PingInfo>("""{"api": 24, "features_off": ["coach"]}""").isOn(Feature.Coach))
     }
 
+    @Test fun theSameRouteCardSaysWhoseTimesTheyAre() {
+        fun route(before: Int, listed: Int) = decode<SameRoute>("""{"total": 6, "rank": 1, "first": "2026-10-01", "recent_count": $before,
+            "best": {"id": "a", "date": "2026-10-01", "moving_s": 1500},
+            "recent": [${List(listed) { """{"id": "$it", "date": "2026-10-01", "moving_s": 1500}""" }.joinToString()}]}""")
+        assertEquals("your last 5", route(5, 5).lastTimes(null))
+        assertEquals("Your last 5 here, newest first", route(5, 5).listTitle(null))
+        assertEquals("Your last time here", route(1, 1).listTitle(null))
+        assertEquals("Sam's last 5", route(5, 5).lastTimes("Sam"))
+        assertEquals("Sam's last time here", route(1, 1).listTitle("Sam"))
+        assertEquals("Since then, newest first", route(0, 5).listTitle("Sam"))
+    }
+
     @Test fun readinessShowsWithoutABodyBattery() {
         val r = decode<Overview.Recovery>(
             """{"date": "2026-12-22", "readiness": 63, "readiness_word": "Usual", "readiness_reasons": ["You slept 5 h 32, and your usual is 6 h 48"],
