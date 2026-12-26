@@ -384,18 +384,40 @@ def resolve(db, ride_id, choice):
     return True
 
 
+# The activity a (its ActivityTrack row t) can still be put right from Garmin: it came from there, isn't deleted there, and its file wasn't read
+# again in vain (services/tracks.still_out)
+GARMIN_CAN_SQL = """((substr(a.id, 1, 7) = 'garmin_' OR substr(a.originId, 1, 7) = 'garmin_') AND t.garminRead IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM GarminChange c WHERE c.activityId = a.id AND c.kind = 'deleted'))"""
+
+
+def garmin_again_sql(owner_sql):
+    """A SELECT of how many of the owner's activities a full re-sync puts right: those out_of_step gives as 'garmin' and 'sensors'."""
+    from services.segments import MISALIGNED_MAX
+    from services.tracks import OUT_SQL
+    return f"""SELECT COUNT(*) FROM ActivityTrack t CROSS JOIN Activity a ON a.id = t.activityId
+               WHERE {OUT_SQL} AND (abs(t.outOfStep) > {MISALIGNED_MAX} OR t.sensorsOut > {SHORT_BY}) AND a.riderId = {owner_sql} AND {GARMIN_CAN_SQL}"""
+
+
 def out_of_step(db):
-    """The activities whose GPS and time streams are too far out of step for segments to time them (services/segments.MISALIGNED_MAX, counted in
-    services/tracks.out_of_step): read by a parser before 0.7.7, which kept a time for every second the device had no GPS fix, and put right only
-    by reading their file again (propose). {'garmin': [...], 'friend': [...], 'files': [...]}, each a list of rows (id, name, startDateLocal,
-    sportType), newest first: Garmin's are read again by the daily Garmin check (services/garmin_changes._put_in_step), a friend's are put right
-    on the friend's Headwind and come back with the next sync, and the rest need their files imported again."""
+    """The activities to read again from their files, as a parser before 0.7.7 saved them (propose puts them right).
+    Those whose GPS and time streams are too far out of step for segments to time them (services/segments.MISALIGNED_MAX, counted in
+    services/tracks.out_of_step): it kept a time for every second the device had no GPS fix. 'garmin': read again by the daily Garmin check
+    (services/garmin_changes._put_in_step); 'friend': put right on the friend's Headwind, and back with the next sync; 'files': the rest, whose
+    files need importing again.
+    'sensors': those with only a sensor's values out of step (services/tracks.sensors_out), which Garmin can put right too. Only Garmin's: for a
+    Strava export the Import page asks (services/strava_export.advice).
+    Each a list of rows (id, name, startDateLocal, sportType), newest first."""
     from services.friend_rides import FRIEND_RIDERS_SQL
     from services.segments import MISALIGNED_MAX
-    out = {'garmin': [], 'friend': [], 'files': []}
-    for r in db.execute(f'''SELECT a.id, a.name, a.startDateLocal, a.sportType, a.originId, a.riderId IN ({FRIEND_RIDERS_SQL}) AS friend
-                            FROM ActivityTrack t JOIN Activity a ON a.id = t.activityId
-                            WHERE abs(t.outOfStep) > ? ORDER BY a.startDateLocal DESC''', [MISALIGNED_MAX]):
-        garmin = str(r['id']).startswith('garmin_') or str(r['originId'] or '').startswith('garmin_')
-        out['friend' if r['friend'] else 'garmin' if garmin else 'files'].append(r)
+    from services.tracks import OUT_SQL
+    out = {'garmin': [], 'friend': [], 'files': [], 'sensors': []}
+    for r in db.execute(f'''SELECT a.id, a.name, a.startDateLocal, a.sportType, a.riderId IN ({FRIEND_RIDERS_SQL}) AS friend,
+                                   abs(t.outOfStep) > ? AS gps, {GARMIN_CAN_SQL} AS garmin
+                            FROM ActivityTrack t CROSS JOIN Activity a ON a.id = t.activityId
+                            WHERE {OUT_SQL} AND (abs(t.outOfStep) > ? OR t.sensorsOut > ?) ORDER BY a.startDateLocal DESC''',
+                        [MISALIGNED_MAX, MISALIGNED_MAX, SHORT_BY]):
+        if r['gps']:
+            out['friend' if r['friend'] else 'garmin' if r['garmin'] else 'files'].append(r)
+        elif r['garmin'] and not r['friend']:
+            out['sensors'].append(r)
     return out

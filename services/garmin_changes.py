@@ -166,26 +166,30 @@ _SHORT_SQL = ("json_valid(streams) AND json_array_length(streams, '$.time.data')
                             f"- json_array_length(streams, '$.time.data')) > {SHORT_BY})" for k in CHANNELS) + ')')
 
 
-def _out_of_step(db, act_ids):
+def _out_of_step(db, act_ids, which=f"({_OUT_OF_STEP_SQL}) OR ({_SHORT_SQL})"):
     """The activities among these whose GPS and time streams have different lengths: stored before 0.7.7 (services/parser.aligned_streams), with
     a record kept for each second the device had no GPS fix, so every time read against a position is off and segments leave them out. And those
-    where only a sensor's readings are (services/reimport.short_channels): a heart rate against the wrong place."""
+    where only a sensor's readings are (services/reimport.short_channels): a heart rate against the wrong place. which: one of the two only."""
     out = set()
     act_ids = list(act_ids)
     for i in range(0, len(act_ids), 500):
         chunk = act_ids[i:i + 500]
         out.update(r[0] for r in db.execute(f"SELECT id FROM (SELECT id, {_streams.sql()} FROM Activity WHERE id IN ({','.join('?' * len(chunk))})) "
-                                            f"WHERE ({_OUT_OF_STEP_SQL}) OR ({_SHORT_SQL})", chunk))
+                                            f"WHERE {which}", chunk))
     return out
 
 
 def _put_in_step(db, api, a, act_id):
     """An activity whose streams are out of step (_out_of_step) has its file read from Garmin again: reimport.propose puts the file's streams in
-    and matches it against the segments, and offers anything else that differs for review. True when its streams are in step now. Commits only
-    before the download (_recording_changed)."""
+    and matches it against the segments, and offers anything else that differs for review. True when its streams are in step now. One that the
+    file doesn't put right is marked (tracks.still_out). Commits only before the download (_recording_changed)."""
     if act_id in _out_of_step(db, [act_id]) and _recording_changed(db, api, a, act_id) is None:
         return False                                    # couldn't be read: tried again next time
-    return act_id not in _out_of_step(db, [act_id])
+    if act_id not in _out_of_step(db, [act_id]):
+        return True
+    from services import tracks
+    tracks.still_out(db, act_id)
+    return False
 
 
 def _is_empty(row):
@@ -259,7 +263,7 @@ def check(db, api, rider_id, start, end, whole=False):
     result: that was so."""
     ensure_schema(db)
     res = {'listed': 0, 'baseline': 0, 'deleted': 0, 'edited': 0, 'recordings': 0, 'back': 0, 'suspect': False, 'whole': False,
-           'imported': 0, 'failed': 0, 'missing': 0, 'deleted_here': 0, 'in_step': 0, 'filled': 0}
+           'imported': 0, 'failed': 0, 'missing': 0, 'deleted_here': 0, 'in_step': 0, 'sensors': 0, 'filled': 0}
     end_q = (date.fromisoformat(end) + timedelta(days=1)).isoformat()           # a day either side: Headwind's local date can differ from Garmin's
     listing = api.get_activities_by_date(start, end_q) or []
     if not listing:
@@ -269,6 +273,7 @@ def check(db, api, rider_id, start, end, whole=False):
     rows = _garmin_rows(db, rider_id)
     flags = {r['garminId']: r for r in db.execute('SELECT * FROM GarminChange WHERE riderId=?', [rider_id])}
     stepped = _out_of_step(db, [rows[str(a.get('activityId'))]['id'] for a in listing if str(a.get('activityId')) in rows])
+    gps = _out_of_step(db, stepped, _OUT_OF_STEP_SQL)
     listed = set()
     for a in listing:
         gid = str(a.get('activityId'))
@@ -282,7 +287,7 @@ def check(db, api, rider_id, start, end, whole=False):
             res['back'] += 1
             flag = None
         if row['id'] in stepped and _put_in_step(db, api, a, row['id']):
-            res['in_step'] += 1
+            res['in_step' if row['id'] in gps else 'sensors'] += 1
             if not db.execute('SELECT 1 FROM Activity WHERE id=?', [row['id']]).fetchone():
                 continue                                        # its track compares now, and it was set aside as a copy of another
         if a.get('manualActivity'):
@@ -497,6 +502,10 @@ def describe(res):
         n = res['in_step']
         line += (f" {n} activit{'ies' if n != 1 else 'y'} had GPS data and times that did not agree. Headwind got {'them' if n != 1 else 'it'} "
                  f"from Garmin again, and {'they count' if n != 1 else 'it counts'} on segments again.")
+    if res.get('sensors'):
+        n = res['sensors']
+        line += (f" {n} activit{'ies' if n != 1 else 'y'} had data from a sensor, such as the heart rate, at the wrong time. Headwind got it "
+                 'from Garmin again and corrected it.')
     if res.get('filled'):
         n = res['filled']
         line += f" {n} without a distance and a time now {'have' if n != 1 else 'has'} the values from Garmin."

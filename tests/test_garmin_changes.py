@@ -8,7 +8,7 @@ import pytest
 from flask import Flask
 
 import database
-from services import duplicates, garmin, garmin_changes as gc, jobs, reimport
+from services import duplicates, garmin, garmin_changes as gc, jobs, reimport, tracks
 from services import streams as _streams
 from services.parser import parse_fit as REAL_PARSE_FIT                             # the db fixture puts a stand-in in its place
 
@@ -686,6 +686,38 @@ def test_one_stored_out_of_step_is_read_again_and_put_right_once(db, monkeypatch
     st = json.loads(_streams.load_json(db, 'garmin_1'))
     assert len(st['time']['data']) == len(st['latlng']['data']) == 600
     assert gc.check(db, api, 1, '2026-08-01', '2026-10-01')['in_step'] == 0 and api.downloads == 1   # once only
+
+
+def test_a_sensor_out_of_step_is_put_right_or_not_asked_about_again(db, monkeypatch):
+    """A heart rate with values missing: Garmin's file has them all, or has the same gap, and then no full re-sync is asked for any more."""
+    def rides_file(values):
+        def read(b):
+            got = in_step_ride(b)
+            return dict(got, streams=json.dumps({**json.loads(got['streams']), 'heartrate': {'data': [120] * values}}))
+        monkeypatch.setattr('services.parser.parse_fit', read)
+    rides_file(600)
+    ride = act(1, '2026-09-01', dist=2995, dur=599)
+    imported(db, ride)
+    whole = json.loads(_streams.load_json(db, 'garmin_1'))
+
+    def left(values):
+        _streams.save(db, 'garmin_1', {**whole, 'heartrate': {'data': [120] * values}})
+        tracks.fill(db)
+        res = gc.check(db, FakeAPI([ride]), 1, '2026-08-01', '2026-10-01')
+        tracks.fill(db)
+        return res, [r['id'] for r in reimport.out_of_step(db)['sensors']]
+    res, still = left(560)
+    assert (res['sensors'], res['in_step'], still) == (1, 0, [])
+    assert '1 activity had data from a sensor' in gc.describe(res) and 'segments' not in gc.describe(res)
+    rides_file(560)
+    res, still = left(560)
+    assert (res['sensors'], still) == (0, []) and gc._out_of_step(db, ['garmin_1']) == {'garmin_1'}
+    api = FakeAPI([ride])
+    api.download_activity = lambda aid, dl_fmt=None: (_ for _ in ()).throw(RuntimeError('Garmin is busy'))
+    _streams.save(db, 'garmin_1', {**whole, 'heartrate': {'data': [120] * 550}})
+    tracks.fill(db)
+    gc.check(db, api, 1, '2026-08-01', '2026-10-01')
+    assert len(reimport.out_of_step(db)['sensors']) == 1                                # not read: a full re-sync can still do it
 
 
 def test_a_copy_kept_beside_one_out_of_step_is_set_aside_once_it_is_put_right(db, monkeypatch):

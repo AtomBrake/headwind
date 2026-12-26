@@ -332,7 +332,7 @@ Headwind keeps the export, thus you can **Import again** later without a new upl
 - An average speed that does not agree with the distance and the moving time.
 - A false altitude above 9,000 m, which some devices write while they have no altitude.
 
-**Incorrect GPS times.** An older Headwind saved some activities with GPS data and times that do not agree. Segments do not use these activities, and **To review** lists them. The Garmin check reads the Garmin activities again. A friend's activities are corrected on their Headwind. For all others, you must import their files again. The same applies to activities with a heart rate, cadence or altitude that does not agree with the times, but segments do use those.
+**Incorrect GPS times.** An older Headwind saved some activities with GPS data and times that do not agree. Segments do not use these activities, and **To review** lists them. The daily Garmin check reads the Garmin activities again, for one group of dates at a time. To correct them all immediately, select **Full re-sync** on **To review**. A friend's activities are corrected on their Headwind. For all others, you must import their files again. The same applies to activities with a heart rate, cadence or altitude that does not agree with the times, but segments do use those. If Garmin can correct activities, a notice on each page tells you how many. The notice goes away when they are correct. If the file from Garmin has the same fault, Headwind does not ask again.
 
 ### Duplicates
 Headwind keeps the same activity from Garmin, Strava, a file and the phone only one time, whatever way it arrived. Examples are:

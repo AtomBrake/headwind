@@ -5,7 +5,7 @@ ride), so anything that only needs to know where it went keeps a small summary h
     went near it (services/segments.scan_all_activities);
   - the simplified lines the heatmap draws (routes/heatmap.py): only the points needed to keep within SIMPLIFY_M of the recorded track, so
     straight roads take a few points and bends keep theirs (services/matched.py spaces them out evenly again to compare routes);
-  - how far its GPS and time streams are out of step (services/reimport.out_of_step: To review lists those segments can't time).
+  - how far its GPS and time streams are out of step, and its sensors' (services/reimport.out_of_step: To review lists those to read again).
 
 A row is made from the streams the first time it is needed (fill), and triggers drop it when the streams change or the activity is deleted, so it
 is never stale. An activity with no GPS gets a row with no box, so it is not read again."""
@@ -15,7 +15,8 @@ from math import cos, isfinite, radians
 
 SIMPLIFY_M = 10     # metres the live heatmap's line may stray from the recorded track
 SIMPLIFY_HD_M = 5   # the same for the HD export's
-VERSION = 2         # how the summaries are made: rows made another way (version 1: every nth point, 50 and 250 a track) are made again
+VERSION = 3         # how the summaries are made: rows made another way (1: every nth point, 50 and 250 a track; 2: no sensorsOut) are made again
+OUT_SQL = '(outOfStep != 0 OR sensorsOut != 0)'     # what the index ActivityTrack_out covers: a query with this reads no row's lines
 _BATCH = 50       # activities read at a time while filling: streams are large
 CELL = 0.005      # degrees: ~550 m north-south, ~350 m east-west in the UK; larger than any matcher tolerance (75 m) below MAX_CELL_LAT
 MAX_CELL_LAT = 80 # nearer the poles a cell gets narrower than the tolerances, so cells aren't used there
@@ -30,14 +31,18 @@ def ensure_schema(db):
         lineHd TEXT,                                            -- the same within SIMPLIFY_HD_M
         cells  TEXT,                                            -- the cells (cell_of) of every point, space-separated; NULL: unknown
         outOfStep INTEGER,                                      -- how many more times than positions (stored before 0.7.7); 0 in step
-        version INTEGER                                         -- VERSION when it was made
+        version INTEGER,                                        -- VERSION when it was made
+        sensorsOut INTEGER,                                     -- the most values a sensor is away from the times (sensors_out); 0 in step
+        garminRead INTEGER                                      -- 1: out of step after its file was read from Garmin again (still_out)
     )''')
     have = {r[1] for r in db.execute('PRAGMA table_info(ActivityTrack)')}
-    for col in ('outOfStep', 'version'):
+    for col in ('outOfStep', 'version', 'sensorsOut', 'garminRead'):
         if col not in have:
             db.execute(f'ALTER TABLE ActivityTrack ADD COLUMN {col} INTEGER')
     # Rows made before a column or another way of making them: made again from the streams (app._track_summaries, or the next fill)
     db.execute('DELETE FROM ActivityTrack WHERE version IS NOT ?', [VERSION])
+    # The notices bar counts these on every page, and the lines before them in a row are long
+    db.execute(f'CREATE INDEX IF NOT EXISTS ActivityTrack_out ON ActivityTrack(activityId, outOfStep, sensorsOut, garminRead) WHERE {OUT_SQL}')
     # Any write that can change an activity's track, or its id, drops the summary; fill() makes it again when it's next needed. AFTER INSERT
     # covers INSERT OR REPLACE, whose implicit delete fires no trigger. The streams are in ActivityStream (services/streams.py, made first).
     db.execute('''CREATE TRIGGER IF NOT EXISTS ActivityTrack_insert AFTER INSERT ON Activity
@@ -307,6 +312,14 @@ def out_of_step(streams):
     return len(tm) - len(ll) if ll and tm else 0
 
 
+def sensors_out(streams):
+    """The most values any sensor's stream (services/reimport.CHANNELS) has fewer, or more, than the time stream; 0 with no times. Parsed streams."""
+    from services.reimport import CHANNELS
+    count = lambda k: len((streams.get(k) or {}).get('data') or [])      # noqa: E731
+    n = count('time') if isinstance(streams, dict) else 0
+    return max((abs(count(k) - n) for k in CHANNELS if count(k)), default=0) if n else 0
+
+
 def _row(activity_id, streams):
     """The ActivityTrack values for streams (JSON text, parsed, or None), in _INSERT's order."""
     if isinstance(streams, (str, bytes)):
@@ -314,16 +327,24 @@ def _row(activity_id, streams):
             streams = json.loads(streams or '{}')
         except Exception:
             streams = {}
-    return [activity_id, *summarize(latlng_of(streams)), out_of_step(streams), VERSION]
+    return [activity_id, *summarize(latlng_of(streams)), out_of_step(streams), VERSION, sensors_out(streams)]
 
 
-_INSERT = ('INSERT OR REPLACE INTO ActivityTrack (activityId, minLat, maxLat, minLng, maxLng, line, lineHd, cells, outOfStep, version) '
-           'VALUES (?,?,?,?,?,?,?,?,?,?)')
+_INSERT = ('INSERT OR REPLACE INTO ActivityTrack (activityId, minLat, maxLat, minLng, maxLng, line, lineHd, cells, outOfStep, version, sensorsOut) '
+           'VALUES (?,?,?,?,?,?,?,?,?,?,?)')
 
 
 def store(db, activity_id, streams):
     """Summarize streams (JSON text, parsed, or None) we already have in hand for an activity. Does not commit."""
     db.execute(_INSERT, _row(activity_id, streams))
+
+
+def still_out(db, activity_id):
+    """An activity's file was read from Garmin again and its streams are out of step all the same: nothing asks for a full re-sync for it any
+    more (services/reimport.GARMIN_CAN_SQL), until its streams change, which drops the row. Does not commit."""
+    from services import streams as stream_store
+    store(db, activity_id, stream_store.load_json(db, activity_id))
+    db.execute('UPDATE ActivityTrack SET garminRead=1 WHERE activityId=?', [activity_id])
 
 
 def fill(db, on_batch=None, where='1'):

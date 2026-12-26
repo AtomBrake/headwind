@@ -20,16 +20,19 @@
 {% endblock %}
 
 {% block content %}
-{% set oos_files = out_of_step.files + ([] if garmin_on else out_of_step.garmin) %}
-{% set oos_garmin = out_of_step.garmin if garmin_on else [] %}
-{% set oos_n = oos_files | length + oos_garmin | length + out_of_step.friend | length %}
+{% set oos_on = garmin_on and garmin_full %}
+{% set oos_files = out_of_step.files + ([] if oos_on else out_of_step.garmin) %}
+{% set oos_garmin = out_of_step.garmin if oos_on else [] %}
+{% set oos_sensors = out_of_step.sensors if oos_on else [] %}
+{% set oos_gps = oos_files | length + oos_garmin | length + out_of_step.friend | length %}
+{% set oos_n = oos_gps + oos_sensors | length %}
 {% set terrain_n = terrain_pending | length %}
 {# What waits for a decision, in the order its cards come: (anchor, words, how many) #}
 {% set review = [
   ('to-check', 'To check', to_check | sum(attribute='n')),
   ('strava-bikes', 'Strava bikes to match', strava_pending or 0),
   ('problems', 'Files that Headwind could not read', problems | length),
-  ('out-of-step', 'Left out of segments', oos_n),
+  ('out-of-step', 'Data at the wrong time', oos_n),
   ('changes', "Differ from what's saved", changes | length),
   ('segment-choice', 'Strava segments done on foot and by bike', segment_choices | length),
   ('garmin-changes', 'Changed in Garmin', garmin_changes | length + garmin_missing | length),
@@ -179,14 +182,27 @@
 
 {% if oos_n %}
 <div class="card" id="out-of-step">
-  <div class="card-title">{{ oos_n }} activit{{ 'ies' if oos_n != 1 else 'y' }} left out of segments</div>
-  <p class="hint m-0 mb-2">The GPS points and the times of these activities do not agree. An older Headwind kept a time for each second when
-    the device had no GPS fix. Thus the times along the track are incorrect, and Headwind cannot calculate segment times. To correct this,
-    Headwind must read the file again. It does not change what you changed here. If other data is different from the saved data, it waits on
-    this page for your decision.</p>
+  {% set oos_again = oos_garmin | length + oos_sensors | length %}
+  {% set running = garmin_check and garmin_check.status == 'running' %}
+  <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap;">
+    <div class="card-title m-0">{{ '{:,}'.format(oos_n) }} activit{{ 'ies have' if oos_n != 1 else 'y has' }} data at the wrong time</div>
+    {% if oos_again %}
+    <form method="POST" action="{{ url_for('garmin.changes_check', whole=1) }}" class="m-0" data-busy>
+      <button class="btn btn-secondary btn-sm"{% if running %} disabled{% endif %}>{{ 'Checking…' if running else 'Full re-sync' }}</button></form>
+    {% endif %}
+  </div>
+  <p class="hint m-0 mt-2">An older Headwind saved these activities incorrectly:</p>
+  <ul class="hint mt-1 mb-2" style="margin-left:1.25rem; padding:0;">
+    {% if oos_gps %}<li>{{ '{:,}'.format(oos_gps) }} with GPS points and times that do not agree. Headwind cannot calculate segment times for
+      {{ 'them' if oos_gps != 1 else 'it' }}.</li>{% endif %}
+    {% if oos_sensors %}<li>{{ '{:,}'.format(oos_sensors | length) }} with data from a sensor, such as the heart rate, cadence or altitude, that is
+      at the wrong place on the track.</li>{% endif %}
+  </ul>
+  <p class="hint m-0 mb-2">To correct this, Headwind must read the file again. It does not change what you changed here. If other data is
+    different from the saved data, it waits on this page for your decision.</p>
   <ul class="mt-0 mb-0 text-md" style="margin-left:1.25rem; padding:0; line-height:1.7;">
-    {% if oos_garmin %}<li>{{ oos_garmin | length }} from Garmin: the daily check reads these again from Garmin, for one group of dates at a time.
-      <strong>Full re-sync</strong> under <a href="{{ settings_path('garmin-check') }}" style="color:var(--accent);">Settings → Garmin</a> does all of them now.</li>{% endif %}
+    {% if oos_again %}<li>{{ '{:,}'.format(oos_again) }} from Garmin: <strong>Full re-sync</strong> reads {{ 'them' if oos_again != 1 else 'it' }}
+      again now, and compares all your other activities with Garmin. The daily check also does this, but only for one group of dates at a time.</li>{% endif %}
     {% if out_of_step.friend %}<li>{{ out_of_step.friend | length }} {{ 'are' if out_of_step.friend | length != 1 else 'is' }} from a friend. Their
       own Headwind must correct this, with its Garmin check or a new import of the file{{ 's' if out_of_step.friend | length != 1 }}. The next
       sync then corrects it here.</li>{% endif %}

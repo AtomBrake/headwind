@@ -5,7 +5,7 @@ import re
 import pytest
 
 import database
-from services import checks, features, notices, tasks, update_check
+from services import checks, features, notices, streams, tasks, tracks, update_check
 from services.checks import merged_gear
 from tests.test_request_cost import FRAME, app, client, statements  # noqa: F401  (fixtures)
 
@@ -51,6 +51,17 @@ def _dismissed(app):
     return dict(_sql(app, 'SELECT key, "count" FROM NoticeDismissed'))
 
 
+def _sensor_out(app, n):
+    """n activities from Garmin whose heart rate an older Headwind saved out of step."""
+    with app.app_context():
+        db = database.get_db()
+        for i in range(n):
+            db.execute("INSERT OR IGNORE INTO Activity (id, name, riderId, sportType, startDateLocal) VALUES (?, 'x', 1, 'Run', '2026-05-01T08:00:00')", [f'garmin_{i + 50}'])
+            streams.save(db, f'garmin_{i + 50}', {'time': {'data': list(range(100))}, 'heartrate': {'data': [120] * 80}})
+        tracks.fill(db)
+        db.commit()
+
+
 @pytest.fixture
 def every(app, monkeypatch, tmp_path):  # noqa: F811
     """A notice of every kind there is."""
@@ -59,7 +70,8 @@ def every(app, monkeypatch, tmp_path):  # noqa: F811
     _people(app)
     monkeypatch.setattr(garmin, 'TOKEN_DIR', tmp_path)
     (tmp_path / garmin.TOKEN_FILE).write_text('{}', encoding='utf-8')
-    _sql(app, "UPDATE Settings SET garminEmail='e', garminFailCount=5, garminGear=1 WHERE id=1")
+    _sql(app, "UPDATE Settings SET garminEmail='e', garminFailCount=5, garminGear=1, garminSyncMode='full' WHERE id=1")
+    _sensor_out(app, 1)
     _sql(app, "INSERT INTO StravaBike (riderId, name) VALUES (1, 'Allez')")
     _sql(app, "INSERT INTO StravaExportRead (riderId, readAt, advised, dismissed) VALUES (1, '2026-01-01', -1, -1)")
     _sql(app, "INSERT INTO GarminGearItem (uuid, riderId, name, kind) VALUES ('a', 1, 'Tarmac', 'bike')")
@@ -75,9 +87,10 @@ def every(app, monkeypatch, tmp_path):  # noqa: F811
                                'newer': True, 'detail': None, 'error': None})
 
 
-EVERY = ['garmin_sync', 'link', 'suggestion', 'invitation', 'news', 'check:uplift', 'gear', 'strava_gear', 'garmin_gear', 'leftover', 'import_again',
+EVERY = ['garmin_sync', 'link', 'suggestion', 'invitation', 'news', 'check:uplift', 'gear', 'strava_gear', 'garmin_gear', 'garmin_again', 'leftover', 'import_again',
          'update', 'startup']
-READ = ('ActivityCheck', 'NoticeDismissed', 'FROM News', 'ConnectRequest', 'ChallengeSuggestion', 'FROM Challenge ', 'GearDue', 'FROM Part', 'StravaBike', 'GarminGearItem')
+READ = ('ActivityCheck', 'NoticeDismissed', 'FROM News', 'ConnectRequest', 'ChallengeSuggestion', 'FROM Challenge ', 'GearDue', 'FROM Part', 'StravaBike', 'GarminGearItem',
+        'FROM ActivityTrack')
 
 
 def test_every_kind_in_order_from_the_frames_one_statement(client, every, statements):  # noqa: F811
@@ -220,6 +233,31 @@ def test_the_strava_export_to_import_again(client, app, monkeypatch):  # noqa: F
     assert _bar(client) == ['import_again']                                        # another release advises it, though the count is 1 still
     client.post('/import/strava-export/1/not-now')
     assert _bar(client) == [] and _list(client) == []                              # put off on the Import page: settled
+
+
+def test_data_that_a_full_garmin_resync_corrects(client, app, monkeypatch):  # noqa: F811
+    monkeypatch.setattr('services.garmin.signed_in', lambda: True)
+    _sensor_out(app, 3)
+    assert _bar(client) == []                                                      # no Garmin
+    _sql(app, "UPDATE Settings SET garminEmail='e', garminSyncMode='full' WHERE id=1")
+    assert _bar(client) == ['garmin_again'] and '3 activities have data at the wrong time.' in _text(client)
+    assert '/import/review#out-of-step"' in client.get('/settings/').get_data(as_text=True) and _bar(client, '/import/review') == []
+    _not_now(client, 'garmin_again', 3)
+    assert _bar(client) == [] and _list(client) == [('garmin_again', True)]
+    client.post('/garmin/changes/check?whole=1')
+    assert _list(client) == [] and _dismissed(app) == {'garmin_again': 3}          # being corrected now
+    _sql(app, "UPDATE Job SET state='done'")
+    _sql(app, 'DELETE FROM NoticeDismissed')
+    assert _bar(client) == ['garmin_again']
+    _sql(app, "UPDATE Settings SET garminSignInNeeded='2026-05-01' WHERE id=1")
+    assert _bar(client) == []                                                      # it can't run until they sign in
+    _sql(app, "UPDATE Settings SET garminSignInNeeded=NULL WHERE id=1")
+    with app.app_context():
+        db = database.get_db()
+        for i in range(3):
+            streams.save(db, f'garmin_{i + 50}', {'time': {'data': list(range(100))}, 'heartrate': {'data': [120] * 100}})
+        tracks.fill(db)
+    assert _bar(client) == [] and _list(client) == []
 
 
 def test_nothing_waiting_is_no_bar_and_the_bar_never_refreshes(client, app, monkeypatch):  # noqa: F811
