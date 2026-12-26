@@ -74,7 +74,7 @@ internal fun rememberPins(photos: List<ActivityDetail.Photo>, session: Session, 
     val thumbs = remember { mutableMapOf<String, Bitmap>() }
     LaunchedEffect(photos, loads) {
         val placed = photos.filter { it.lat != null && it.lng != null }
-        fun known() = placed.mapNotNull { p -> if (p.isVideo || p.thumbUrl == null) p to null else thumbs[p.thumbUrl]?.let { p to it } }
+        fun known() = withThumbs(placed, thumbs)
         pins = known()
         for (photo in placed) {
             val url = photo.thumbUrl?.takeIf { it !in thumbs } ?: continue
@@ -85,6 +85,10 @@ internal fun rememberPins(photos: List<ActivityDetail.Photo>, session: Session, 
     }
     return pins
 }
+
+/** Those that a map can show now: a photo waits for its thumbnail, and a video is a ▶ until then. */
+internal fun <T> withThumbs(placed: List<ActivityDetail.Photo>, thumbs: Map<String, T>): List<Pair<ActivityDetail.Photo, T?>> =
+    placed.mapNotNull { p -> thumbs[p.thumbUrl.orEmpty()].let { if (it != null || p.isVideo || p.thumbUrl == null) p to it else null } }
 
 /** The thumbnail in a white ring, as on the web, with a ▶ over a video's; the ▶ alone for one without. */
 private fun pinPicture(thumb: Bitmap?, video: Boolean, accent: Int, resources: Resources, dp: Int = PIN_DP): BitmapDrawable {
@@ -150,8 +154,10 @@ internal fun BoxScope.ZwiftPins(view: ZwiftView, pins: List<Pair<ActivityDetail.
         val pin = Modifier.offset { IntOffset((at.x - half).roundToInt(), (at.y - half).roundToInt()) }.size(PIN_DP.dp).clip(CircleShape)
             .background(MaterialTheme.colorScheme.primary).border(2.dp, Color.White, CircleShape).clickable { onOpen(photo) }
             .semantics { contentDescription = photo.spoken }.testTag("photo-pin")
-        if (thumb != null) Image(thumb.asImageBitmap(), contentDescription = null, pin, contentScale = ContentScale.Crop)
-        else Box(pin, androidx.compose.ui.Alignment.Center) { Text("▶", color = Color.White) }
+        Box(pin, androidx.compose.ui.Alignment.Center) {
+            if (thumb != null) Image(thumb.asImageBitmap(), contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (photo.isVideo) Text("▶", if (thumb == null) Modifier else Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(horizontal = 4.dp), color = Color.White)
+        }
     }
 }
 
