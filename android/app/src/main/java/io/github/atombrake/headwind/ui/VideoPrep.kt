@@ -11,6 +11,8 @@ import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.container.MdtaMetadataEntry
+import androidx.media3.container.Mp4LocationData
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultEncoderFactory
@@ -19,6 +21,7 @@ import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.InAppMp4Muxer
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
 import io.github.atombrake.headwind.core.AppError
@@ -94,6 +97,8 @@ internal object VideoPrep {
                 .setVideoMimeType(MimeTypes.VIDEO_H264)
                 .setAudioMimeType(MimeTypes.AUDIO_AAC)
                 .setEncoderFactory(DefaultEncoderFactory.Builder(context).setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(plan.bitrate).build()).build())
+                // Without where it was taken, which goes beside it: an iPhone's video says it in a key of its own
+                .setMuxerFactory(InAppMp4Muxer.Factory { all -> all.removeAll { it is Mp4LocationData || it is MdtaMetadataEntry && "location" in it.key } })
                 .addListener(object : Transformer.Listener {
                     override fun onCompleted(composition: Composition, exportResult: ExportResult) = waiting.resume(Unit)
                     override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) = waiting.resumeWithException(exportException)

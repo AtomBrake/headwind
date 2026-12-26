@@ -109,8 +109,9 @@ class ActivityPageTest : LiveServerTest() {
     /** hw_photos: a video as the picker gives it goes up in the background, made smaller, and plays. The system's picker isn't part of the app. */
     @Test fun aVideoGoesUpAndPlays() {
         val id = activityFrom("hw_photos")
-        val before = detail(id).photos.orEmpty().map { it.id }
-        fun added() = runBlocking { api.get<ActivityDetail>("activities/$id", mapOf("videos" to "1")) }.photos.orEmpty().filter { it.isVideo && it.id !in before }
+        fun all() = runBlocking { api.get<ActivityDetail>("activities/$id", mapOf("videos" to "1")) }.photos.orEmpty()       // without it, no videos
+        val before = all().map { it.id }
+        fun added() = all().filter { it.isVideo && it.id !in before }
         open(id)
         try {
             val phone = InstrumentationRegistry.getInstrumentation()
