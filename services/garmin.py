@@ -812,11 +812,11 @@ def _save_workout(db, wid, rider_id, sport, name, start_utc, start_local, parsed
     from services import workouts
     cal_raw, cal_adj = _kcal_pair(parsed.get('calories'))
     added = db.execute('''INSERT OR IGNORE INTO Activity (id, riderId, type, sportType, name, startDate, startDateLocal, timezone, distance, movingTime,
-                  elapsedTime, totalElevationGain, averageSpeed, maxSpeed, averageHeartrate, calories, startLat, startLng, source, caloriesRaw, rawData)
-                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'{}')''',
+                  elapsedTime, totalElevationGain, averageSpeed, maxSpeed, averageHeartrate, maxHeartrate, calories, startLat, startLng, source, caloriesRaw,
+                  rawData) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'{}')''',
                [wid, rider_id, sport, sport, (name or '').strip() or None, start_utc, start_local, zone, parsed.get('distance') or 0, parsed.get('movingTime') or 0,
                 parsed.get('elapsedTime') or 0, parsed.get('totalElevationGain') or 0, parsed.get('averageSpeed') or 0, max_speed,
-                parsed.get('averageHeartrate'), cal_adj, parsed.get('startLat'), parsed.get('startLng'), source, cal_raw]).rowcount
+                parsed.get('averageHeartrate'), parsed.get('maxHeartrate'), cal_adj, parsed.get('startLat'), parsed.get('startLng'), source, cal_raw]).rowcount
     if added:
         _streams.save(db, wid, parsed.get('streams'))
         from services import originals
@@ -861,7 +861,7 @@ def _from_summary(a):
         'distance': a.get('distance') or 0, 'movingTime': within_elapsed(a.get('movingDuration') or dur, a.get('elapsedDuration')),
         'elapsedTime': int(a.get('elapsedDuration') or dur),
         'totalElevationGain': a.get('elevationGain') or 0, 'averageSpeed': a.get('averageSpeed') or 0, 'maxSpeed': a.get('maxSpeed') or 0,
-        'averageHeartrate': a.get('averageHR'), 'averageWatts': a.get('avgPower'), 'averageCadence': None, 'calories': a.get('calories'),
+        'averageHeartrate': a.get('averageHR'), 'maxHeartrate': a.get('maxHR'), 'averageWatts': a.get('avgPower'), 'averageCadence': None, 'calories': a.get('calories'),
         'startLat': a.get('startLatitude'), 'startLng': a.get('startLongitude'), 'streams': None, 'name': a.get('activityName'),
     }
 
@@ -1034,11 +1034,11 @@ def save_activity(db, api, a, rider_id, look=None):
                 id, name, type, sportType,
                 startDate, startDateLocal, timezone,
                 distance, movingTime, elapsedTime, totalElevationGain,
-                averageSpeed, maxSpeed, averageHeartrate, averageWatts,
+                averageSpeed, maxSpeed, averageHeartrate, maxHeartrate, averageWatts, maxWatts,
                 averageCadence, calories,
                 startLat, startLng, rawData, riderId, caloriesRaw, source,
                 createdAt, updatedAt
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'),datetime('now'))
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'),datetime('now'))
             ON CONFLICT(id) DO NOTHING
         ''', [
             db_id, name, sport_type, sport_type,
@@ -1050,7 +1050,9 @@ def save_activity(db, api, a, rider_id, look=None):
             parsed.get('averageSpeed') or 0,
             max_speed,
             parsed.get('averageHeartrate'),
+            parsed.get('maxHeartrate'),
             parsed.get('averageWatts'),
+            parsed.get('maxWatts'),
             parsed.get('averageCadence'),
             cal_adj,
             parsed.get('startLat'),

@@ -116,6 +116,8 @@ CLOCK_MAX_S = 14 * 3600     # ...14 hours at most...
 CLOCK_SLACK_S = 60          # ...give or take a minute, and leaves the length as it was within this...
 CLOCK_DIST_TOL = 0.01       # ...and the distance within 1%...
 CLOCK_TRACK_M = 100         # ...and the track: the same file, on two services
+SAME_POINTS = 20            # two tracks of this many points or more, every one the same, are one recording...
+SAME_POINTS_S = 1800        # ...when they start this close: an app that wrote its own start time, minutes out (hours are clock_shift's)
 
 
 def _get(row, key, default=None):
@@ -297,6 +299,28 @@ def clock_shift(a, b):
     return steps * CLOCK_STEP_S if _same_track(a, b) else None
 
 
+def _same_points(a, b, sa, sb):
+    """True when two GPS tracks are the same points, one for one: a copy that an app saved with its own start time, minutes out, and its own
+    distance. No two sessions give the same positions to the last digit, so the sport and the distance don't matter. They start within
+    SAME_POINTS_S and are as long as each other (CLOCK_SLACK_S). True for a row read without its streams (find_duplicates' first pass)."""
+    if abs((sa[0] - sb[0]).total_seconds()) > SAME_POINTS_S or abs(_secs(sa) - _secs(sb)) > CLOCK_SLACK_S or _secs(sa) <= 0:
+        return False
+    if 'streams' not in a.keys() or 'streams' not in b.keys():
+        return True
+    ta, tb = _timed_track(a), _timed_track(b)
+    return bool(ta and tb and len(ta[1]) >= SAME_POINTS and ta[1] == tb[1] and len({tuple(p) for p in ta[1]}) >= SAME_POINTS / 2)
+
+
+def _recorded_twice(a, b, sa, sb):
+    """True for two whole recordings of one session that measured very different distances (a ski day: one counts lifts that the other leaves
+    out): the same sport, OVERLAP_MIN of the longer one recorded at the same time as the other, and in the same place at the same moments
+    (_tracks_agree, both with a track). Nobody is on two ski days at once."""
+    both = (min(sa[1], sb[1]) - max(sa[0], sb[0])).total_seconds()
+    if both <= 0 or both < OVERLAP_MIN * max(_secs(sa), _secs(sb)) or _sport_family(a) != _sport_family(b):
+        return False
+    return _tracks_agree(a, b, sa, sb, strict=True) and _tracks_agree(b, a, sb, sa, strict=True)
+
+
 def same_ride(a, b, fragments=True):
     """True if two activity rows are probably one ride captured by two devices. fragments=False leaves out fragment_of."""
     sa, sb = span(a), span(b)
@@ -315,7 +339,7 @@ def same_ride(a, b, fragments=True):
     if (not _virtual(a) and not _virtual(b) and abs((sa[0] - sb[0]).total_seconds()) <= SAME_START_S
             and _secs(sa) > 0 and _secs(sb) > 0):         # started the same second: one activity, however far apart the distances (GPS drift, lifts)
         return True
-    if clock_shift(a, b):
+    if clock_shift(a, b) or _same_points(a, b, sa, sb) or _recorded_twice(a, b, sa, sb):
         return True
     overlap = (min(sa[1], sb[1]) - max(sa[0], sb[0])).total_seconds()
     shorter = min((sa[1] - sa[0]).total_seconds(), (sb[1] - sb[0]).total_seconds())
@@ -1013,6 +1037,37 @@ def recheck_matching(db):
     if merged:
         log.warning('Duplicates: %d more found by the new rules: %s', len(merged), ', '.join(f'kept {k}, set aside {p}' for k, p in merged))
     return {'ran': True, 'back': back, 'merged': merged, 'empty': empty}
+
+
+def recheck_tracks(db):
+    """Run once (Settings.dupTracksDone), after the rules that go by the track (_same_points, _recorded_twice): the saved activities that may be
+    one session, checked again (resolve). The pairs are picked without their streams, so only a few are read whole. The weaker copy is set aside,
+    not deleted. Friends' activities are left alone. Commits. Returns {'ran', 'merged': [(kept, set aside)]}."""
+    from services.friend_rides import FRIEND_RIDERS_SQL
+    ensure_schema(db)
+    s = db.execute('SELECT dupTracksDone FROM Settings WHERE id=1').fetchone()
+    if not s or s['dupTracksDone']:
+        return {'ran': False, 'merged': []}
+    rows = [(span(r), r) for r in db.execute(f"""SELECT riderId, {_MATCH_COLUMNS} FROM Activity
+                                                 WHERE COALESCE(riderId, 0) NOT IN ({FRIEND_RIDERS_SQL})""").fetchall()]
+    rows = sorted(((s, r) for s, r in rows if s), key=lambda x: (x[1]['riderId'] or 0, x[0][0]))
+    ids = []
+    for i, (sa, a) in enumerate(rows):
+        for sb, b in rows[i + 1:]:
+            if b['riderId'] != a['riderId'] or (sb[0] - sa[0]).total_seconds() > max(SAME_POINTS_S, _secs(sa)):
+                break
+            if _same_points(a, b, sa, sb) or _recorded_twice(a, b, sa, sb):
+                ids.append(b['id'])
+    merged = []
+    for act_id in dict.fromkeys(ids):
+        res = resolve(db, act_id)                       # None for one already set aside as another's twin
+        if res:
+            merged.append((res['kept'], res['parked']))
+    db.execute('UPDATE Settings SET dupTracksDone=1 WHERE id=1')
+    db.commit()
+    if merged:
+        log.warning('Duplicates: %d more found by their tracks: %s', len(merged), ', '.join(f'kept {k}, set aside {p}' for k, p in merged))
+    return {'ran': True, 'merged': merged}
 
 
 def repair_app_routes(db):

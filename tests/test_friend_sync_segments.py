@@ -263,17 +263,34 @@ def test_a_ride_stored_but_never_matched_is_fetched_again(db, tom):
     assert fetched(db) == ['/api/feed?ids=r1']
 
 
-def test_rides_from_before_the_manifest_are_not_all_fetched_again(db, tom):
+def test_an_edit_that_an_old_sync_never_brought_arrives(db, tom):
+    """A sync before 0.7.6 got only the rides that started since the last one, so an edit to an older ride was never sent."""
     on_tom(tom, lambda d: [add_ride(d, 'r1'), add_ride(d, 'r2', day='2026-10-02')])
     sync(db)
-    on_tom(tom, lambda d: d.execute("UPDATE Activity SET updatedAt='2026-10-01 00:00:00'"))
+    on_tom(tom, lambda d: d.execute("UPDATE Activity SET name='Renamed long ago', updatedAt='2026-10-05 00:00:00' WHERE id='r1'"))
     db.execute("UPDATE Activity SET srcUpdatedAt=NULL WHERE id LIKE 'f1_%'")             # as synced by 0.7.5
     db.execute("UPDATE Friend SET lastSynced='2026-10-10 00:00:00'")
     db.commit()
-    on_tom(tom, lambda d: d.execute("UPDATE Activity SET name='Edited after the last sync' WHERE id='r2'"))
+    assert sync(db) == (1, None)                    # both asked for, one was different
+    assert friend_rides(db)['f1_r1'] == 'Renamed long ago'
+    assert sync(db) == (0, None) and fetched(db) == []
+
+
+def test_the_step_asks_for_every_friends_activity_again_once(db, tom):
+    """A copy taken for current with the friend's own updatedAt beside it (database step 70)."""
+    on_tom(tom, lambda d: [add_ride(d, 'r1'), add_ride(d, 'r2', day='2026-10-02')])
+    sync(db)
+    db.execute("UPDATE Activity SET name='The old name' WHERE id='f1_r1'")
+    db.commit()
+    assert sync(db) == (0, None)                    # nothing says it is out of date
+    own = db.execute("SELECT id, srcUpdatedAt FROM Activity WHERE id NOT LIKE 'f1_%'").fetchall()
+    assert own and database.STEPS[69] == (database._step_70, False)
+    database._step_70(db)
+    db.commit()
+    assert [tuple(r) for r in db.execute("SELECT id, srcUpdatedAt FROM Activity WHERE id NOT LIKE 'f1_%'")] == [tuple(r) for r in own]
     assert sync(db) == (1, None)
-    assert fetched(db) == ['/api/feed?ids=r2']
-    assert sync(db) == (0, None)                    # r1 is settled now: nothing more
+    assert friend_rides(db)['f1_r1'] != 'The old name'
+    assert sync(db) == (0, None) and fetched(db) == []
 
 
 # ── A friend on a version before 0.7.6 ──────────────────────────

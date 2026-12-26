@@ -316,6 +316,8 @@ Headwind keeps the export, thus you can **Import again** later without a new upl
 
 **The moving time is never more than the elapsed time.** The timer of some devices is longer than the activity. Headwind then uses the elapsed time as the moving time.
 
+**A GPS track that starts late.** Some devices find GPS some minutes after the start. If Headwind takes the moving time from the track, it adds the time before the track, if you moved in that time.
+
 **Incorrect GPS times.** An older Headwind saved some activities with GPS data and times that do not agree. Segments do not use these activities, and **To review** lists them. The Garmin check reads the Garmin activities again. A friend's activities are corrected on their Headwind. For all others, you must import their files again.
 
 ### Duplicates
@@ -325,6 +327,8 @@ Headwind keeps the same activity from Garmin, Strava, a file and the phone only 
 - A partial recording of a ride from a phone.
 - A recording that has no data, adjacent to a real one.
 - A copy with a start that is wrong by hours because of a time zone error.
+- A copy with the same GPS track, and a start that is wrong by some minutes.
+- Two recordings of one ski day with very different distances, because only one device counted the lifts.
 
 Headwind keeps the better recording. If the distance or the time of that recording cannot be correct, and that of the other recording can, it keeps the other one.
 

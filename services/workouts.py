@@ -101,11 +101,11 @@ def save_from_gpx(rider_id, data, sport=None, name=None, client_id=None, steps=N
             log.warning('Weather for a workout failed', exc_info=True)
     db = get_db()
     db.execute('''INSERT INTO Activity (id, riderId, type, sportType, name, startDate, startDateLocal, timezone, distance, movingTime, elapsedTime,
-                                        totalElevationGain, averageSpeed, averageHeartrate, calories, steps, startLat, startLng,
+                                        totalElevationGain, averageSpeed, averageHeartrate, maxHeartrate, calories, steps, startLat, startLng,
                                         weatherSummary, source, caloriesRaw, clientId, rawData)
-                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'{}')''',
+                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'{}')''',
                [wid, rider_id, sport, sport, (name or '').strip() or None, utc, local, zone, dist, secs, int(act.get('elapsedTime') or secs), gain,
-                act.get('averageSpeed'), act.get('averageHeartrate'), kcal, steps, act.get('startLat'), act.get('startLng'),
+                act.get('averageSpeed'), act.get('averageHeartrate'), act.get('maxHeartrate'), kcal, steps, act.get('startLat'), act.get('startLng'),
                 weather, source, kcal_raw, client_id])
     _streams.save(db, wid, act.get('streams'))
     from services import originals
