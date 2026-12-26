@@ -60,8 +60,9 @@ class ScreenRulesTest {
         val today = decode<Today>("""{"date": "2026-10-20", "activity_goals": [
             {"id": 1, "title": "a", "status": "behind", "to_go_text": "12.4 mi", "days_left": 3},
             {"id": 2, "title": "b", "status": "behind", "to_go_text": "2 rides", "days_left": 1},
-            {"id": 3, "title": "c", "status": "done", "streak": 2, "period": "week"}, {"id": 4, "title": "d", "status": "done", "streak": 0}]}""")
-        assertEquals(listOf("12.4 mi to go · 3 days left", "2 rides to go · last day", "Reached · 3 weeks in a row", "Reached"),
+            {"id": 3, "title": "c", "status": "done", "streak": 2, "period": "week"}, {"id": 4, "title": "d", "status": "done", "streak": 0},
+            {"id": 5, "title": "e", "status": "done", "streak": 0, "rolling": true}]}""")
+        assertEquals(listOf("12.4 mi to go · 3 days left", "2 rides to go · last day", "Reached · 3 weeks in a row", "Reached", "Currently met"),
             today.activityGoals!!.map { it.caption })
     }
 

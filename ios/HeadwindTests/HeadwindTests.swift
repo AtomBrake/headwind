@@ -119,6 +119,11 @@ struct DecodingTests {
         #expect(goals.map(\.title) == ["100.0 mi of distance (rides) a week", "3 activities a week"])
         #expect(goals[0].status == "behind" && goals[0].toGoText == "38.9 mi" && goals[0].daysLeft == 3 && !goals[0].reached)
         #expect(goals[1].reached && goals[1].streak == 2)
+        #expect(goals.map(\.caption) == ["38.9 mi to go · 3 days left", "Reached · 3 weeks in a row"])
+        var moving = goals[1]
+        moving.rolling = true
+        moving.streak = 0
+        #expect(moving.caption == "Currently met")
         let challenges = try #require(today.challenges)
         #expect(challenges[0].standing == "2nd of 3 · 149.8 mi")
         #expect(challenges[0].leaderLine == "Sam leads · 171.2 mi")
