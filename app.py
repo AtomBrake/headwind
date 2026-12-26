@@ -442,7 +442,7 @@ def create_app():
     limits.limit_images()                             # no uploaded picture over 50 megapixels is decoded
 
     with app.app_context():
-        migrate_db()
+        migrate_db(later=True)                        # the repairs of saved activities are the worker's (services/startup_repairs.py)
         from services import vault
         vault.seal_plain(get_db())                    # keys and passwords saved before they were encrypted
         vault.seal_copies()                           # and in the copies of the database kept beside it (.pre-0.7.0, .pre-restore)
@@ -905,7 +905,8 @@ def warn_leftovers():
 def start_loops(app):
     """The timed background work, each in a thread: the track summaries once, then the Garmin and Home Assistant heartbeats, a live ride's
     idle check, the Garmin history, MQTT commands, the friends' automatic sync, the weekly named-storm check, the auto-import folder and the
-    daily update check; in demo mode only its nightly reset. The worker starts them
+    daily update check; in demo mode only its nightly reset. Those that change activities, or report figures from them, wait for the repairs
+    after an update (services/startup_repairs.py), as they did when those ran before anything started. The worker starts them
     (services/worker.py), never the web server, so each runs once however many processes serve pages; so does the warning about leftover
     athletes, first."""
     from services import demo as _demo
@@ -914,18 +915,25 @@ def start_loops(app):
             warn_leftovers()
     except Exception:
         log.warning('Looking for leftover athletes failed', exc_info=True)
-    threading.Thread(target=_track_summaries, args=(app,), daemon=True).start()
+    from services.startup_repairs import wait
+
+    def after_repairs(loop):
+        def run(app):
+            wait(app)
+            loop(app)
+        threading.Thread(target=run, args=(app,), daemon=True).start()
+    after_repairs(_track_summaries)
     if _demo.enabled():                        # no background threads that talk to the network; just the nightly reset
         threading.Thread(target=_demo.reset_loop, args=(app,), daemon=True).start()
         return
-    threading.Thread(target=_mqtt_heartbeat,   args=(app,), daemon=True).start()
+    after_repairs(_mqtt_heartbeat)
     threading.Thread(target=_live_idle,        args=(app,), daemon=True).start()
-    threading.Thread(target=_garmin_heartbeat, args=(app,), daemon=True).start()
-    threading.Thread(target=_garmin_history,   args=(app,), daemon=True).start()
+    after_repairs(_garmin_heartbeat)
+    after_repairs(_garmin_history)
     threading.Thread(target=__import__('services.mqtt_commands', fromlist=['run']).run, args=(app,), daemon=True).start()
-    threading.Thread(target=_friends_autosync, args=(app,), daemon=True).start()
-    threading.Thread(target=_storm_check,      args=(app,), daemon=True).start()
-    threading.Thread(target=_import_folder,    args=(app,), daemon=True).start()
+    after_repairs(_friends_autosync)
+    after_repairs(_storm_check)
+    after_repairs(_import_folder)
     threading.Thread(target=_update_check,     args=(app,), daemon=True).start()
 
 
