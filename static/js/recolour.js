@@ -1,6 +1,19 @@
 // Chart.js draws ticks, labels and grid lines in these unless a chart says otherwise
 if (window.Chart) { Chart.defaults.color = cssVar('--text-muted'); Chart.defaults.borderColor = cssVar('--border'); }
 
+// The key of a chart lists only what the chart shows: a set of bars with a bar in it, a line or points with a value. This applies to every chart.
+if (window.Chart) (function () {
+  var labels = Chart.defaults.plugins.legend.labels, all = labels.generateLabels;
+  function shown(chart, i) {
+    var set = chart.data.datasets[i], bars = (set.type || chart.config.type) === 'bar';
+    return (set.data || []).some(function (v) {
+      if (v && typeof v === 'object') v = v.y;
+      return v != null && !Number.isNaN(v) && !(bars && Number(v) === 0);
+    });
+  }
+  labels.generateLabels = function (chart) { return all.call(this, chart).filter(function (item) { return shown(chart, item.datasetIndex); }); };
+})();
+
 // Recolouring on a scheme change. Charts and map lines hold the strings cssVar() returned, so they are swapped for the new
 // scheme's: in what is already drawn, and in charts and lines a page makes later from colours it kept in a variable.
 (function () {

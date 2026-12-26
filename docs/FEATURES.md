@@ -12,7 +12,7 @@
 The dashboard shows:
 
 - Your lifetime totals.
-- A 12-week performance chart. You can set it to distance, elevation, speed or calories.
+- A 12-week performance chart. You can set it to distance, elevation, speed or calories. Its key lists only the sports that are in the chart.
 - Your goals.
 - Your recent activities, with a sport filter.
 
