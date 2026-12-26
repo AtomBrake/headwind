@@ -30,7 +30,7 @@ The page of an activity shows:
 
 A **Distance / Time** switch above the charts sets the horizontal axis. Headwind remembers your selection. Against time, a stop shows as a gap. An activity without a distance, such as a pool swim or an indoor session, always uses time.
 
-Each page is applicable to its sport: pace and splits for runs, sets and SWOLF for a pool swim, each run of a ski day, the climbs and descents of a ski tour, and laps from your device. If the file has no climb for the laps, as from Zwift, Headwind calculates it from the altitude of the track.
+Each page is applicable to its sport: pace and splits for runs, speed and splits for a Nordic ski, sets and SWOLF for a pool swim, each run of a ski day, the climbs and descents of a ski tour, and laps from your device. If the file has no climb for the laps, as from Zwift, Headwind calculates it from the altitude of the track.
 
 **Climbs and descents** shows on a ski tour (the sport **Backcountry ski**), if the activity has altitude:
 
@@ -505,6 +505,7 @@ If you select a type on one map, all maps use it until you close the browser. Af
 
 ### Pages for each sport
 - On foot: pace and splits for each mile or km.
+- Nordic skis: speed and splits for each mile or km.
 - Swims: pace per 100 m, sets, strokes and SWOLF.
 - Ski days: each run, with its vertical descent.
 - On the water: no climb.

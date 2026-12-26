@@ -20,8 +20,8 @@ def streams(speed_mps, secs, alt=None, every=1):
 
 def test_views():
     assert [ad.view(s) for s in ('Ride', 'E-Bike Ride', 'Run', 'Trail Run', 'Walk', 'Hike', 'Swim', 'Alpine Ski', 'Ski', 'Snowboard',
-                                 'Backcountry Ski', 'BackcountrySki', 'Nordic Ski', 'Stand Up Paddling', 'Windsurf', 'Kitesurf', 'Yoga')] == \
-        ['ride', 'ride', 'foot', 'foot', 'foot', 'foot', 'swim', 'ski', 'ski', 'ski', 'tour', 'tour', 'other', 'water', 'water', 'water', 'other']
+                                 'Backcountry Ski', 'BackcountrySki', 'Nordic Ski', 'NordicSki', 'cross_country_skiing_ws', 'Stand Up Paddling', 'Windsurf', 'Kitesurf', 'Yoga')] == \
+        ['ride', 'ride', 'foot', 'foot', 'foot', 'foot', 'swim', 'ski', 'ski', 'ski', 'tour', 'tour', 'nordic', 'nordic', 'nordic', 'water', 'water', 'water', 'other']
 
 
 def test_splits_per_km_use_moving_time_and_keep_the_part_left_over():
@@ -273,9 +273,32 @@ def test_each_sport_gets_its_own_page(client):
     assert 'mostly lifts' not in tour_page
     down = ad.tour_legs(tour())['down_m']
     assert f'↓ {down} m loss' in tour_page                                       # the same as its descents add up to
-    assert 'id="tourCard"' not in client.get('/activities/nordic').get_data(as_text=True)
     ride = client.get('/activities/ride').get_data(as_text=True)
     assert 'Avg Speed' in ride and '80 rpm' in ride and 'id="splitsCard"' not in ride and 'id="kitCard"' not in ride
+
+
+def test_a_nordic_ski_has_splits_with_its_speed(client):
+    page = client.get('/activities/nordic').get_data(as_text=True)
+    assert 'id="tourCard"' not in page and 'id="skiCard"' not in page
+    assert 'Avg Speed' in page and 'id="speedChart"' in page and 'id="paceChart"' not in page       # speed, as in its lists and segments
+    card = page[page.index('id="splitsCard"'):]
+    card = card[:card.index('</table>')]
+    assert '>Speed</th>' in card and '>Pace</th>' not in card and '>Up</th>' in card and '>HR</th>' in card
+    want = ad.splits(tour(), 'nordic', 'metric')
+    assert card.count('<tr') == len(want) + 1
+    assert re.findall(r'color:var\(--accent\)', card)                                               # the fastest km stands out
+    assert f'{want[0]["mps"] * 3.6:.1f} km/h' in card
+
+
+def test_a_nordic_skis_splits_leave_out_stops_and_replace_the_watchs_lap_each_km():
+    s = streams(4.0, 1500)                                     # 6 km at 4 m/s: 250 s a km
+    s['time']['data'][600:] = [x + 300 for x in s['time']['data'][600:]]
+    km = {'laps': [{'t': i * 250, 'secs': 250, 'dist': 1000} for i in range(6)]}
+    own = {'laps': [{'t': 0, 'secs': 500, 'dist': 2000}, {'t': 500, 'secs': 1000, 'dist': 4000}]}
+    out = ad.for_activity({'sportType': 'NordicSki', 'laps': json.dumps(km)}, s, 'metric')
+    assert [x['n'] for x in out['splits']] == [1, 2, 3, 4, 5, 6] and all(abs(x['secs'] - 250) <= 1 for x in out['splits'])
+    assert out['laps'] == [] and out['pace'] is None
+    assert len(ad.for_activity({'sportType': 'NordicSki', 'laps': json.dumps(own)}, s, 'metric')['laps']) == 2
 
 
 def test_a_saved_zwift_rides_laps_show_their_climb(client):
