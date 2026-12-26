@@ -81,6 +81,14 @@
 
     .empty-hint { font-size: 0.78rem; color: var(--text-muted); padding: 0.25rem 0; }
 
+    /* As Leaflet's own buttons, which are white in the two schemes */
+    #btnHere { display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; background: var(--white); color: var(--black); cursor: pointer; }
+    #btnHere[aria-busy=true] { cursor: progress; }
+    #btnHere[aria-busy=true] svg { opacity: 0.4; }
+    path.here-dot { stroke: var(--white); }
+    path.leg-grab { cursor: grab; touch-action: none; }     /* a finger on the line pulls it, and does not move the page */
+    #plannerMap.pulling, #plannerMap.pulling * { cursor: grabbing; }
+
     /* Leaflet marker override */
     .wp-icon { background: none !important; border: none !important; }
     .wp-dot {
@@ -155,7 +163,7 @@
       </div>
       <div id="planError" class="flash flash-error" role="alert" hidden></div>
 
-      <p class="hint m-0" id="drawHint">Click the map to add waypoints. Drag a waypoint to move it. Click the line to add one between.</p>
+      <p class="hint m-0" id="drawHint">Click the map to add waypoints. Drag a waypoint to move it. Drag the line to take the route through a different place.</p>
 
       <div class="stat-row" aria-live="polite">
         <div class="stat"><span class="stat-val" id="statDist">&mdash;</span><span class="hint">Distance</span></div>
@@ -214,6 +222,8 @@
   </div>
 
   <div id="plannerMap"></div>
+  <!-- route_builder.js puts it on the map, below the zoom buttons -->
+  <button type="button" id="btnHere" class="leaflet-bar" data-click="goHere()" title="Go to your location" aria-label="Go to your location">{% include 'icons/_locate.svg' %}</button>
   <div id="elevBox"><canvas id="elevChart"></canvas></div>
 </div>
 {% endblock %}
