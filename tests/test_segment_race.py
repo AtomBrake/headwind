@@ -714,6 +714,7 @@ def test_racing_a_segment_from_its_page(client):
 
     page = client.get(f'/challenges/{cid}').get_data(as_text=True)
     assert 'id="raceMap"' in page and 'id="raceData"' in page and '/static/js/challenge_race.js' in page
+    assert f'"url": "/segments/{hill}"' in page                   # the map's segment opens its page
     assert '>Hill</a>' in page and 'href="/activities/r1"' in page and 'after your last visit' not in page and '>New<' not in page
     in_app(client, lambda d: add_ride(d, 'r2', today, up(9)))
     page = client.get(f'/challenges/{cid}').get_data(as_text=True)
