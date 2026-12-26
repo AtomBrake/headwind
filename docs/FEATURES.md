@@ -828,7 +828,8 @@ On the **Route planner** page, click the map to add waypoints. Headwind joins th
   - **Road** prefers quiet roads and hard surfaces. On foot, it also uses pavements and footways.
   - **Off road** prefers paths, tracks and bridleways, and uses roads to connect them.
 - Select the sport. The time comes from your recent pace in that sport, as on the page of a route.
-- Drag a waypoint to move it. Click the line to add a waypoint between two others. Click a waypoint to remove it.
+- The location button on the map, below the zoom buttons, moves the map to where you are and shows a blue dot. Your browser asks you first. Headwind does not save this location. Browsers permit this only when you open Headwind at an https address.
+- Drag a waypoint to move it. Drag the line to take the route through a different place, with a mouse or a finger. Press Esc before you release it to cancel. A click on the line adds a waypoint there. Click a waypoint to remove it.
 - **Back to start** makes a loop.
 - For a part that is not on the map, or for open water, use **Straight line to the next waypoint**.
 - The page shows the distance, climb, time and elevation profile, and how much of the route is on paths and on hard surfaces.
