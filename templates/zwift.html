@@ -6,6 +6,7 @@
 
 {% block content %}
 {% include '_zwift_waiting.html' %}
+{% with tab = 'routes' %}{% include '_zwift_tabs.html' %}{% endwith %}
 <form method="GET" class="toolbar">
   <div class="form-group-sm">
     <label for="zwiftSport">Sport</label>

@@ -194,6 +194,56 @@ def test_a_route_opens_on_the_sport_with_times_and_one_with_no_line_says_so(clie
     assert 'does not have the line of this route' in html and 'zwiftRouteData' not in html
 
 
+def test_a_short_sprint_counts_once_and_its_time_is_its_own():
+    found = zwift_routes.find(*ride('richmond-uci-rev'))
+    [sprint] = laps_of('segment:broad-st-rev', *found)                           # 66 m: its start is in reach from more places than it is long
+    assert sprint.secs == pytest.approx(6.6, abs=1)
+    routes, segments = zwift_routes.routes(), zwift_routes.segments()
+    assert len(segments) > 100 and sum(not s.line for s in segments.values()) < 6
+    for slug in ('hilly-route', 'greater-london-loop'):
+        done = [lap.route for lap in zwift_routes.find(*ride(slug))[2]]
+        assert routes[slug].segments and all('segment:' + s in done for s in routes[slug].segments), slug
+
+
+def test_the_segments_have_their_own_pages(client, app_db):  # noqa: F811
+    add(app_db, 'slow', 'hilly-route', pause_s=100)
+    add(app_db, 'fast', 'hilly-route')
+    add(app_db, 'sams', 'hilly-route', rider=2)
+    html = client.get('/zwift/segments').get_data(as_text=True)
+    kom = re.search(r'<tr>\s*<td[^>]*><a href="/zwift/segments/zwift-kom\?.*?</tr>', html, re.S)[0]
+    assert re.search(r'<strong>1:[23]\d<', kom) and 'Climb' in kom and '5%' in kom
+    climbs = client.get('/zwift/segments?kind=climb&world=watopia&done=1').get_data(as_text=True)
+    assert 'zwift-kom?' in climbs and 'watopia-sprint?' not in climbs and 'epic-kom?' not in climbs
+    one = client.get('/zwift/segments/zwift-kom').get_data(as_text=True)
+    assert sorted(re.findall(r'href="/activities/(\w+)"', one[one.index('Your times'):])) == ['fast', 'slow']
+    assert page_data(one, 'zwiftRouteData')['line'] and 'href="/zwift/hilly-route?sport=ride"' in one
+    assert client.get('/zwift/segments/no-such').status_code == 404
+    route = client.get('/zwift/hilly-route').get_data(as_text=True)
+    assert 'Segments on this route' in route and 'https://zwiftinsider.com/route/hilly-route' in route and 'XP in Zwift' in route
+
+
+def test_an_activity_shows_its_zwift_segments(client, app_db):  # noqa: F811
+    from services import features
+    add(app_db, 'slow', 'hilly-route', pause_s=100)
+    add(app_db, 'fast', 'hilly-route')
+    zwift_routes.fill(app_db)
+    done = {d['segment'].slug: d for d in zwift_routes.on_activity(app_db, 'slow', 1, 'VirtualRide')}
+    assert not done['hilly-loop']['best'] and done['hilly-loop']['behind'] == pytest.approx(100, abs=3)
+    assert all(d['best'] for d in zwift_routes.on_activity(app_db, 'fast', 1, 'VirtualRide'))
+    html = client.get('/activities/slow').get_data(as_text=True)
+    assert 'id="zwiftSegmentsCard"' in html and 'id="segmentsCard"' not in html and '+1:4' in html
+    assert 'id="zwiftSegmentsCard"' not in client.get('/activities/real_london').get_data(as_text=True)
+    client.post('/settings/features', data={'on': [n for n in features.NAMES if n != 'zwift']})
+    assert 'id="zwiftSegmentsCard"' not in client.get('/activities/slow').get_data(as_text=True)
+
+
+def test_a_link_in_a_list_goes_only_where_it_should():
+    said = json.loads(newer())
+    for bad in ('javascript:alert(1)', 'https://www.strava.com.example.com/x', 'https://www.strava.com/"onx', 5):
+        said['routes'][0]['strava'] = bad
+        assert zwift_routes.read(json.dumps(said).encode()).routes[said['routes'][0]['slug']].strava == ''
+
+
 def test_many_new_activities_are_left_to_the_worker(client, app_db, monkeypatch):  # noqa: F811
     from services import jobs
     monkeypatch.setattr(zwift_routes, 'AT_ONCE', 1)
@@ -219,11 +269,11 @@ def test_the_switch_takes_the_page_and_the_link_but_not_the_route_or_the_map(cli
 
 # ── New routes: scripts/zwift_routes.py ─────────────────────────────
 
-def newer(version='99.0.0', **changes):
+def newer(version='99.0.0', segments=True, **changes):
     """The built-in list as a later package has it: with a route more, unless changes says what else."""
     said = json.loads(zwift_routes.DATA.read_text(encoding='utf-8'))
     extra = dict(next(r for r in said['routes'] if r['slug'] == 'volcano-circuit'), slug='volcano-new', name='Volcano New', **changes)
-    head = json.dumps({'version': version})[:-1] + ', "routes": [\n'
+    head = json.dumps({'version': version, 'segments': said['segments'] if segments else []})[:-1] + ', "routes": [\n'
     return (head + ',\n'.join(json.dumps(r) for r in [*said['routes'], extra]) + '\n]}\n').encode()
 
 
@@ -256,7 +306,7 @@ def test_a_damaged_list_changes_nothing(app_db, answer):
 def test_an_older_or_damaged_saved_list_gives_way_to_the_built_in_one(app_db):
     from pathlib import Path
     saved = Path(zwift_routes.saved_path())
-    for raw in (newer('1.0.0'), b'{'):
+    for raw in (newer('1.0.0'), newer(segments=False), b'{'):         # (one from before the segments is not newer)
         saved.write_bytes(raw)
         assert 'volcano-new' not in zwift_routes.routes() and len(zwift_routes.routes()) > 350
     saved.write_bytes(newer(world='moon'))                                      # a world that this version has no map of
@@ -282,7 +332,7 @@ def test_the_changelog_line_for_new_routes():
     old = [{'slug': 'a', 'name': 'Alpha', 'world': 'london', 'km': 1}]
     new = old + [{'slug': 'b', 'name': 'Beta', 'world': 'makuri-islands', 'km': 2}]
     assert script.note(old, old) is None
-    assert script.note(old, new) == '- **New Zwift routes on the Zwift page:** Beta (Makuri Islands).'
+    assert script.note(old, new) == '- **New routes and segments on the Zwift page:** Beta (Makuri Islands).'
     assert 'newer' in script.note(old, [dict(old[0], km=3)])
     released = '## [1.0.0]\n\n### Added\n- old\n'
     assert script.with_note('# C\n\n## [Unreleased]\n\n### Added\n- x\n\n' + released, '- n') == '# C\n\n## [Unreleased]\n\n### Added\n- n\n- x\n\n' + released

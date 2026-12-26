@@ -530,13 +530,15 @@ Headwind finds the Zwift world of a ride or run, and shows the activity on the m
 - The page of the activity shows its Zwift route and the number of laps. Headwind compares the track with the lines of the routes, or uses the name that Zwift gave the activity.
 - A ride or run that starts in one of the fictional worlds of Zwift (Watopia, Makuri Islands, France, Crit City) counts as a Zwift activity, whatever its file called it.
 - Virtual runs and treadmill runs from Garmin arrive as indoor runs.
-- Indoor rides and runs have no segments.
+- Indoor rides and runs do not count for the segments on the **Segments** page. Zwift has its own segments, which are on the Zwift page.
 
 **The Zwift page.** **Zwift** in the sidebar shows all the routes of Zwift by world, with your best time and the number of laps. Select rides or runs, one world, or only the routes with a time. Click a route to see its map and all your times.
 
+- **Segments** at the top shows the climbs, sprints and timed laps of Zwift in the same way. The page of an activity shows the ones that you did. Friends do not see your times on them.
+- The page of a route also shows its segments, the XP that Zwift gives for it, and links to Zwift Insider and Strava.
 - A time is for a full lap, from the start line to the finish line. It includes stops, but not the lead-in. One activity can have more than one lap, and laps of more than one route.
 - Headwind looks at new activities when you open the page. If there are many, it looks at them in the background.
-- Some routes have no line in the data. These have no map and no times.
+- Some routes and segments have no line in the data. These have no map and no times.
 - The routes come from [zwift-data](https://github.com/andipaetzold/zwift-data). Each week, your server gets new routes from the Headwind repository on GitHub, without an update of Headwind. **Settings → Status and logs → Zwift routes** has **Check now**.
 - To remove the page, turn off **Zwift** in **Settings → Features and sports**. The activities then still show their route and map.
 
