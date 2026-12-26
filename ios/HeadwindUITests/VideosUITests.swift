@@ -1,7 +1,7 @@
 import XCTest
 
 /// End-to-end, against a server at api 21 with a real video from a Strava export: the frames on the tiles, one playing, and one captioned, put on the
-/// map, moved to the front and deleted. Needs the name of an activity with a track, a photo first and two videos after it, with no captions:
+/// map, moved to the front and deleted. Needs the name of an activity with a track, a photo first and two videos of 10 s or longer after it, with no captions:
 ///
 ///     TEST_RUNNER_HW_SERVER=http://localhost:5431 TEST_RUNNER_HW_TOKEN=hw_... TEST_RUNNER_HW_VIDEO_ACTIVITY="Last minute BPW" \
 ///         xcodebuild test -only-testing:HeadwindUITests/VideosUITests -parallel-testing-enabled NO ...
