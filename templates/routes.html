@@ -44,6 +44,7 @@
 {% endblock %}
 
 {% block topbar_actions %}
+  {% if feature('planner') and not demo_mode %}<a class="btn btn-secondary" href="{{ url_for('route_builder.index') }}">Plan a route</a>{% endif %}
   <button class="btn btn-primary" data-click="chooseGpxFiles()">Import GPX</button>
   <button class="btn btn-secondary" data-click="toggleHidden('stravaPanel')">From Strava</button>
   {% if garmin_on %}

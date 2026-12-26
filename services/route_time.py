@@ -210,6 +210,12 @@ def rates(db, rider_id, sport, today=None):
     return (m['flat'], m['climb']) if m else None
 
 
+def estimate(db, rider_id, sport, distance_m, gain_m):
+    """Seconds, to the minute, for a route that isn't saved (the planner's): its distance and climb at rates' pace. None when there's none."""
+    r = rates(db, rider_id, sport) if sport and distance_m else None
+    return max(60, round((distance_m * r[0] + (gain_m or 0) * r[1]) / 60) * 60) if r else None
+
+
 def _model(db, rider, sport, today):
     """predict's figures for a sport: {flat, climb, own (fitted to the athlete's activities, else TYPICAL), acts (what it's fitted to), noun,
     since, like (the activities a route's missing climb is guessed from, and its length set against), climbs (sports.has_climbing), extra

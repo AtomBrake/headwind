@@ -2011,6 +2011,13 @@ def _step_76(db):
         db.execute('UPDATE Settings SET videoThumbsDone=1 WHERE NOT EXISTS (SELECT 1 FROM Activity)')
 
 
+def _step_77(db):
+    """PlannedRoute.plan: how the route planner found a route (services/route_planner.options, JSON {by, surface}), to open it again and change it.
+    NULL for a route from somewhere else, or one of straight lines. An older Headwind ignores it."""
+    if 'plan' not in {r[1] for r in db.execute('PRAGMA table_info(PlannedRoute)').fetchall()}:
+        db.execute('ALTER TABLE PlannedRoute ADD COLUMN plan TEXT')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2132,6 +2139,7 @@ STEPS = (
     (_step_74, False),
     (_step_75, False),
     (_step_76, False),
+    (_step_77, False),
 )
 LATEST = len(STEPS)
 

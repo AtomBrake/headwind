@@ -1,0 +1,211 @@
+# The BRouter profile of the route planner. services/route_planner.py sends it to BRouter and sets the three values below for each request.
+#
+# "status" says whether the athlete may use a way: 0 no, 1 yes, 2 permissive (the owner lets people use it), 3 not recorded, 4 on foot only,
+# with the bike pushed. services/path_rules.py has the same rules in Python, for what the page says about a route.
+# tests/test_route_planner.py reads this file and makes sure that the two agree, so change them together.
+#
+# The map files of BRouter do not have the "designation" tag of OpenStreetMap, which names a public footpath or bridleway. The rules read
+# foot=, bicycle=, horse= and the type of the way.
+
+---context:global
+
+assign by_bike   = 1      # %by_bike% | 1 by bike, 0 on foot | number
+assign off_road  = 0      # %off_road% | 1 prefers paths and tracks, 0 prefers roads and hard surfaces | number
+assign rules     = 0      # %rules% | 1 England and Wales, 2 Scotland, 3 Northern Ireland, 0 the rest of the world | number
+
+assign bike      = equal by_bike 1
+assign off       = equal off_road 1
+assign engwales  = equal rules 1
+assign scotland  = equal rules 2
+assign nireland  = equal rules 3
+assign elsewhere = equal rules 0
+
+assign validForFoot = not bike
+assign validForBikes = bike
+assign processUnusedTags = true
+
+assign downhillcost     = 0
+assign downhillcutoff   = 1.5
+assign uphillcost       = if bike then ( if off then 40 else 70 ) else 0
+assign uphillcutoff     = 1.5
+
+---context:way
+
+assign bikeroute  = or route_bicycle_icn=yes or route_bicycle_ncn=yes or route_bicycle_rcn=yes route_bicycle_lcn=yes
+assign mtbroute   = or route_mtb_ncn=yes or route_mtb_rcn=yes route_mtb_lcn=yes
+assign footroute  = or route_foot_nwn=yes or route_foot_rwn=yes or route_foot_lwn=yes
+                    or route_hiking_iwn=yes or route_hiking_nwn=yes or route_hiking_rwn=yes route_hiking_lwn=yes
+assign signed     = if bike then ( or bikeroute mtbroute ) else footroute
+
+assign smallway   = highway=path|footway|bridleway|track|cycleway
+
+# What the type of the way says, when no access tag does
+assign typestatus =
+  if highway=trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link then 1
+  else if highway=unclassified|residential|living_street|road then 1
+  else if highway=service then ( if service=driveway|emergency_access then 3 else 1 )
+  else if highway=cycleway then ( if bike then 1 else if elsewhere then 3 else 1 )
+  else if highway=pedestrian then ( if bike then 4 else 1 )
+  else if highway=steps then ( if bike then 4 else 1 )
+  else if highway=footway then
+    ( if not bike then 1 else if footway=sidewalk|crossing then 0 else if scotland then 1 else 0 )
+  else if highway=bridleway then
+    ( if not bike then 1 else if or engwales scotland then 1 else 3 )
+  else if highway=path|track then
+    ( if or scotland elsewhere then 1
+      else if and bike foot=designated then 0
+      else 3 )
+  else if route=ferry then 1
+  else 0
+
+# access= and, for a bike, vehicle=: what they say about everybody
+assign generalstatus =
+  if motorroad=yes then 0
+  else if and bike vehicle=no|private|agricultural then ( if and scotland smallway then 3 else 0 )
+  else if and bike vehicle=yes|designated then typestatus
+  else if and bike vehicle=permissive then 2
+  else if and bike not vehicle= then 3
+  else if access= then typestatus
+  else if access=yes|designated then ( if equal typestatus 3 then 1 else typestatus )
+  else if access=permissive then ( if equal typestatus 0 then 0 else 2 )
+  else if access=no|private|agricultural|psv|hov|military then ( if and scotland smallway then 3 else 0 )
+  else 3
+
+# A signed route goes where people may go
+assign unsignedstatus = if and signed equal generalstatus 3 then 1 else generalstatus
+
+assign bikestatus =
+  if bicycle=yes|designated|mtb then 1
+  else if bicycle=permissive then 2
+  else if bicycle=dismount then 4
+  else if bicycle=no|private|use_sidepath then 0
+  else if not bicycle= then 3
+  else if and engwales and smallway horse=designated then 1
+  else unsignedstatus
+
+assign footstatus =
+  if foot=yes|designated then 1
+  else if foot=permissive then 2
+  else if foot=no|private|use_sidepath then 0
+  else if not foot= then 3
+  else unsignedstatus
+
+assign status =
+  if highway=motorway|motorway_link|construction|proposed|abandoned|raceway|busway|via_ferrata then 0
+  else if bike then bikestatus else footstatus
+
+# ── What each way costs ──
+
+assign paved    = surface=asphalt|paved|concrete|paving_stones|sett|metal|wood
+assign firm     = surface=compacted|fine_gravel
+assign unpaved  = not or paved or firm surface=
+assign pavement = sidewalk=left|right|both|yes
+
+assign roadcost =
+  if highway=trunk|trunk_link then ( if bike then ( if off then 14 else 5 ) else if pavement then ( if off then 5 else 1.6 ) else 10 )
+  else if highway=primary|primary_link then ( if bike then ( if off then 8 else 2.2 ) else if pavement then ( if off then 4 else 1.4 ) else 6 )
+  else if highway=secondary|secondary_link then ( if bike then ( if off then 5 else 1.4 ) else if pavement then ( if off then 3 else 1.25 ) else 4 )
+  else if highway=tertiary|tertiary_link then ( if bike then ( if off then 3 else 1.15 ) else if pavement then ( if off then 2.5 else 1.15 ) else 2.5 )
+  else if highway=residential then ( if off then 2 else if bike then 1.2 else 1.05 )
+  else if highway=living_street|pedestrian then ( if off then 1.8 else if bike then 1.3 else 1 )
+  else if highway=service then ( if off then 1.6 else if bike then 1.4 else 1.15 )
+  else ( if off then 2 else if bike then 1.1 else 1.4 )
+
+# A path, track, footway, bridleway or cycleway on a route that prefers roads: hard surfaces only, if there is a choice
+assign hardcost =
+  if paved then ( if bike then 1.2 else 1 )
+  else if firm then ( if bike then 2.5 else 1.3 )
+  else if unpaved then ( if bike then 7 else 3 )
+  else if highway=cycleway then 1.1
+  else if tracktype=grade1 then ( if bike then 1.6 else 1.2 )
+  else if highway=footway then ( if bike then 2 else 1.3 )
+  else ( if bike then 7 else 3 )
+
+assign softcost =
+  if highway=cycleway then ( if paved then 1.4 else 1.15 )
+  else if paved then 1.3
+  else 1
+
+assign difficulty =
+  if bike then
+    ( if mtb:scale=4|5|6 then 5
+      else if mtb:scale=3 then 1.8
+      else if smoothness=impassable then 8
+      else if sac_scale=demanding_mountain_hiking|alpine_hiking|demanding_alpine_hiking|difficult_alpine_hiking then 5
+      else if trail_visibility=bad|horrible|no then 2
+      else 1 )
+  else
+    ( if sac_scale=demanding_alpine_hiking|difficult_alpine_hiking then 12
+      else if sac_scale=alpine_hiking then 5
+      else if trail_visibility=horrible|no then 2
+      else 1 )
+
+assign waycost =
+  if route=ferry then 5
+  else if highway=steps then ( if bike then 6 else if off then 1.2 else 1.5 )
+  else if smallway then ( multiply difficulty if off then softcost else hardcost )
+  else roadcost
+
+assign signedcost = if signed then 1 else 1.1
+
+assign statuscost =
+  if equal status 1 then 1
+  else if equal status 2 then 1.05
+  else if equal status 4 then 4
+  else ( if bike then 8 else 2.5 )
+
+# One-way streets are for vehicles
+assign wrongway =
+  if not bike then false
+  else if or oneway:bicycle=no cycleway=opposite|opposite_lane|opposite_track then false
+  else if or cycleway:left=opposite|opposite_lane|opposite_track cycleway:right=opposite|opposite_lane|opposite_track then false
+  else if or cycleway:left:oneway=no|-1 cycleway:right:oneway=no|-1 then false
+  else if reversedirection=yes then
+    ( if oneway:bicycle=yes then true else if oneway= then junction=roundabout else oneway=yes|true|1 )
+  else oneway=-1
+
+assign costfactor =
+  if equal status 0 then 10000
+  else if wrongway then 10000
+  else min 9000 max 1 multiply waycost multiply signedcost statuscost
+
+assign turncost = if bike then ( if off then 0 else 40 ) else 0
+assign initialcost = if route=ferry then 5000 else 0
+assign uphillcostfactor = 0
+assign downhillcostfactor = 0
+
+# A gate on a way that says who may use it does not close the way to them
+assign nodeaccessgranted =
+  if bike then or bicycle=yes|designated|permissive|mtb and engwales horse=designated
+  else foot=yes|designated|permissive
+
+---context:node
+
+assign closed =
+  if barrier= then false
+  else if bike then
+    ( if bicycle=no|private then true
+      else if not bicycle= then false
+      else if nodeaccessgranted=yes then false
+      else vehicle=no|private )
+  else
+    ( if foot=no|private then true
+      else false )
+
+assign shut =
+  if closed then true
+  else if barrier= then false
+  else if nodeaccessgranted=yes then false
+  else if ( if bike then not bicycle= else not foot= ) then false
+  else and access=no|private not scotland
+
+assign initialcost =
+  if shut then 1000000
+  else if bike then
+    ( if barrier=stile|turnstile|full-height_turnstile|horse_stile then 400
+      else if barrier=kissing_gate then 150
+      else if barrier=cycle_barrier|chicane|motorcycle_barrier then 40
+      else if barrier=gate|swing_gate|hampshire_gate|bump_gate then 20
+      else if highway=traffic_signals then 20
+      else 0 )
+  else 0

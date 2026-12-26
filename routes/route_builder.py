@@ -4,7 +4,7 @@ import logging
 
 from flask import Blueprint, Response, abort, jsonify, redirect, render_template, request, url_for
 from database import get_db, query_db
-from services import planned_routes
+from services import planned_routes, route_planner, route_time, sports
 from services import whose
 
 log = logging.getLogger(__name__)
@@ -45,6 +45,12 @@ def _gpx_response(name, gpx):
     return Response(gpx, mimetype='application/gpx+xml', headers={'Content-Disposition': f'attachment; filename="{safe}.gpx"'})
 
 
+# The sports a route on foot or by bike can be for, the usual one for road and off road first in each
+SPORTS = {'foot': ('Walk', 'Run', 'Hike', 'TrailRun'),
+          'bike': ('Ride', 'GravelRide', 'MountainBikeRide', 'EBikeRide', 'EMountainBikeRide')}
+USUAL = {'foot': {'road': 'Walk', 'offroad': 'Hike'}, 'bike': {'road': 'Ride', 'offroad': 'MountainBikeRide'}}
+
+
 @bp.route('/')
 def index():
     center = query_db(
@@ -54,8 +60,63 @@ def index():
     )
     default_lat = center['lat'] if center and center['lat'] else 54.0
     default_lng = center['lng'] if center and center['lng'] else -2.0
-    return render_template('route_builder.html', default_lat=default_lat, default_lng=default_lng,
-                           open_route=request.args.get('route', type=int))      # ?route=N: shown on opening (Save as route on an activity)
+    # ?route=N: shown on opening. ?edit=N: opened to change (Edit on a route's page)
+    return render_template('route_builder.html', default_lat=default_lat, default_lng=default_lng, open_route=request.args.get('route', type=int),
+                           edit_route=request.args.get('edit', type=int), routing=bool(route_planner.address()),
+                           sports={by: [(s, sports.label(s)) for s in names] for by, names in SPORTS.items()}, usual=USUAL)
+
+
+# ── The route through the waypoints (services/route_planner.py) ──
+
+def _planned(data):
+    """(waypoints, options, plan) from what the page sent; plan is None when every line is straight. Raises ValueError or PlannerError."""
+    wps, opts = route_planner.waypoints(data.get('waypoints')), route_planner.options(data)
+    if not route_planner.address() or all(w.get('straight') for w in wps[1:]):
+        return wps, opts, None
+    return wps, opts, route_planner.plan(wps, **opts)
+
+
+def _refused(e):
+    """The answer to a page whose route can't be found: the squares of the map to download, or the reason."""
+    if isinstance(e, route_planner.NeedsMap):
+        return jsonify(error=str(e), needsMap=e.squares), 409
+    return jsonify(error=str(e)), 400 if isinstance(e, ValueError) else 502
+
+
+def _sport(data, opts):
+    """The sport the page sent, when it's one for this route on foot or by bike, else the usual one."""
+    s = sports.canonical(data.get('sportType')) if data.get('sportType') else None
+    return s if s in SPORTS[opts['by']] else USUAL[opts['by']][opts['surface']]
+
+
+@bp.route('/plan', methods=['POST'])
+def plan_route():
+    """{waypoints: [{lat, lng, straight?}], by ('foot', 'bike'), surface ('road', 'offroad'), sportType} -> the route as route_planner.plan gives it,
+    without its track, and secs, the time it would take the athlete. 409 {needsMap: [square]} when BRouter needs a map first."""
+    data = request.get_json(silent=True) or {}
+    try:
+        wps, opts = route_planner.waypoints(data.get('waypoints')), route_planner.options(data)
+        got = route_planner.plan(wps, **opts)
+    except (ValueError, route_planner.PlannerError) as e:
+        return _refused(e)
+    got.pop('track')
+    got['secs'] = route_time.estimate(get_db(), whose.rider_id(), _sport(data, opts), got['distM'], got['gainM'])
+    return jsonify(got)
+
+
+@bp.route('/map')
+def map_state():
+    """The map files here and how a download goes (route_planner.map_status)."""
+    return jsonify(route_planner.map_status(get_db()))
+
+
+@bp.route('/map', methods=['POST'])
+def map_get():
+    """Download these squares ({squares}), or with none, the ones here again."""
+    squares = (request.get_json(silent=True) or {}).get('squares') or []
+    if not route_planner.get_map(get_db(), squares if isinstance(squares, list) else []):
+        return jsonify(error='There is no map to download'), 400
+    return jsonify(route_planner.map_status(get_db())), 202
 
 
 def _points(col):
@@ -99,34 +160,68 @@ def get_route(route_id):
         'track':     json.loads(row['track']) if row['track'] else None,
         'distM':     row['distance'] or 0,
         'gainM':     row['elevationGain'],
+        'plan':      json.loads(row['plan']) if row['plan'] else None,
     })
 
 
 @bp.route('/routes/<int:route_id>/waypoints', methods=['GET'])
 def route_waypoints(route_id):
-    """A route that follows a line as waypoints to edit (services/planned_routes.as_waypoints). Saving them makes a new route."""
+    """A route as waypoints to edit: the planner's own, or a line's (services/planned_routes.as_waypoints), whose saving makes a new route."""
     row = query_db('SELECT name, waypoints, track FROM PlannedRoute WHERE id=?', [route_id], one=True)
     if not row:
         abort(404)
-    wps = planned_routes.as_waypoints(json.loads(row['track'])) if row['track'] else json.loads(row['waypoints'] or '[]')
+    wps = json.loads(row['waypoints'] or '[]')
+    if row['track'] and not wps:
+        wps = [dict(w, straight=True) for w in planned_routes.as_waypoints(json.loads(row['track']))]     # as the line goes, whatever the map says
     return jsonify({'name': row['name'], 'waypoints': wps})
+
+
+def _to_save(data):
+    """What planned_routes.save and replan keep of a route from the page: {waypoints, track, sport, plan}. Raises ValueError or PlannerError."""
+    wps, opts, got = _planned(data)
+    if got and not got['ok']:
+        raise ValueError(next(x['error'] for x in got['legs'] if x['error']))
+    asked = data.get('by') or data.get('sportType')
+    return {'waypoints': wps, 'track': got['track'] if got else None, 'sport': _sport(data, opts) if asked else None, 'plan': opts if got else None}
+
+
+def _saved(route_id):
+    row = query_db('SELECT name, distance FROM PlannedRoute WHERE id=?', [route_id], one=True)
+    return {'id': route_id, 'name': row['name'], 'distM': row['distance']}
 
 
 @bp.route('/routes', methods=['POST'])
 def save_route():
-    data = request.get_json(force=True)
-    waypoints = data.get('waypoints') or []
-    if len(waypoints) < 2:
-        return jsonify({'error': 'A route needs a minimum of 2 waypoints'}), 400
+    """The planner's route ({name}, and as plan_route takes it) as a new one, found again here, so what's saved is what the rules allow."""
+    data = request.get_json(silent=True) or {}
     try:
-        waypoints = [{'lat': float(w['lat']), 'lng': float(w['lng'])} for w in waypoints]
-    except (TypeError, ValueError, KeyError):
-        return jsonify({'error': 'Waypoints need a lat and lng'}), 400
+        keep = _to_save(data)
+    except (ValueError, route_planner.PlannerError) as e:
+        return _refused(e)
     db = get_db()
-    route_id, _ = planned_routes.save(db, whose.rider_id(), data.get('name'), waypoints=waypoints)
+    route_id, _ = planned_routes.save(db, whose.rider_id(), data.get('name'), **keep)
     db.commit()
-    row = query_db('SELECT name, distance FROM PlannedRoute WHERE id=?', [route_id], one=True)
-    return jsonify({'id': route_id, 'name': row['name'], 'distM': row['distance'], 'count': len(waypoints)}), 201
+    return jsonify(**_saved(route_id), count=len(keep['waypoints'])), 201
+
+
+@bp.route('/routes/<int:route_id>', methods=['POST'])
+def change_route(route_id):
+    """A route of the planner's, changed in it: as save_route takes it, in place of what it was."""
+    db = get_db()
+    row = db.execute("SELECT COALESCE(source, 'planner') FROM PlannedRoute WHERE id=? AND (riderId=? OR riderId IS NULL)",
+                     [route_id, whose.rider_id()]).fetchone()
+    if not row:
+        abort(404)
+    if row[0] != 'planner':
+        return jsonify(error='This route did not come from the planner. Save a copy of it'), 400
+    data = request.get_json(silent=True) or {}
+    try:
+        keep = _to_save(data)
+    except (ValueError, route_planner.PlannerError) as e:
+        return _refused(e)
+    planned_routes.replan(db, route_id, data.get('name'), **keep)
+    db.commit()
+    return jsonify(_saved(route_id))
 
 
 @bp.route('/routes/import', methods=['POST'])
@@ -188,13 +283,15 @@ def delete_route(route_id):
 
 @bp.route('/export', methods=['POST'])
 def export_current():
-    data = request.get_json(force=True)
+    data = request.get_json(silent=True) or {}
     name = (data.get('name') or 'Route').strip()[:100]
-    waypoints = data.get('waypoints') or []
-    if len(waypoints) < 2:
-        return jsonify({'error': 'A route needs a minimum of 2 waypoints'}), 400
-    elevations = _fetch_elevation_m(waypoints)
-    return _gpx_response(name, _build_gpx(name, waypoints, elevations))
+    try:
+        wps, _, got = _planned(data)
+    except (ValueError, route_planner.PlannerError) as e:
+        return _refused(e)
+    if got:
+        return _gpx_response(name, planned_routes.track_gpx(name, [got['track']]))
+    return _gpx_response(name, _build_gpx(name, wps, _fetch_elevation_m(wps)))
 
 
 @bp.route('/routes/<int:route_id>/export.gpx')
