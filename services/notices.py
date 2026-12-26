@@ -224,6 +224,30 @@ def _garmin_gear(facts):
                       count=n, hint=f"Select which of your gear {'it' if n == 1 else 'each one'} is, and its activities get that gear.")
 
 
+def _garmin_again_sql():
+    from services import page_facts, reimport
+    return f"""SELECT json_object('n', ({reimport.garmin_again_sql(page_facts.OWNER_SQL)}), 'full', garminSyncMode = 'full',
+                                  'signIn', garminSignInNeeded IS NOT NULL, 'garminEmail', COALESCE(garminEmail, '') <> '',
+                                  'garminPassword', COALESCE(garminPassword, '') <> '',
+                                  'running', EXISTS (SELECT 1 FROM Job WHERE state IN ('queued', 'running') AND kind = 'garmin_changes_check'
+                                                     AND json_extract(args, '$.whole'))) FROM Settings WHERE id=1"""
+
+
+@source('garmin_again', TODO, sql={'garminAgain': _garmin_again_sql})
+def _garmin_again(facts):
+    """Activities an older Headwind saved with a sensor or the GPS out of step, which a full re-sync with Garmin puts right at once and the
+    daily check a few at a time (services/reimport.out_of_step). To review's card has the button. Not while signed out of Garmin, or while
+    a full re-sync is at it: none to show, but Not now is remembered."""
+    from services import garmin
+    s = json.loads(facts['garminAgain'] or '{}')
+    n = s.get('n')
+    if not n or not s['full'] or not garmin.connected(s):
+        return None
+    return notice(f"{n:,} activit{'y has' if n == 1 else 'ies have'} data at the wrong time.", url_for('import_rides.review', _anchor='out-of-step'),
+                  'Correct it' if n == 1 else 'Correct them', count=0 if s['signIn'] or s['running'] else n, left=n,
+                  hint=f"An older Headwind saved the heart rate, cadence, altitude or GPS track incorrectly. A full re-sync with Garmin corrects {'it' if n == 1 else 'all of them'}.")
+
+
 @source('leftover', TODO)
 def _leftover(facts):
     """Athletes left from the mode with several (services/whose.leftovers): the owner's profile moves or deletes them."""

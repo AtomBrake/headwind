@@ -9,10 +9,13 @@ from flask import Flask
 import database
 from services import reimport, tracks
 from services import streams as _streams
+from tests.test_request_cost import app, client  # noqa: F401  (fixtures)
 
 
-def streams(n, extra=0):
-    return json.dumps({'latlng': {'data': [[50.5 + i / 100_000, -3.5] for i in range(n)]}, 'time': {'data': list(range(n + extra))}})
+def streams(n, extra=0, **sensors):
+    """sensors: how many values each has, such as heartrate=80."""
+    return json.dumps({'latlng': {'data': [[50.5 + i / 100_000, -3.5] for i in range(n)]}, 'time': {'data': list(range(n + extra))},
+                       **{k: {'data': [100] * m} for k, m in sensors.items()}})
 
 
 @pytest.fixture
@@ -65,7 +68,33 @@ def test_they_are_grouped_by_how_they_get_put_right(db):
     add(db, 'imp_3', streams(100))
     tracks.fill(db)
     got = reimport.out_of_step(db)
-    assert {k: [r['id'] for r in v] for k, v in got.items()} == {'garmin': ['garmin_1', 'wk_1'], 'friend': ['f1_imp_1'], 'files': ['imp_1']}
+    assert {k: [r['id'] for r in v] for k, v in got.items()} == {'garmin': ['garmin_1', 'wk_1'], 'friend': ['f1_imp_1'], 'files': ['imp_1'], 'sensors': []}
+
+
+def test_a_sensor_out_of_step_is_listed_while_garmin_can_put_it_right(db):
+    add(db, 'garmin_1', streams(100, heartrate=80, cadence=100))
+    add(db, 'garmin_2', streams(100, altitude=96))                            # a few values: hardly out, and not read again
+    add(db, 'garmin_3', streams(100, heartrate=80))                           # deleted in Garmin, and kept here
+    add(db, 'garmin_4', streams(100, 40, heartrate=100))                      # the same, with its GPS out: only a file can correct it
+    add(db, 'garmin_5', json.dumps({'time': {'data': list(range(100))}, 'heartrate': {'data': [100] * 80}}))       # indoors: no GPS
+    add(db, 'imp_1', streams(100, heartrate=80))                              # the Import page asks for these
+    add(db, 'f1_garmin_9', streams(100, heartrate=80), rider=2)
+    for i in (3, 4):
+        db.execute("INSERT INTO GarminChange (activityId, garminId, riderId, kind, status) VALUES (?, ?, 1, 'deleted', 'kept')", [f'garmin_{i}', str(i)])
+    tracks.fill(db)
+    ids = lambda: {k: sorted(r['id'] for r in v) for k, v in reimport.out_of_step(db).items()}      # noqa: E731
+    count = lambda: db.execute(reimport.garmin_again_sql('1')).fetchone()[0]                        # noqa: E731
+    assert ids() == {'garmin': [], 'friend': [], 'files': ['garmin_4'], 'sensors': ['garmin_1', 'garmin_5']} and count() == 2
+    tracks.still_out(db, 'garmin_5')                                          # read again, and Garmin's file has it so too
+    assert ids()['sensors'] == ['garmin_1'] and count() == 1
+    _streams.save(db, 'garmin_1', streams(100, heartrate=100))
+    tracks.fill(db)
+    assert ids()['sensors'] == [] and count() == 0
+
+
+def test_the_count_on_every_page_reads_only_its_index(db):
+    plan = ' '.join(r[3] for r in db.execute('EXPLAIN QUERY PLAN ' + reimport.garmin_again_sql('1')))
+    assert 'COVERING INDEX ActivityTrack_out' in plan and 'SCAN a' not in plan.replace('SCAN t', '')
 
 
 def test_a_file_read_again_takes_it_off_the_list(db):
@@ -101,5 +130,26 @@ def test_the_import_page_says_which_and_how(tmp_path, monkeypatch):
         s['logged_in'] = True
         s['av'] = av
     html = c.get('/import/review').get_data(as_text=True)
-    assert '2 activities left out of segments' in html and 'href="/activities/imp_1"' in html
+    assert '2 activities have data at the wrong time' in html and 'cannot calculate segment times for\n      them' in html and 'href="/activities/imp_1"' in html
     assert 'href="/activities/garmin_1"' in html and 'Full re-sync' not in html.split('id="out-of-step"')[1].split('</div>')[0]   # no Garmin set up
+
+
+def test_with_garmin_the_card_has_the_full_resync(client, app, monkeypatch):  # noqa: F811
+    monkeypatch.setattr('services.garmin.signed_in', lambda: True)
+    with app.app_context():
+        db = database.get_db()
+        db.execute("UPDATE Settings SET garminSyncMode='full', garminEmail='e' WHERE id=1")
+        add(db, 'garmin_1', streams(100, 40))
+        add(db, 'garmin_2', streams(100, heartrate=80))
+        add(db, 'garmin_3', streams(100, cadence=80))
+        tracks.fill(db)
+    card = lambda: client.get('/import/review').get_data(as_text=True).split('id="out-of-step"')[1].split('id="garmin-changes"')[0]      # noqa: E731
+    html = card()
+    assert '3 activities have data at the wrong time' in html and '<li>1 with GPS points' in html and '<li>2 with data from a sensor' in html
+    assert '/garmin/changes/check?whole=1' in html and '>Full re-sync</button>' in html
+    with app.app_context():
+        db = database.get_db()
+        db.execute("UPDATE Settings SET garminSyncMode='health' WHERE id=1")            # no activities from Garmin: only the segments' one, by its file
+        db.commit()
+    html = card()
+    assert '1 activity has data at the wrong time' in html and 'whole=1' not in html and 'href="/activities/garmin_1"' in html
