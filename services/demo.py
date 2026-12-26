@@ -119,7 +119,7 @@ SAFE_READS = {
     'segments.detail', 'segments.index', 'segments.lines',
     'segments.file_page', 'segments.export_file',    # the demo's own segments (importing a file is a write, so off)
     'settings.index', 'settings.page',
-    'zwift.index', 'zwift.route',
+    'zwift.index', 'zwift.route', 'zwift.segment', 'zwift.segments',
     'training.index', 'training.fitness', 'training.workout', 'training.new_workout', 'training.edit_workout', 'training.build', 'training.plan',
 }
 WRITE_METHODS = ('POST', 'PUT', 'PATCH', 'DELETE')

@@ -356,6 +356,7 @@ The web part of this section is complete: training load, fitness and zones, plan
 ### Routes and maps
 
 - [ ] **The Zwift page in the iPhone and Android apps.** The web has all the routes of Zwift, with your best times (`routes/zwift_page.py`, `services/zwift_routes.py`). The apps show only the route of an activity (`zwift_route` in `routes/api_v1.py`) and the filter by world.
+  - [ ] Include the segments of Zwift (`zwift_routes.segments`, and `zwift_routes.on_activity` for the ones in an activity).
   - [ ] Add two endpoints to `/api/v1`: the routes by world and sport with the best times, and one route with its line and all the times. `zwift_routes.bests` and `zwift_routes.times` give these.
   - [ ] Add the page to the two apps, on the world map that they already draw. Hide it if the feature `zwift` is off.
 

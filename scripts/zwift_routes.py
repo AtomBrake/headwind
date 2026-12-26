@@ -1,4 +1,4 @@
-"""Make services/zwift_data/routes.json: the names and lines of Zwift's routes, from the npm package zwift-data (MIT, Andi Pätzold,
+"""Make services/zwift_data/routes.json: the names and lines of Zwift's routes and segments, from the npm package zwift-data (MIT, Andi Pätzold,
 https://github.com/andipaetzold/zwift-data). services/zwift_routes.py names the route of a Zwift ride or run with it. .github/workflows/
 zwift-routes.yml runs it each week and opens a pull request when the routes changed, and scripts/release.py says when the package has a newer version.
 By hand, run tests/test_zwift_routes.py after it. It needs Node and a connection.
@@ -29,12 +29,13 @@ from services.tracks import simplify  # noqa: E402
 OUT = ROOT / 'services' / 'zwift_data' / 'routes.json'
 CHANGELOG = ROOT / 'CHANGELOG.md'
 KEEP_M = 4              # metres a line may stray from the package's
-_DUMP = '''import {routes} from './lib/index.js'; import {routes as streams} from './lib/streams/index.js';
-console.log(JSON.stringify(routes.map(r => ({...r, stream: streams[r.slug] || null}))));'''
+_DUMP = '''import {routes, segments} from './lib/index.js'; import {routes as rs, segments as ss} from './lib/streams/index.js';
+const withLine = (all, streams) => all.map(r => ({...r, stream: streams[r.slug] || null}));
+console.log(JSON.stringify({routes: withLine(routes, rs), segments: withLine(segments, ss)}));'''
 
 
 def fetch(version='latest'):
-    """(its version, the package's routes, each with its stream, as Node reads them, its licence)."""
+    """(its version, the package's {routes, segments}, each with its stream, as Node reads them, its licence)."""
     with urlopen(f'https://registry.npmjs.org/zwift-data/{version}', timeout=60) as r:
         about = json.load(r)
     version, dist = about['version'], about['dist']
@@ -62,13 +63,34 @@ def line_of(r):
     return simplify(points, KEEP_M)
 
 
+def segment_line(s):
+    """A segment's line; [] for one with no stream, or with one that is far from the segment's own length (a part of it, or another one)."""
+    if not s['stream'] or abs(s['stream']['distance'][-1] / 1000 / s['distance'] - 1) > 0.5:
+        return []
+    return simplify(s['stream']['latlng'], KEEP_M)
+
+
+def rows_of(found):
+    """(the routes, the segments) as the file has them."""
+    routes = [{'slug': r['slug'], 'name': r['name'].strip(), 'world': r['world'], 'ride': 'cycling' in r['sports'], 'event': r['eventOnly'],
+               'km': r['distance'], 'climb': r['elevation'], 'lead': r.get('leadInDistance') or 0, 'xp': r.get('experience') or 0,
+               'strava': r.get('stravaSegmentUrl') or '', 'insider': r.get('zwiftInsiderUrl') or '',
+               'segments': [s['segment'] for s in sorted(r.get('segmentsOnRoute') or [], key=lambda s: s['from'])],
+               'line': polyline.encode(line_of(r))} for r in found['routes']]
+    segments = [{'slug': s['slug'], 'name': s['name'].strip(), 'world': s['world'], 'kind': s['type'],
+                 'km': round(s['stream']['distance'][-1] / 1000, 3) if segment_line(s) else s['distance'],      # of the line, which the times are on
+                 'grade': s.get('avgIncline'),
+                 'strava': s.get('stravaSegmentUrl') or '', 'line': polyline.encode(segment_line(s))} for s in found['segments']]
+    return tuple(sorted(rows, key=lambda r: (r['world'], r['slug'])) for rows in (routes, segments))
+
+
 def note(before, after):
-    """The line for the changelog, or None when no route changed. before and after: the routes of the file."""
-    old, new = {r['slug']: r for r in before}, {r['slug']: r for r in after}
+    """The line for the changelog, or None when nothing changed. before and after: the routes and the segments of the file, together."""
+    old, new = ({('kind' in r, r['slug']): r for r in rows} for rows in (before, after))
     added = sorted(f"{r['name']} ({r['world'].replace('-', ' ').title()})" for slug, r in new.items() if slug not in old)
     if added:
-        return f"- **New Zwift routes on the Zwift page:** {', '.join(added)}."
-    return None if old == new else '- **The data of some Zwift routes is newer.** This can change their map, distance or climb, and your times on them.'
+        return f"- **New routes and segments on the Zwift page:** {', '.join(added)}."
+    return None if old == new else '- **The data of some Zwift routes or segments is newer.** This can change their map, distance or climb, and your times on them.'
 
 
 def with_note(changelog, line):
@@ -86,19 +108,19 @@ def with_note(changelog, line):
 
 def main(*args):
     version, found, licence = fetch(*[a for a in args if not a.startswith('--')])
-    routes = [{'slug': r['slug'], 'name': r['name'].strip(), 'world': r['world'], 'ride': 'cycling' in r['sports'], 'event': r['eventOnly'],
-               'km': r['distance'], 'climb': r['elevation'], 'lead': r.get('leadInDistance') or 0, 'line': polyline.encode(line_of(r))} for r in found]
-    routes.sort(key=lambda r: (r['world'], r['slug']))
-    line = note(json.loads(OUT.read_text(encoding='utf-8'))['routes'], routes)
+    routes, segments = rows_of(found)
+    had = json.loads(OUT.read_text(encoding='utf-8'))
+    line = note([*had['routes'], *had.get('segments', [])], [*routes, *segments])
     if not line and '--if-changed' in args:
-        return print(f'zwift-data {version}: the routes are the same')
+        return print(f'zwift-data {version}: the routes and segments are the same')
     head = {'version': version, 'from': 'zwift-data, https://github.com/andipaetzold/zwift-data (its licence is in LICENSE)'}
-    rows = ',\n'.join(json.dumps(r, ensure_ascii=False) for r in routes)
-    OUT.write_text(json.dumps(head, ensure_ascii=False)[:-1] + ', "routes": [\n' + rows + '\n]}\n', encoding='utf-8')
+    routes_text, segments_text = (',\n'.join(json.dumps(r, ensure_ascii=False) for r in rows) for rows in (routes, segments))
+    OUT.write_text(json.dumps(head, ensure_ascii=False)[:-1] + ', "routes": [\n' + routes_text + '\n], "segments": [\n' + segments_text + '\n]}\n', encoding='utf-8')
     (OUT.parent / 'LICENSE').write_bytes(licence)
     if line:
         CHANGELOG.write_text(with_note(CHANGELOG.read_text(encoding='utf-8'), line), encoding='utf-8')
-    print(f"zwift-data {version}: {len(routes)} routes, {sum(not r['line'] for r in routes)} with no line, {OUT.stat().st_size // 1024} KB")
+    print(f"zwift-data {version}: {len(routes)} routes, {sum(not r['line'] for r in routes)} with no line, "
+          f"{len(segments)} segments, {sum(not s['line'] for s in segments)} with no line, {OUT.stat().st_size // 1024} KB")
     print(line or 'The routes are the same')
 
 

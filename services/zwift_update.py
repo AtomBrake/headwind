@@ -73,8 +73,8 @@ def check(db, fetch=None):
     except ValueError as e:
         raise CheckFailed(f'Headwind could not read the list from GitHub ({e})') from e
     have = zwift_routes.data()
-    if new.package <= have.package:
-        return f'The {len(have.routes)} routes are up to date.'
+    if new.package <= have.package or not new.segments:
+        return f'The {len(have.routes)} routes and {len(have.segments)} segments are up to date.'
     path = zwift_routes.saved_path()
     with open(path + '.new', 'wb') as f:
         f.write(data)
@@ -82,8 +82,10 @@ def check(db, fetch=None):
     zwift_routes.forget_old(db)
     db.commit()
     zwift_routes.queue(db)
-    added = [r.name for slug, r in new.routes.items() if slug not in have.routes]
-    return f"New routes: {', '.join(added)}." if added else 'The data of some routes is newer.'
+    added = [f"{what}: {', '.join(names)}." for what, names in (
+        ('New routes', [r.name for slug, r in new.routes.items() if slug not in have.routes]),
+        ('New segments', [s.name for slug, s in new.segments.items() if slug not in have.segments])) if names]
+    return ' '.join(added) or 'The data of some routes is newer.'
 
 
 def run_check(db, fetch=None):
