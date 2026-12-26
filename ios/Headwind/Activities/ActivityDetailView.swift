@@ -91,7 +91,7 @@ struct ActivityDetailView: View {
                             }
                         }
                         if let sameRoute {
-                            SameRouteCard(route: sameRoute) { Task { await loadSameRoute() } }
+                            SameRouteCard(route: sameRoute, friend: own ? nil : d.rider ?? item.rider ?? "A friend") { Task { await loadSameRoute() } }
                         }
                         if own || !(d.photos ?? []).isEmpty {
                             PhotosCard(path: path + "/photos",

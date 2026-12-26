@@ -131,6 +131,24 @@ def test_the_card_shows_the_comparison_and_is_empty_without_one(app):
     assert '/activities/today/matched' in page
 
 
+def test_the_card_says_whose_times_they_are(app):
+    with app.app_context():
+        db = database.get_db()
+        db.execute("INSERT INTO Friend (name, url, token, riderId) VALUES ('Alex', 'https://alex.example', 't', 2)")
+        add(db, 'sam2', COMMUTE, '2026-10-11', 1200, rider=2)
+        add(db, 'sam3', COMMUTE, '2026-10-12', 1250, rider=2)
+        db.commit()
+    c = _client(app)
+    text = lambda aid: ' '.join(c.get(f'/activities/{aid}/matched').get_data(as_text=True).replace('&#39;', "'").split())
+    own, one, two, first = text('today'), text('sam2'), text('sam3'), text('sam')
+    assert 'vs your last 4 (typical 23:45)' in own and 'Your last 4 here, newest first' in own
+    assert "vs Alex's last time (21:40)" in one and "Alex's last time here</summary>" in one              # one time: no list to order, no median
+    assert "vs Alex's last 2 (typical" in two and "Alex's last 2 here, newest first" in two
+    assert 'Since then, newest first' in first
+    assert not any('your' in t.lower() for t in (one, two, first))
+    assert 'Next quickest: <a' in one and 'Next quickest' not in two and 'Quickest: <a' in two             # sam2 is the quickest of all
+
+
 def test_the_coach_hears_about_the_same_route(app):
     from services.context import _build_route_context
     with app.app_context():

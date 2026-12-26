@@ -682,6 +682,16 @@ data class SameRoute(
     /** The times before this one, newest first; for the first time, the ones since. */
     val recent: List<Other> = emptyList(),
 ) {
+    /** "your last 5" or "your last time", or "Sam's last 5" on a friend's activity, as the web card says it. */
+    fun lastTimes(friend: String?): String = "${friend?.let { "$it's" } ?: "your"} ${if (recentCount == 1) "last time" else "last $recentCount"}"
+
+    /** Above the list: "Your last 5 here, newest first", or "Since then, newest first" for the first time this way. */
+    fun listTitle(friend: String?): String {
+        val times = lastTimes(friend)
+        val title = if (recentCount == 0) "Since then" else (if (friend == null) times.replaceFirstChar { it.uppercase() } else times) + " here"
+        return title + if (recent.size > 1) ", newest first" else ""
+    }
+
     @Serializable data class Best(val id: String, val date: String, val movingS: Double)
     @Serializable data class Point(val id: String, val date: String, val movingS: Double, val current: Boolean = false)
     @Serializable data class Other(

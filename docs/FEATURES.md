@@ -521,7 +521,7 @@ You can select or clear any climb. If you answer that it was not an uplift day, 
 - The phone apps also ask the question, with the climbs to select.
 
 ### Same route
-This card shows the other times that you did the route of this activity: the same start, finish, roads and direction, and the same type of activity. It ranks them by moving time, compares the activity with the last 20, and shows them on a chart. The AI coach gets the same comparison.
+This card shows the other times that you did the route of this activity: the same start, finish, roads and direction, and the same type of activity. It ranks them by moving time, compares the activity with the last 20, and shows them on a chart. The AI coach gets the same comparison. On the activity of a friend, the card compares it with the other times of that friend.
 
 ### Zwift rides and runs
 Headwind finds the Zwift world of a ride or run, and shows the activity on the map of that world, without a satellite map around it. This applies on the page of the activity, in the phone apps, and when you compare recordings.
