@@ -19,8 +19,8 @@ def streams(speed_mps, secs, alt=None, every=1):
 
 def test_views():
     assert [ad.view(s) for s in ('Ride', 'E-Bike Ride', 'Run', 'Trail Run', 'Walk', 'Hike', 'Swim', 'Alpine Ski', 'Ski', 'Snowboard',
-                                 'Nordic Ski', 'Stand Up Paddling', 'Windsurf', 'Kitesurf', 'Yoga')] == \
-        ['ride', 'ride', 'foot', 'foot', 'foot', 'foot', 'swim', 'ski', 'ski', 'ski', 'other', 'water', 'water', 'water', 'other']
+                                 'Backcountry Ski', 'BackcountrySki', 'Nordic Ski', 'Stand Up Paddling', 'Windsurf', 'Kitesurf', 'Yoga')] == \
+        ['ride', 'ride', 'foot', 'foot', 'foot', 'foot', 'swim', 'ski', 'ski', 'ski', 'tour', 'tour', 'other', 'water', 'water', 'water', 'other']
 
 
 def test_splits_per_km_use_moving_time_and_keep_the_part_left_over():
@@ -91,6 +91,44 @@ def test_ski_runs_come_from_the_descents():
     out = ad.ski_runs(s)
     assert len(out['runs']) == 2 and all(abs(r['drop_m'] - 300) < 20 for r in out['runs'])
     assert out['lift_secs'] >= 1100 and out['top_mps'] == 5.0
+
+
+def tour():
+    """A made-up ski tour: 20 m down to the start, up 400 m in an hour with a dip of 20 m and then 20 minutes at the top, down in 10 minutes, and
+    up and down 200 m again."""
+    plan = [(120, -20, 1.0, 100), (1800, 200, 0.8, 140), (120, -20, 0.8, 130), (1800, 220, 0.8, 140), (1200, 0, 0.0, 90), (600, -400, 6.0, 120),
+            (1800, 200, 0.8, 145), (300, -200, 8.0, 125)]
+    s = {k: {'data': []} for k in ('time', 'distance', 'altitude', 'velocity_smooth', 'heartrate')}
+    t = d = 0
+    alt = 1500.0
+    for secs, vert, mps, hr in plan:
+        for _ in range(secs):
+            for k, v in (('time', t), ('distance', round(d, 2)), ('altitude', alt), ('velocity_smooth', mps), ('heartrate', hr)):
+                s[k]['data'].append(v)
+            t, d, alt = t + 1, d + mps, alt + vert / secs
+    return s
+
+
+def test_a_ski_tour_is_its_climbs_and_descents():
+    out = ad.tour_legs(tour())
+    assert [(x['kind'], x['n']) for x in out['legs']] == [('climb', 1), ('descent', 1), ('climb', 2), ('descent', 2)]     # the dip splits nothing
+    first, down, second, last = out['legs']
+    assert abs(first['vert_m'] - 400) <= 3 and first['hr'] == 140
+    assert abs(first['secs'] - 3720) <= 10 and abs(first['rate'] - 387) <= 5      # slow, but moving all the way
+    assert first['top_mps'] is None and down['rate'] is None and down['top_mps'] == 6.0
+    assert abs(down['secs'] - 600) <= 10                                         # the 20 minutes at the top are in neither
+    assert (out['climbs'], out['descents'], out['top_mps']) == (2, 2, 8.0)
+    assert out['up_m'] == first['vert_m'] + second['vert_m'] and out['down_secs'] == down['secs'] + last['secs']
+
+
+def test_a_ski_tour_without_what_it_needs():
+    s = tour()
+    assert ad.tour_legs({k: v for k, v in s.items() if k != 'altitude'}) is None
+    assert ad.tour_legs({}) is None
+    assert ad.tour_legs(dict(s, altitude={'data': [1500] * len(s['time']['data'])})) is None      # flat: nothing to list
+    bare = ad.tour_legs({k: s[k] for k in ('time', 'altitude')})                                 # no distance, speed or heart rate
+    assert len(bare['legs']) == 4 and bare['top_mps'] is None
+    assert all(x['dist_m'] is None and x['mps'] is None and x['hr'] is None for x in bare['legs'])
 
 
 def _fit_msgs():
@@ -174,6 +212,8 @@ def client(tmp_path, monkeypatch):
         ins('sup', 'Paddle', 'Stand Up Paddling', '2026-10-03T09:00:00', 8000, 3600, 3600, 120, None, None, st=streams(2.2, 3600))
         ins('yoga', 'Yoga', 'Yoga', '2026-10-04T09:00:00', 0, 3600, 3600, 0, None, None)
         ins('ride', 'Ride', 'Ride', '2026-10-05T09:00:00', 30000, 3600, 3600, 300, 80, None, st=streams(30000 / 3600, 3600))
+        ins('tour', 'Ski tour', 'BackcountrySki', '2026-01-06T09:00:00', 11000, 6500, 7740, 640, None, None, st=tour())
+        ins('nordic', 'Loipe', 'NordicSki', '2026-01-07T09:00:00', 11000, 6500, 7740, 640, None, None, st=tour())
         db.commit()
         av = credentials.auth_version()
     c = app.test_client()
@@ -194,6 +234,13 @@ def test_each_sport_gets_its_own_page(client):
     assert 'Avg Speed' in sup and 'Elevation Gain' not in sup and 'id="speedChart"' in sup     # speed worked out from distance and time
     yoga = client.get('/activities/yoga').get_data(as_text=True)
     assert '>Distance<' not in yoga and 'Avg Speed' not in yoga and 'Elevation Gain' not in yoga
+    tour_page = client.get('/activities/tour').get_data(as_text=True)
+    assert 'id="tourCard"' in tour_page and 'Climb&nbsp;2' in tour_page and 'Descent&nbsp;2' in tour_page and 'id="skiCard"' not in tour_page
+    assert '>Climbing<' in tour_page and '2 climbs, ' in tour_page and '>Descending<' in tour_page and 'Elevation Gain' in tour_page
+    assert 'mostly lifts' not in tour_page
+    down = ad.tour_legs(tour())['down_m']
+    assert f'↓ {down} m loss' in tour_page                                       # the same as its descents add up to
+    assert 'id="tourCard"' not in client.get('/activities/nordic').get_data(as_text=True)
     ride = client.get('/activities/ride').get_data(as_text=True)
     assert 'Avg Speed' in ride and '80 rpm' in ride and 'id="splitsCard"' not in ride and 'id="kitCard"' not in ride
 

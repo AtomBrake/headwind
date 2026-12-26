@@ -197,7 +197,7 @@
 {% endif %}
 
 <!-- Stats grid: what fits the sport (services/activity_detail.view): pace on foot and in the pool, runs and vertical on a ski day, no climb on the water -->
-{% set pl = detail.pool %}{% set ski = detail.ski %}
+{% set pl = detail.pool %}{% set ski = detail.ski %}{% set tour = detail.tour %}
 {% set moved = activity.distance and activity.distance > 0 %}{# yoga, weights, a session with no distance: no distance, speed or climb to show #}
 <div class="stats-grid mb-6">
 
@@ -252,6 +252,21 @@
   </div>
   {% endif %}
 
+  {% if tour and tour.climbs %}
+  <div class="stat-card">
+    <div class="stat-value">{{ tour.up_secs | fmt_duration }}</div>
+    <div class="stat-label">Climbing</div>
+    <div class="stat-sub">{{ tour.climbs }} climb{{ '' if tour.climbs == 1 else 's' }}{% if tour.rate %}, {{ tour.rate | fmt_elev }} an hour{% endif %}</div>
+  </div>
+  {% endif %}
+  {% if tour and tour.descents %}
+  <div class="stat-card">
+    <div class="stat-value">{{ tour.down_secs | fmt_duration }}</div>
+    <div class="stat-label">Descending</div>
+    <div class="stat-sub">{{ tour.descents }} descent{{ '' if tour.descents == 1 else 's' }}{% if tour.top_mps %}, {{ tour.top_mps | fmt_speed }} top{% endif %}</div>
+  </div>
+  {% endif %}
+
   {% if view == 'ski' %}
   <div class="stat-card">
     <div class="stat-value">{{ (ski.drop_m if ski else elev_loss_m) | fmt_elev }}</div>
@@ -265,8 +280,9 @@
     {% if file_climb is not none %}
       <div class="stat-sub" title="The altitude readings of the device cannot be correct, thus this is the figure of Strava from the export">Strava's figure: the file said {{ file_climb | fmt_elev }}</div>
     {% endif %}
-    {% if elev_loss_m %}
-      <div class="stat-sub">↓ {{ elev_loss_m | fmt_elev }} loss</div>
+    {% set loss = tour.down_m if tour else elev_loss_m %}{# a ski tour's from its descents: they are listed below, and the sum must agree #}
+    {% if loss %}
+      <div class="stat-sub">↓ {{ loss | fmt_elev }} loss</div>
     {% endif %}
   </div>
   {% endif %}
@@ -760,7 +776,7 @@
 <div id="matchedCard"></div>
 {% endif %}
 
-<!-- What fits the sport (services/activity_detail): splits on foot and in open water, a pool swim's sets, a ski day's runs, the device's laps -->
+<!-- What fits the sport (services/activity_detail): splits on foot and in open water, a pool swim's sets, a ski day's runs, a ski tour's climbs and descents, the device's laps -->
 {% if detail.splits %}
 <div class="card mt-4" style="overflow-x:auto;" id="splitsCard">
   <div class="card-title">Splits <span class="text-xs" style="font-weight:400; color:var(--text-muted);">per {{ '100 m' if view == 'swim' else U.dist }}, moving time</span></div>
@@ -836,6 +852,35 @@
 </div>
 {% endif %}
 
+{% if detail.tour %}{% set tour = detail.tour %}{% set tour_hr = tour.legs | selectattr('hr') | list %}{% set on_map = coords and time_raw %}
+<div class="card mt-4" id="tourCard">
+  <div class="card-title">Climbs and descents <span class="text-xs" style="font-weight:400; color:var(--text-muted);">each of {{ 30 | fmt_elev }} or more, from the altitude; time is moving time</span></div>
+  <div class="table-wrap"><table class="table table-compact sortable" data-sort-name="legs">
+    <thead><tr>
+      <th aria-sort="ascending" data-col="n">Part</th><th>Started</th><th class="num" data-first="desc">Vertical</th><th class="num" data-first="desc">Distance</th>
+      <th class="num">Time</th><th class="num" data-first="desc">Avg</th><th class="num" data-first="desc">Climb rate</th><th class="num" data-first="desc">Top</th>{% if tour_hr %}<th class="num">HR</th>{% endif %}
+    </tr></thead>
+    <tbody>
+    {% for g in tour.legs %}
+    <tr>
+      <td data-sort="{{ loop.index }}">{{ 'Climb' if g.kind == 'climb' else 'Descent' }}&nbsp;{{ g.n }}</td>
+      <td data-sort="{{ g.t }}">{% if on_map %}<button type="button" class="span-pick" data-click="showClimb({{ g.t }}, {{ g.end }}, this)" aria-pressed="false"
+          title="Show this {{ g.kind }} on the map">+{{ g.t | fmt_duration }}</button>{% else %}+{{ g.t | fmt_duration }}{% endif %}</td>
+      <td class="num" data-sort="{{ g.vert_m }}">{{ '↑' if g.kind == 'climb' else '↓' }} {{ g.vert_m | fmt_elev }}</td>
+      <td class="num" data-sort="{{ g.dist_m or '' }}">{{ g.dist_m | fmt_dist(2) if g.dist_m else '—' }}</td>
+      <td class="num" data-sort="{{ g.secs }}">{{ g.secs | fmt_duration }}</td>
+      <td class="num" data-sort="{{ g.mps or '' }}">{{ g.mps | fmt_speed if g.mps else '—' }}</td>
+      <td class="num" data-sort="{{ g.rate or '' }}">{{ (g.rate | fmt_elev) ~ ' an hour' if g.rate else '—' }}</td>
+      <td class="num" data-sort="{{ g.top_mps or '' }}">{{ g.top_mps | fmt_speed if g.top_mps else '—' }}</td>
+      {% if tour_hr %}<td class="num">{{ g.hr or '—' }}</td>{% endif %}
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if on_map %}<div class="hint mt-3">Click the start of a climb or descent to see it on the map.</div>{% endif %}
+</div>
+{% endif %}
+
 {% if load or planned %}{% include '_training_load.html' %}{% endif %}
 
 {% if efforts %}
@@ -860,7 +905,7 @@
     <thead><tr>
       <th aria-sort="ascending">Lap</th><th class="num" data-first="desc">Distance</th><th class="num">Time</th><th class="num" data-col="rate"{% if not lap_pace %} data-first="desc"{% endif %}>{{ 'Pace' if lap_pace else 'Speed' }}</th>
       {% if has_climbing and view not in ('swim',) %}<th class="num" data-first="desc">Up</th>{% endif %}
-      {% if any_hr %}<th class="num">HR</th>{% endif %}{% if any_watts %}<th class="num" data-first="desc">Power</th>{% endif %}{% if any_cad %}<th class="num" data-col="cadence">{{ 'Cadence' if view in ('ride', 'foot', 'other') else 'Strokes/min' }}</th>{% endif %}
+      {% if any_hr %}<th class="num">HR</th>{% endif %}{% if any_watts %}<th class="num" data-first="desc">Power</th>{% endif %}{% if any_cad %}<th class="num" data-col="cadence">{{ 'Cadence' if view in ('ride', 'foot', 'tour', 'other') else 'Strokes/min' }}</th>{% endif %}
     </tr></thead>
     <tbody>
     {% for l in detail.laps %}

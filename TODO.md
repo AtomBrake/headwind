@@ -255,7 +255,7 @@ The web part of this section is complete: training load, fitness and zones, plan
   - After the update, make sure that readiness uses the HRV of the night, and that the hours of sleep of the last weeks agree with the Health app.
 - [ ] **Examine the vitals of Garmin with real data.** `services/garmin.py` reads them from the sleep answer of Garmin (`averageRespirationValue`, `averageSpO2Value`, `avgSkinTempDeviationC`). Nobody has seen the last two names in a real answer. If a name is incorrect, its chart does not show.
 
-- [ ] **Laps and intervals:** Nordic and backcountry skiing get the simple page. Ski touring could show climbs and descents.
+- [ ] **Laps and intervals:** Nordic skiing gets the simple page (`view` in `services/activity_detail.py` gives `other`), thus it has no splits.
 - [ ] `match_segment` in `services/segments.py` (simple loops along the track) could use numpy, which is now a dependency.
 
 ### Data and import
@@ -352,10 +352,6 @@ The web part of this section is complete: training load, fitness and zones, plan
   - It is for rides only, because no other sport has a motor to find.
 
 - [ ] **GPS drift in open-water swim best times.** Drift below 2.5 m/s (`CEILING_MPS`, `services/best_efforts.py`) still counts. The 7 open-water swims with GPS in the test data do not support a lower limit. Down to 1.8 m/s, no best 100 m changes. A limit of 1.2 m/s, which is slower than the best 100 m of the same swimmer in a pool, changes 5 of the 7. Examine this again with swims from a faster swimmer.
-
-### Friends
-
-- [ ] **Merge two segments by hand** (left from **Keep friends' segments**, which is built: refer to the changelog). Headwind combines two copies of one segment when `services/segments.same_segment` finds that they are the same (`services/segment_sources.py`). **Not the same** divides a wrong result again. Possibly add **Merge with...** on the page of a segment. It is for two that the test calls different but that you know are one (for example, a friend drew it longer, or with a different finish line). `segment_sources.merge_into` moves the sources, race links and efforts. The source must stay merged at the next sync, which it does, because its line is found by its source.
 
 ### Routes and maps
 
