@@ -7,7 +7,7 @@ import pytest
 import app as app_module
 import config
 import database
-from services import activity_filters, credentials
+from services import activity_filters, credentials, streams, tracks
 
 
 class _NoThread:
@@ -38,6 +38,8 @@ def client(tmp_path, monkeypatch):
             db.execute("INSERT INTO Activity (id, name, riderId, sportType, startDateLocal, distance, totalElevationGain, movingTime, averageSpeed, "
                        "averageWatts, averageHeartrate, averageCadence, startLat, source, originId) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                        [aid, aid, sport, f'{day}T08:00:00', km * 1000, climb, secs, km * 1000 / secs, watts, hr, cad, lat, src, origin])
+            if watts:
+                streams.save(db, aid, {'time': {'data': [0, 1, 2]}, 'watts': {'data': [None, watts, 0]}})
         db.commit()
         av = credentials.auth_version()
     c = app.test_client()
@@ -208,3 +210,47 @@ def test_heart_rate_and_power_sort_with_the_ones_with_none_last(client, key, col
         val = {r[0]: r[1] or 0 for r in database.get_db().execute(f'SELECT id, {col} FROM Activity')}
     down, up = [val[i] for i in _ids(client, f'sort={key}')], [val[i] for i in _ids(client, f'sort={key}-asc')]
     assert down == sorted(down, reverse=True) and up == sorted(v for v in up if v) + [0] * up.count(0)
+
+
+@pytest.fixture
+def powers(client):
+    """Activities whose average power says one thing and whose streams say another."""
+    with client.application.app_context():
+        db = database.get_db()
+        for aid, avg, watts, raw in (('501', 190, None, None),                              # Strava's estimate, from activities.csv
+                                     ('502', 190, [0, 0, None], '{}'),                      # a meter that never read anything
+                                     ('503', 190, [180, 200, 190], '{"device_watts": false}'),     # Strava's API: an estimate in the streams too
+                                     ('504', 190, [180, 200, 190], '{"device_watts": true}'),
+                                     ('505', None, [180, 200, 190], 'not json')):           # a file with readings and no average
+            db.execute("INSERT INTO Activity (id, name, riderId, sportType, startDateLocal, distance, movingTime, averageWatts, rawData) "
+                       "VALUES (?, 'Lunch', 1, 'Run', '2026-10-07T08:00:00', 9000, 3000, ?, ?)", [aid, avg, raw])
+            streams.save(db, aid, {'time': {'data': [0, 1, 2]}, **({'watts': {'data': watts}} if watts else {})})
+        db.commit()
+    return client
+
+
+def test_power_is_measured_power_not_stravas_estimate(powers):
+    assert set(_ids(powers, 'power=1&q=Lunch')) == {'504', '505'}
+    assert set(_ids(powers, 'power=0&q=Lunch')) == {'501', '502', '503'}
+
+
+def test_summaries_from_before_the_power_column_are_kept_and_looked_at_once(powers):
+    with powers.application.app_context():
+        db = database.get_db()
+        tracks.fill(db)
+        db.execute("UPDATE ActivityTrack SET power = NULL, line = 'kept'")
+        db.commit()
+        assert tracks.power_missing(db) == len(ACTS) + 5
+        assert tracks.fill_power(db) == 0 and tracks.power_missing(db) == 0
+        assert {r[0] for r in db.execute('SELECT activityId FROM ActivityTrack WHERE power = 1')} == {'garmin_1', 'imp_zw', '504', '505'}
+        assert {r[0] for r in db.execute('SELECT line FROM ActivityTrack')} == {'kept'}
+        streams.save(db, '501', {'time': {'data': [0, 1]}, 'watts': {'data': [150, 160]}})      # its file read again, with power this time
+        db.commit()
+    assert set(_ids(powers, 'power=1&q=Lunch')) == {'501', '504', '505'}
+
+
+def test_the_list_says_when_some_are_not_looked_at_yet(powers, monkeypatch):
+    from routes import dashboard
+    monkeypatch.setattr(dashboard, 'POWER_WAIT_S', 0)
+    assert 'more activities for measured power' in powers.get('/activities?power=1').get_data(as_text=True)
+    assert 'for measured power' not in powers.get('/activities?hr=1').get_data(as_text=True)
