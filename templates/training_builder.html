@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% from '_training.html' import training_nav, built_workout %}
+{% block title %}Workout builder{% endblock %}
+{% block page_title %}{{ 'Change your workouts' if active else 'Workout builder' }}{% endblock %}
+{% block parent %}{% if active %}<a href="{{ url_for('training.builder') }}">Workout builder</a>{% else %}<a href="{{ url_for('training.index') }}">Training</a>{% endif %}{% endblock %}
+{% block content %}
+{% if not active %}{{ training_nav('training.builder') }}{% endif %}
+{% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+{% macro box(name, value, label, on, type='checkbox', hint='') %}<label class="check"><input type="{{ type }}" name="{{ name }}" value="{{ value }}"{{ ' checked' if on }}> <span>{{ label }}{% if hint %}<span class="hint feature-hint">{{ hint }}</span>{% endif %}</span></label>{% endmacro %}
+<form class="card mb-4" id="builderForm" method="POST" action="{{ url_for('training.builder_edit') }}">
+  <p class="m-0 mb-4">Answer these questions, and Headwind makes your strength, calisthenics and flexibility workouts. It uses fixed rules and its own list of exercises. It does not use an AI and sends no data.</p>
+  <fieldset class="mb-4"><legend>What are your goals?</legend>
+    {% for k, g in b.GOALS.items() %}{{ box('goals', k, g[0], k in o.goals, hint=g[1]) }}{% endfor %}
+  </fieldset>
+  <fieldset class="mb-4"><legend>Type of exercises</legend>
+    <div class="checks">{% for k, label in b.STYLES.items() %}{{ box('style', k, label, k == o.style, 'radio') }}{% endfor %}</div>
+  </fieldset>
+  <fieldset class="mb-4"><legend>What equipment do you have?</legend>
+    <div class="checks">{% for k, label in equipment.items() %}{{ box('equipment', k, label, k in o.equipment) }}{% endfor %}</div>
+    <p class="hint m-0 mt-2">If you have none, select nothing. All workouts can use the floor, a wall, a stair and a stable chair.</p>
+  </fieldset>
+  <fieldset class="mb-4"><legend>How much strength training did you do before?</legend>
+    <div class="checks">{% for k, label in b.LEVELS.items() %}{{ box('level', k, label[0], k == o.level, 'radio') }}{% endfor %}</div>
+  </fieldset>
+  <fieldset class="mb-4"><legend>On which days?</legend>
+    <div class="checks">{% for n in day_names %}{{ box('days', loop.index0, n, loop.index0 in o.days) }}{% endfor %}</div>
+    <p class="hint m-0 mt-2">You can train each day. Headwind then changes the muscles from day to day and adds easy mobility days.</p>
+  </fieldset>
+  <div class="form-grid">
+    <label>Minutes for each workout<input type="number" name="minutes" min="{{ b.MINUTES[0] }}" max="{{ b.MINUTES[1] }}" step="5" value="{{ o.minutes }}" required><span class="hint">With the warm-up and the stretches.</span></label>
+  </div>
+  <fieldset class="mb-4"><legend>Which parts of your body must you protect?</legend>
+    <div class="checks">{% for k, label in protect.items() %}{{ box('protect', k, label, k in o.protect) }}{% endfor %}</div>
+    <p class="hint m-0 mt-2">Headwind then leaves out the exercises that load these parts most. This is not medical advice. If you have an injury or pain, speak to a doctor or a physiotherapist first.</p>
+  </fieldset>
+  <div class="form-actions"><button class="btn {{ 'btn-secondary' if workouts else 'btn-primary' }}" type="submit" name="do" value="show">Show the workouts</button>
+    {% if active %}<a class="btn btn-secondary" href="{{ url_for('training.builder') }}">Cancel</a>{% endif %}</div>
+</form>
+{% if workouts %}
+<section class="page-section" id="workouts">
+  <h2 class="section-head">Your first 7 days</h2>
+  <p class="hint">Nothing is on the calendar yet. The next weeks get more difficult slowly, and each fourth week is easier.{% if pull %} You have nothing to pull on, so the exercises for your back are light. A pull-up bar or a band makes these workouts better.{% endif %}</p>
+  <div class="form-actions mb-3"><button class="btn btn-primary" type="submit" form="builderForm" name="do" value="save">{{ 'Save the changes' if active else 'Add to the calendar' }}</button>
+    <button class="btn btn-secondary" type="submit" form="builderForm" name="do" value="one">Add only the first workout</button></div>
+  {% for w in workouts %}{{ built_workout(w, open=loop.first) }}{% endfor %}
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}{% if workouts %}<script src="{{ url_for('static', filename='js/training_builder.js') }}"></script>{% endif %}{% endblock %}

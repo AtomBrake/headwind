@@ -97,6 +97,7 @@ SETTINGS = (
     Setting('Calorie and macro goals', None, 'protein carbs fat smart goals', 'nutrition', '/nutrition/'),
     Setting('Weight target', None, 'goal weight date', 'weight', '/nutrition/weight'),
     Setting("The AI coach's options", None, 'personality analyse new activities automatically coaching goals', 'coach', '/ai'),
+    Setting('Workout builder', None, 'strength calisthenics exercises equipment dumbbells stretches flexibility gym routine', 'training', '/training/builder'),
     Setting('Automatic changes to workouts', None, 'training plan adjust adapt suggestions load illness rebuild easier', 'training', '/training'),
     Setting('Friends: codes and automatic sync', None, 'friend feed token interval share', 'friends', '/friends'),
 )

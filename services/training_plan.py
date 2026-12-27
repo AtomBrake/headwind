@@ -19,7 +19,7 @@ import logging
 import re
 from datetime import date, timedelta
 
-from services import event_route, features, jobs, plan_progress, sports, training_load, tz, units
+from services import event_route, exercises, features, jobs, plan_progress, sports, training_load, tz, units
 from services.dates import day_month_year
 
 log = logging.getLogger(__name__)
@@ -80,7 +80,9 @@ def ensure_schema(db):
         was        TEXT,                                    -- JSON {day, title, steps, important} before an accepted suggestion, and its {action, to, at, auto}
         changed    TEXT,                                    -- and why it changed
         keep       INTEGER NOT NULL DEFAULT 0,              -- 1: the athlete undid an automatic change, so no more suggestions
-        activityId TEXT                                     -- the activity recorded as this workout (link), NULL: found by day and sport
+        activityId TEXT,                                    -- the activity recorded as this workout (link), NULL: found by day and sport
+        routineId  INTEGER,                                 -- from the workout builder (services/workout_builder.py)
+        feel       TEXT                                     -- how it was, in the words of the athlete: easy | right | hard
     )''')
     db.execute('CREATE INDEX IF NOT EXISTS idx_plannedworkout_day ON PlannedWorkout(riderId, day)')
 
@@ -115,6 +117,8 @@ def _clean_step(s):
     out = {'kind': kind}
     if s.get('name'):
         out['name'] = ' '.join(str(s['name']).split())[:80]
+        if known := exercises.find(out['name']):
+            out['exercise'] = known.id
     lengths = [k for k in ('secs', 'metres', 'reps') if s.get(k) is not None]
     if len(lengths) != 1:
         raise ValueError('Each step must have one of these: a time, a distance or repetitions.')
@@ -199,7 +203,8 @@ def _step_secs(step, run_mps):
     if 'secs' in step:
         return step['secs']
     if 'reps' in step:
-        return step['sets'] * (step['reps'] * 4 + step.get('rest', 90))
+        known = exercises.BY_ID.get(step.get('exercise'))
+        return step['sets'] * (step['reps'] * (8 if known and known.each_side else 4) + step.get('rest', 90))
     return step['metres'] / ((run_mps or 3.0) * _share(step) if run_mps is not False else _RIDE_MPS)
 
 
@@ -246,6 +251,8 @@ def _length_text(s):
     if 'metres' in s:
         return units.fmt_dist(s['metres']) if s['metres'] >= 1000 else f"{s['metres']} m"
     weight = f" at {s['kg']:g} kg" if s.get('kg') else ''
+    if s['sets'] == 1:
+        return f"{s['reps']} repetition{'' if s['reps'] == 1 else 's'}{weight}"
     return f"{s['sets']} × {s['reps']}{weight}"
 
 
@@ -347,7 +354,7 @@ def add(db, rider_id, w, plan_id=None):
 
 def edit(db, rider_id, wid, w):
     """Does not commit."""
-    db.execute('UPDATE PlannedWorkout SET day=?, sport=?, title=?, why=?, steps=?, important=?, was=NULL, changed=NULL WHERE id=? AND riderId=?',
+    db.execute('UPDATE PlannedWorkout SET day=?, sport=?, title=?, why=?, steps=?, important=?, was=NULL, changed=NULL, keep=MAX(keep, routineId IS NOT NULL) WHERE id=? AND riderId=?',
                [w['day'], w['sport'], w['title'], w['why'], json.dumps(w['steps']), w['important'], wid, rider_id])
 
 
@@ -357,7 +364,7 @@ def move(db, rider_id, wid, day):
         day = date.fromisoformat(str(day)).isoformat()
     except ValueError:
         raise ValueError('The date is not correct.') from None
-    db.execute('UPDATE PlannedWorkout SET day=? WHERE id=? AND riderId=?', [day, wid, rider_id])
+    db.execute('UPDATE PlannedWorkout SET day=?, keep=MAX(keep, routineId IS NOT NULL) WHERE id=? AND riderId=?', [day, wid, rider_id])
 
 
 def plans(db, rider_id, state=None):
@@ -375,10 +382,17 @@ def plan(db, rider_id, pid):
     return next((p for p in plans(db, rider_id) if p['id'] == pid), None)
 
 
+def _fit_routine(db, rider_id):
+    """The workouts of the workout builder go around the hard days of the plan. Does not commit."""
+    from services import workout_builder
+    workout_builder.refresh(db, rider_id)
+
+
 def use(db, rider_id, pid):
     """Start a draft: it goes on the calendar, and a plan already there ends (one at a time, or their loads would add up). Does not commit."""
     db.execute("UPDATE TrainingPlan SET state='ended' WHERE riderId=? AND state='active'", [rider_id])
     db.execute("UPDATE TrainingPlan SET state='active' WHERE id=? AND riderId=? AND state='draft'", [pid, rider_id])
+    _fit_routine(db, rider_id)
 
 
 def set_figures(db, rider_id, pid, n, figures):
@@ -394,6 +408,7 @@ def set_figures(db, rider_id, pid, n, figures):
 def end(db, rider_id, pid):
     """Stop an active plan: it leaves the calendar, and is kept. Does not commit."""
     db.execute("UPDATE TrainingPlan SET state='ended' WHERE id=? AND riderId=? AND state='active'", [pid, rider_id])
+    _fit_routine(db, rider_id)
 
 
 def delete(db, rider_id, pid):
@@ -525,8 +540,23 @@ def for_activity(db, activity, streams):
 
 # ── Suggestions ─────────────────────────────────────────────────────────────
 
+def _fewer_sets(s):
+    if 'repeat' in s:
+        return {'repeat': (s['repeat'] + 1) // 2, 'steps': [{**_fewer_sets(x), **({'sets': x['sets']} if 'sets' in x else {})} for x in s['steps']]}
+    s = dict(s)
+    if 'reps' in s:
+        s['sets'] = (s['sets'] + 1) // 2
+        if s.get('kg'):
+            s['kg'] = round(s['kg'] * 0.8, 1)
+    if s['kind'] == 'work' and (s.get('target') or {}).get('metric') == 'effort':
+        s['target'] = {**s['target'], 'low': max(1, s['target']['low'] - 2), 'high': max(1, s['target']['high'] - 2)}
+    return s
+
+
 def easier(steps):
-    """The same session as an easy one: one steady step, 60% as long, well under threshold."""
+    """The same session as an easy one: one steady step, 60% as long, well under threshold. Exercises stay, with half of the sets and less effort."""
+    if any('reps' in s for s in flat(steps)):
+        return [_fewer_sets(s) for s in steps]
     metric = next((s['target']['metric'] for s in flat(steps) if s.get('target')), None)
     low, high = {'power': (55, 70), 'hr': (75, 85), 'pace': (70, 80), 'effort': (2, 4)}.get(metric, (2, 4))
     secs = max(1200, round(estimate(steps, None)['secs'] * 0.6 / 300) * 300)
@@ -563,7 +593,7 @@ def _free_day(rows, first, days, not_id):
     """The first of the `days` days from `first` with nothing on it and no hard session the day before or after, or None."""
     on = {}
     for w in rows:
-        if w['id'] != not_id and not w['skipped']:
+        if w['id'] != not_id and not w['skipped'] and w['routineId'] is None:      # a daily routine leaves no day free, and fits around the others
             on.setdefault(w['day'], []).append(w)
     for n in range(days):
         d = first + timedelta(days=n)
@@ -645,7 +675,7 @@ def _more(db, rider_id, p, th, form):
         if nights and sum(nights) / len(nights) < POOR_READINESS:
             return none
     usual, load = sum(w['load'] for w in done) / (MORE_EVERY / 7), sum(w['load'] for w in mine if not w['skipped'])
-    secs, picked = sum(w['secs'] for w in coming if not w['skipped']), []
+    secs, picked = sum(w['secs'] for w in coming if not w['skipped'] and w['routineId'] is None), []
     if load < MORE_LEAST * usual:
         return none
     for w in mine:
@@ -813,6 +843,9 @@ def _history(db, rider_id):
         kg = goal_model.current_weight_kg(rider_id)
         if kg:
             lines.append(f'Body weight {kg:.1f} kg.')
+    from services import workout_builder
+    if routine := workout_builder.prompt(db, rider_id):
+        lines.append(routine)
     return '\n'.join(lines)
 
 
@@ -1028,6 +1061,7 @@ def _extend(db, chat, args):
     items = _ask(chat, prompt, lambda g: _check(g, p['options'], first, last, end, False))[4]
     for w in items:
         add(db, rid, w, p['id'])
+    _fit_routine(db, rid)
     db.commit()
     return p['id']
 
@@ -1079,6 +1113,7 @@ def _rebuild(db, chat, args):
         add(db, rid, w, p['id'])
     db.execute('UPDATE TrainingPlan SET weeks=?, options=?, was=? WHERE id=?',
                [json.dumps([w for w in p['weeks'] if w['start'] < first.isoformat()] + weeks), json.dumps({**p['options'], 'summary': summary}), json.dumps(was), p['id']])
+    _fit_routine(db, rid)
     db.commit()
     if args.get('auto'):
         from services import news

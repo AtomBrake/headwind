@@ -110,6 +110,7 @@ OWNED = {
     'TrainingThreshold': _by(),
     'TrainingPlan': _by(),
     'PlannedWorkout': _by(),
+    'TrainingRoutine': _by(),
 
     # Goals and challenges
     'Goal': _by(),
