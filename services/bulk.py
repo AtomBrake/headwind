@@ -3,7 +3,7 @@ so derived data stays right: deletes leave tombstones and re-pick segment PRs, a
 Each activity is committed on its own: a long run doesn't keep a sync waiting to write, and one cut short keeps what it did.
 services/bulk_jobs.py runs it, in the background when there are many."""
 MAX_IDS = 5000
-ACTIONS = ('delete', 'sport', 'bike', 'kit', 'rename', 'commute', 'uplift')     # a kind of check's answers: routes/checks.answer_many
+ACTIONS = ('delete', 'sport', 'bike', 'kit', 'rename', 'commute', 'uplift', 'recording')     # a kind of check's answers: routes/checks.answer_many
 
 
 def check(action, sport=None, bike_id=None, name=None, commute=None, kit_id=None, uplift_day=None):
@@ -23,7 +23,8 @@ def check(action, sport=None, bike_id=None, name=None, commute=None, kit_id=None
 
 def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, kit_id=None, how='list', uplift_day=None, on_each=None):
     """Returns {'done': n, 'skipped': n, 'friends': n of those skipped as a friend's, 'no_lifts': n of those skipped as uplift days with no
-    climb that looks like a lift, 'same': n of those skipped as that sport already, 'kinds': {'ride', 'workout'}
+    climb that looks like a lift, 'same': n of those skipped as that sport already, 'alone': n of those skipped with no other recording set
+    aside, 'several': n of those skipped with more than one, 'kinds': {'ride', 'workout'}
     touched}. Raises ValueError for a bad action or missing parameter. how: for a delete, how it was asked for, as Recently deleted lists it (recently_deleted.HOW). uplift_day: for 'uplift', '1' to count each ride or ski
     day as an uplift day with the lifts the activity page would tick (one already counted keeps the lifts it has), '0' for not one.
     on_each: see services/checks.each."""
@@ -35,7 +36,7 @@ def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, ki
     from services.sports import kind_of
     check(action, sport, bike_id, name, commute, kit_id, uplift_day)
     at = recently_deleted.moment(db)
-    done = skipped = friends = no_lifts = same = 0
+    done = skipped = friends = no_lifts = same = alone = several = 0
     kinds = set()
     for act_id in each(list(dict.fromkeys(ids))[:MAX_IDS], on_each):
         kind = kind_of(db, act_id)
@@ -90,6 +91,18 @@ def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, ki
                         no_lifts += 1
                         continue
                     uplift_check.count(db, act_id, spans)
+            elif action == 'recording':                     # as "Use that recording instead" on its page; the one kept until now is set aside
+                others = duplicates.parked_for(db, act_id)
+                if len(others) != 1:                         # with several, which one is for the athlete to say, on its page
+                    skipped += 1
+                    alone += not others
+                    several += len(others) > 1
+                    continue
+                now = duplicates.swap(db, others[0]['id'])
+                if not now:
+                    skipped += 1
+                    continue
+                kinds.add(kind_of(db, now))                  # the other recording can be of another sport
         except ValueError:                                   # e.g. a bike that belongs to another rider, a ride with a duplicate parked under it
             db.rollback()
             skipped += 1
@@ -97,4 +110,5 @@ def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, ki
         db.commit()
         kinds.add(kind)
         done += 1
-    return {'done': done, 'skipped': skipped, 'friends': friends, 'no_lifts': no_lifts, 'same': same, 'kinds': kinds}
+    return {'done': done, 'skipped': skipped, 'friends': friends, 'no_lifts': no_lifts, 'same': same, 'alone': alone, 'several': several,
+            'kinds': kinds}

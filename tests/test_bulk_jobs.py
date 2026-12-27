@@ -145,6 +145,23 @@ def test_a_restart_cuts_one_short_and_the_pill_says_so(client):
     assert pill(client)['state'] == 'failed' and 'stopped when Headwind restarted' in pill(client)['text']
 
 
+def test_many_change_to_their_other_recording_in_the_background(client):
+    from services import duplicates
+    with client.application.app_context():
+        db = database.get_db()
+        for i in IDS:
+            db.execute("INSERT INTO Activity (id, name, sportType, riderId, startDateLocal, distance, movingTime, elapsedTime) "
+                       "SELECT 'o' || id, 'Ride', 'Ride', 1, startDateLocal, 20000, 3600, 3600 FROM Activity WHERE id=?", [i])
+            duplicates.park(db, 'o' + i, i, 'Kept the better one.')
+        db.commit()
+    client.post('/activities/bulk', data={'action': 'recording', 'id': IDS})
+    assert q(client, "SELECT COUNT(*) FROM Activity WHERE id LIKE 'o%'") == [(0,)]
+    assert pill(client)['text'] == f'Changing to the other recording for {N} activities · 0 / {N}'
+    run(client)
+    assert q(client, "SELECT COUNT(*) FROM Activity WHERE id LIKE 'o%'") == [(N,)] and left(client) == N
+    assert pill(client)['text'] == f'✓ Changed to the other recording for {N} activities.'
+
+
 def change(client, sport, ids=IDS):
     client.post('/activities/bulk', data={'action': 'sport', 'sport': sport, 'id': ids})
 
