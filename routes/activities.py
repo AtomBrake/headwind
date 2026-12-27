@@ -751,7 +751,7 @@ def _change_many(args, back):
     from services import bulk_jobs
     try:
         text, category = bulk_jobs.submit(get_db(), 'list', args, bulk_jobs.list_label(args), back,
-                                          slow=args['action'] in ('delete', 'sport', 'uplift'))       # the rest write a column or two each
+                                          slow=args['action'] in ('delete', 'sport', 'uplift', 'recording'))       # the rest write a column or two each
     except ValueError as e:
         text, category = str(e), 'error'
     flash(text, category)
@@ -760,11 +760,15 @@ def _change_many(args, back):
 
 @bp.route('/bulk/options')
 def bulk_options():
-    """What the selection bar's pickers offer: the sports, and your bikes and kit, the retired ones last (for old activities)."""
+    """What the selection bar's pickers offer: the sports, your bikes and kit, the retired ones last (for old activities), and
+    others: whether any activity of yours has another recording set aside, for "Use the other recording"."""
     from flask import jsonify
     from services import gear, kit
     db, rid = get_db(), whose.rider_id()
-    return jsonify({'bikes': [{'id': b['id'], 'name': b['name'] + (' (retired)' if b['archived'] else '')} for b in gear.list_bikes(db, rid, include_archived=True)],
+    others = db.execute("SELECT 1 FROM Activity a JOIN ActivityDuplicate d ON d.primaryId = a.id AND d.status = 'parked' WHERE a.riderId = ? LIMIT 1",
+                        [rid]).fetchone()
+    return jsonify({'others': bool(others),
+                    'bikes': [{'id': b['id'], 'name': b['name'] + (' (retired)' if b['archived'] else '')} for b in gear.list_bikes(db, rid, include_archived=True)],
                     'kit': [{'id': k['id'], 'name': k['name'] + (' (retired)' if k['retiredOn'] else '')} for k in kit.list_kit(db, rid, include_retired=True)],
                     'sports': [{'value': s, 'label': lab, 'family': f['label']} for f in sports.tree() for s, lab in f['sports']]})
 

@@ -2,7 +2,7 @@
 the same answer to a check for many (the lists, To review's climbs), what Garmin deleted or changed, and the blips.
 
 Up to INLINE activities it's done while the page waits (as is one that only writes a column or two each, however many: slow=False). More than
-that it's a job for the worker (KIND, services/jobs.py): deleting, a new type or new heights each match the activity's segments again and
+that it's a job for the worker (KIND, services/jobs.py): deleting, a new type, another recording or new heights each match the activity's segments again and
 rewrite its recording, so hundreds would keep the page waiting for minutes on a small machine. The pill at the top of every page
 (routes/tasks.background) and Settings → Status and logs say how far it has got, then what it did, in the words the page would have said.
 
@@ -108,15 +108,21 @@ def _list(db, args, on_each):
     elif 'workout' in res['kinds']:
         _push(nutrition_only=True)
     verb = {'delete': 'Deleted', 'sport': 'Changed the type of', 'bike': 'Set the bike on', 'kit': 'Set the gear on',
-            'rename': 'Renamed', 'commute': 'Marked', 'uplift': 'Marked'}[action]
+            'rename': 'Renamed', 'commute': 'Marked', 'uplift': 'Marked', 'recording': 'Changed to the other recording for'}[action]
     msg = f"{verb} {n_text(res['done'])}{_as(args)}."
     friends, no_lifts, same = res['friends'], res['no_lifts'], res['same']
-    others = res['skipped'] - friends - no_lifts - same
+    alone, several = res['alone'], res['several']
+    others = res['skipped'] - friends - no_lifts - same - alone - several
     if same:
         msg += f" {same:,} {'was' if same == 1 else 'were'} already correct."
     if others:
         msg += f" {others:,} could not be changed" + {'bike': ' (only rides take a bike)', 'kit': ' (rides take a bike, not other gear)',
                                                     'uplift': ' (only rides outdoors and ski days can be uplift days)'}.get(action, '') + '.'
+    if alone:
+        msg += f" {alone:,} did not change, because {'it has' if alone == 1 else 'they have'} no other recording."
+    if several:
+        msg += (f" {several:,} did not change, because {'it has' if several == 1 else 'they have'} more than one other recording. Open "
+                f"{'it' if several == 1 else 'them'} to select the recording.")
     if no_lifts:
         msg += (f" {no_lifts:,} had no climb that looks like a lift. Open {'it' if no_lifts == 1 else 'them'} to select the climbs that you did "
                 'in a lift or a van.')
@@ -135,7 +141,7 @@ def _as(args):
 
 
 def list_label(args):
-    verb = {'delete': 'Deleting', 'sport': 'Changing the type of', 'uplift': 'Marking'}.get(args['action'], 'Changing')
+    verb = {'delete': 'Deleting', 'sport': 'Changing the type of', 'uplift': 'Marking', 'recording': 'Changing to the other recording for'}.get(args['action'], 'Changing')
     return f"{verb} {n_text(len(set(args['ids'])))}{_as(args)}"
 
 
