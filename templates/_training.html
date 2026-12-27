@@ -39,3 +39,13 @@
 </ul>
 {% endif %}
 {% endmacro %}
+
+{% macro event_facts(e) %}
+{% if e.facts %}<p class="m-0 mb-2">{{ e.facts | join(' · ') }}</p>{% endif %}
+{% if e.climbs %}
+<div class="table-wrap mb-3"><table class="table table-compact">
+  <thead><tr><th>Start</th><th class="num">Length</th><th class="num">Climb</th><th class="num">Average</th><th class="num">Steepest</th></tr></thead>
+  <tbody>{% for c in e.climbs %}<tr><td>{{ c.start }}</td><td class="num">{{ c.length }}</td><td class="num">{{ c.gain }}</td><td class="num">{{ c.grade }}</td><td class="num">{{ c.steepest }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% endmacro %}
