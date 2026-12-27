@@ -86,6 +86,7 @@
 - **The phone API accepts a session without a track for all sports.** `GET /api/v1/ping` now has the list of sports (`sports`).
 - **Android:** a photo that loads shows a progress circle, and not "Photo unavailable". Photos that you saw a moment ago do not load again when you scroll back.
 - **A goal for the past 7 or 28 days shows "Currently met", and not "Done".** These days move on each day, thus a goal that you meet today is possibly not met tomorrow. This applies to all sports, on the dashboard and the Goals page. The iPhone and Android apps show it instead of "Reached". Goals for a calendar week, a calendar month or a year do not change.
+- **The figures below "Last 90 days" are links.** On **Training → Fitness and zones**, open **The figures** below the power curve and click a figure to open the ride that it comes from. The power curve is for rides only.
 
 ### Fixed
 - **The power filter finds only activities with measured power.** Strava gives almost each ride an average power that it estimates. Thus **More filters → Power → With** showed almost all rides. The filter is now **Measured power**. It finds the activities with power data in their recording, for example from a power meter, a smart trainer or a watch. It works for all sports.
