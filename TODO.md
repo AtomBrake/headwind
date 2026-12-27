@@ -47,6 +47,12 @@ The sequence is: the dev branch and the channels, the new name, then the first s
 
 ### Housekeeping
 
+- [ ] **Do not ask for an OpenAI key when no AI is set up** (Tom, 2026-12-27). Headwind also supports Claude and a local Ollama, but the message names only OpenAI. For example, the **AI Coach** page shows "Add an OpenAI API key in Settings to analyse new activities automatically."
+  - **The cause:** `missing_key_message` in `services/ai.py` writes all of these messages. If `aiProvider` in Settings is empty, the function uses OpenAI. The form in **Settings → AI** also starts with OpenAI selected. Thus a saved `openai` with no key does not show that the athlete selected OpenAI.
+  - **Where it shows:** the AI Coach page (`routes/ai_page.py`), the training plans (`routes/training.py`, `services/training_plan.py`), the analysis of an activity (`generate_analysis` in `services/ai.py`), and meals and screenshots (`services/food_vision.py`). The two apps show the same text when `/api/v1` returns it as an error.
+  - [ ] **Change the text** in `missing_key_message`, so that it names no provider unless the athlete selected Claude. For example: "Set up an AI provider in Settings → AI to get a training plan." The iPhone and Android apps already say "no AI provider" for meals. If possible, make **Settings → AI** a link on the web pages.
+  - [ ] **Change the tests** that look for "API key in Settings": `tests/test_auto_analyse.py` and `tests/test_food_logging_api.py`. Add a test for a server with no provider, and for OpenAI and Claude with no key.
+
 - [ ] **Run this repo as a project of its own, split from upstream.** Decided 2026-11-23. Upstream (lordmaa/headwind) closed the PRs of this repo unmerged, and force-pushed its own rewrite (0.8–0.9). Thus the two have no shared history, and this one goes its own way (multi-sport, the iPhone and Watch app, imports). The new name comes before the public release (**Rename the project before going public** below Public release).
 
   This is already done:
@@ -388,8 +394,15 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] **The planner in the iPhone and Android apps**, on the same server functions behind `/api/v1`. The apps can follow a planned route now, but they cannot make one.
   - [ ] **A profile for each sport.** The sport changes only the time. A gravel ride has the same route as a road ride or a mountain bike ride. A run has the same route as a walk. A road run could prefer parks and paths along rivers, and a trail run could prefer unpaved paths. Kayaks and open water stay drawn by hand.
   - [ ] **The planner in the demo.** The demo has no BRouter, so its sidebar does not show the planner (`templates/base.html`, `services/demo.py`).
-  - [ ] **Two requests to BRouter at the same time.** BRouter finds one route at a time (`MAXTHREADS` is 1 in its image). A new request stops an older one after 2 seconds. `_ask` in `services/route_planner.py` then says that there is no way between the waypoints, which is not true. `_lock` works in one process only, so two web workers or two Headwinds can cause this. Ask again when BRouter replies "operation killed".
   - [ ] **Two downloads of the same map at the same time.** `_download` in `services/route_planner.py` always writes to `<square>.part`. If two Headwinds share the map files, one download can fail. Give each download its own file name.
+
+- [ ] **Trails from Trailforks as segments** (Tom, 2026-12-27). It is for each sport that uses trails: mountain bike rides, trail runs and hikes.
+  - **What Trailforks permits** (read 2026-12-27, trailforks.com/about/api and /about/data, and its help page on downloads; examine them again before you build):
+    - The API needs an approved key. Trailforks gives it mostly to non-profit trail associations, and says that it does not approve personal projects. Thus do not expect a key. **Trailforks trail routing** below Someday has the parts that need one.
+    - A person with an account can download the GPS file of a trail, with a limit of 10 trails each hour. Only the administrators of a region can download a full region. A trail association can turn the downloads off.
+    - The data is for personal use, and each use must name Trailforks as the source. Do not read its web pages with a program, because its policy permits use only through the API.
+  - [ ] **Import GPX files that the athlete downloaded** as segments, one or more at a time. The Segments page reads only its own JSON format (`services/segment_file.py`). Use the same checks (`check`, `find_same`, the limits), and ask for the sport and the direction. This is useful for GPX files from all sources.
+  - [ ] **Record the source** and show "Trailforks" with the segment. Set these segments to private at the start, so that they do not go to friends or into an exported file.
 
 ### iPhone and Watch
 
@@ -454,7 +467,7 @@ The web part of this section is complete: training load, fitness and zones, plan
 
 - [ ] **The fold APIs on iPhone Duo, once the SDK has them.** Use reserved regions (`reservedRegions(kind:)` on `GeometryProxy`, `.division` while the phone is half folded) for the views that draw themselves (the overlay of the Record map, `CardColumns`). Then nothing is on the fold. Use `ArrangementView` for the list and the detail of Activities. This is only in the iOS 27.1 SDK (shown in the Tech Talks of Apple, not yet in a released Xcode). Compare the names with the Xcode 27.1 beta. Also necessary then: iPhone Duo screenshots for the App Store (outer 1398×2034, inner 2007×2853).
 
-- [ ] **Trailforks trail routing** for off-road routes. The API of Trailforks needs an app key that Trailforks approves. Thus request one before you build anything.
+- [ ] **Trailforks trail routing** for off-road routes. The API of Trailforks needs an app key that Trailforks approves. Its page says that it does not approve personal projects (read 2026-12-27). Thus request a key before you build anything. For an import without the API, refer to **Trails from Trailforks as segments** below P3, Routes and maps.
   - [ ] Search the trails of Trailforks and import them into the planner (`routes/route_builder.py`). Then build a route that connects them. It is saved and exported as GPX, as any planned route.
   - [ ] Make a segment from an imported trail. Then Headwind matches activities to it, and it gets a leaderboard as any other segment (`services/segments.py`).
 

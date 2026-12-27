@@ -379,6 +379,7 @@ Headwind keeps the better recording. If the distance or the time of that recordi
 - If there is none, and the activity was deleted in Garmin, its other recording comes back as an activity. If you delete the activity, the other recordings go into **Recently deleted** with it. They come back if you restore it.
 - **Different gear.** An example is a Garmin ride on your default bike, with a Strava copy that names the bike that you used. The activity, the dashboard and **Gear → Gear to check** tell you, thus you can select the correct bike.
 - **Different sports.** An example is a Garmin ride that is saved as a usual ride, with a Strava copy that is an e-bike ride. The activity, the dashboard and **To review** tell you. Take the sport of the other recording, or keep the current sport. You can do this for one activity, or for all activities with the same difference.
+- **Use that recording instead** on the page of the activity changes to the recording that was put aside. To change many activities, for example rides with incorrect power, use **Select** on the Activities page, and then **Use the other recording**. Headwind puts the current recordings aside, so you can change back in the same way.
 - The activity has a link to the recording that was put aside. You can see that recording alone, or the two recordings adjacent to each other with their numbers, their tracks on one map, and their charts on the same clock. When you point at a chart, all the charts show the values of the two recordings at that minute, and the map marks the location of each recording. When you point at a track, the charts do the same.
 
 ### Start times where each activity happened
@@ -391,7 +392,7 @@ This page has all activities of all years in one table, with 25, 50, 100 or 250 
 - **Sort.** Click a heading to sort the full list by it. Click it again for the opposite sequence.
 - **Search.**
 - **Sport filter.** There is a chip for each family. Its checkbox selects or clears all of its sports. Its ▾ lists the sports in the family, and your changes apply when the menu closes. **Only runs**, **Only water sports** and equivalent items show only that family.
-- **Select** bar. You can change many activities at the same time: delete, change the type, set the gear, mark as commutes or uplift days, rename, or download as GPX or TCX files. A slow change to more than 10 activities runs in the background. Its progress shows at the top of each page.
+- **Select** bar. You can change many activities at the same time: delete, change the type, set the gear, mark as commutes or uplift days, rename, use the other recording, or download as GPX or TCX files. A slow change to more than 10 activities runs in the background. Its progress shows at the top of each page.
 - **More filters** selects activities by these conditions:
   - With or without measured power, heart rate, cadence or a GPS track. Measured power comes from a device, such as a power meter, a smart trainer or a watch. An average power that Strava estimates does not count.
   - Indoors or outdoors, or by Zwift world.
@@ -1023,6 +1024,25 @@ On the **Route planner** page, click the map to add waypoints. Headwind joins th
 - For a part that is not on the map, or for open water, use **Straight line to the next waypoint**.
 - The page shows the distance, climb, time and elevation profile, and how much of the route is on paths and on hard surfaces.
 - **Save** keeps the route with your other routes. You can then follow it in the apps, send it to Garmin, share it or download it.
+
+### Plan a route through segments
+On the **Route planner** page, open **Go through segments**. It works for rides, and for runs, walks and hikes. **By bike** shows the segments for rides, and **On foot** shows the segments on foot.
+
+1. Click the map where the route starts.
+2. Select a maximum of 12 segments, on the map or in the list. You can also select **⋯** and then **Plan a route** on the page of a segment.
+3. Select the order:
+   - **As in this list** keeps your order. The arrows move a segment up or down.
+   - **The best order, with the least distance and climb** lets Headwind find the order.
+4. Select where the route finishes: back at the start, or at the end of the last segment.
+5. Select **Make the route**. You can then change the route between the segments, and save it, as any other route.
+
+The route always goes through a segment from its start to its finish. If a segment is part of a longer one that you selected, the route goes there only once.
+
+**The best order.** Headwind compares the distance and the climb between the segments. One metre of climb counts as the distance on the flat that takes the same time. This is approximately 35 m for a road ride, and 8 m for a run or a walk. The page then shows the difference from your own order. This usually takes less than 10 seconds. After 25 seconds, Headwind stops the search and uses the best order that it found. The page tells you if this occurs.
+
+**The line.** The route follows the roads and paths of the segment. If the map has no such way that you may use, the route follows the line of the segment, and the page shows the length of these parts in purple. Without BRouter, straight lines join the segments. The order then uses only the distance.
+
+**A segment that does not start or finish on a right of way.** Headwind looks in your own activities for the way that you went to the start, or from the finish, and uses the shortest one. It looks at a maximum of 3 km. The page shows these parts in teal, with their length. If your activities do not show a way, a straight line of a maximum of 500 m joins the segment to the nearest road or path. If there is none so near, the page tells you which segment has the problem. Headwind does not know if you may use these parts. Make sure before you go.
 
 ### Where a planned route can go
 The planner uses the access that OpenStreetMap records, and the rules of the place:

@@ -57,6 +57,7 @@
         gear.appendChild(g);
         gear.hidden = false;
       });
+      bar.querySelector('[data-bulk="recording"]').hidden = !d.others;
       render();
     }).catch(function () {});
   }
@@ -131,6 +132,7 @@
     if (act === 'done') return setMode(false);
     if (!n) return;
     if (act === 'delete' && !confirm('Delete ' + plural(n) + '? They go to Recently deleted for 30 days, and you can restore them from there.')) return;
+    if (act === 'recording' && !confirm('Use the other recording for ' + plural(n) + '? Headwind keeps the current recordings, so you can change back. Activities with no other recording, or with more than one, do not change.')) return;
     if (act === 'answer') {                        // one kind of check's answer (data-check, data-answer), for those it fits
       if (!confirm((b.dataset.confirmMany || 'Answer {n}?').replace('{n}', plural(n)))) return;
       return submit('/checks/' + encodeURIComponent(b.dataset.check) + '/' + encodeURIComponent(b.dataset.answer));

@@ -34,7 +34,7 @@ Headwind is one self-hosted web app that replaces the four or five services that
 - See streams, weather, wind, splits, laps, and best times and records for each sport.
 - Compare an activity with the other times that you did the same route.
 - Use segments, goals and a GPS heatmap of all the places where you were.
-- Plan routes on the map, on foot or by bike, on roads or off road. The planner uses the rights of way that OpenStreetMap records. It needs a [second container](docs/INSTALL.md#route-planner).
+- Plan routes on the map, on foot or by bike, on roads or off road. The planner uses the rights of way that OpenStreetMap records. It can also take you through the segments that you select, in the best order. It needs a [second container](docs/INSTALL.md#route-planner).
 - Save routes, with a predicted time. The prediction uses your recent pace and climbing, or typical figures for the sport, adjusted for your fitness.
 - Send a saved route to Garmin as a course, follow it in the phone apps or on the Apple Watch, or share it with a link.
 
