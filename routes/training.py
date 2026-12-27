@@ -1,4 +1,5 @@
-"""The Training pages: the calendar of planned workouts, one workout, the plan builder (services/training_plan.py), and fitness, zones and power
+"""The Training pages: the calendar of planned workouts, one workout, the plan builder (services/training_plan.py), the workout builder
+(services/workout_builder.py), and fitness, zones and power
 curve (services/training_load.py). Always the request's own athlete: nobody plans for a friend."""
 import calendar
 import json
@@ -7,7 +8,8 @@ from datetime import date, datetime, timedelta, timezone
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
 from database import get_db
-from services import event_page, event_route, jobs, periods, plan_progress, planned_routes, sports, training_auto, training_load, training_plan, tz, units, whose
+from services import (event_page, event_route, exercises, jobs, periods, plan_progress, planned_routes, sports, training_auto, training_load, training_plan, tz, units, whose,
+                      workout_builder)
 from services import streams as activity_streams
 
 bp = Blueprint('training', __name__, url_prefix='/training')
@@ -129,6 +131,16 @@ def _workout(db, rid, wid, th=None):
     return w, p
 
 
+def _can_rate(w, p):
+    """Whether to ask how it was: a workout with exercises, of today or before, which the athlete did or can still say they did."""
+    return bool(exercises.guide(w['steps'])) and (w['activity'] or sports.family(w['sport']) == 'gym') and w['day'] <= tz.today().isoformat() and not w['skipped'] and not (p and p['state'] == 'draft')
+
+
+def _can_swap(db, rid, w):
+    routine = workout_builder.active(db, rid) if w['routineId'] else None
+    return bool(routine and routine['id'] == w['routineId'] and w['status'] in ('today', 'planned') and not w['keep'] and not w['was'])
+
+
 @bp.route('/workout/<int:wid>')
 def workout(wid):
     db, rid = get_db(), _me()
@@ -138,7 +150,8 @@ def workout(wid):
     if w['activity']:
         a = db.execute(f"SELECT {activity_streams.sql()} FROM Activity WHERE id=?", [w['activity']['id']]).fetchone()
         checked = training_plan.compliance(w['steps'], json.loads(a['streams']) if a and a['streams'] else {}, th, w['day'])
-    return render_template('training_workout.html', w=w, plan=p, steps=training_plan.describe(w['steps'], th, w['day']), checked=checked)
+    return render_template('training_workout.html', w=w, plan=p, steps=training_plan.describe(w['steps'], th, w['day']), checked=checked,
+                           guide=exercises.guide(w['steps']), feels=workout_builder.FEELS, can_rate=_can_rate(w, p), can_swap=_can_swap(db, rid, w))
 
 
 def _form(w, wid=None, error=None):
@@ -146,7 +159,7 @@ def _form(w, wid=None, error=None):
     _, th, _ = _figures(db, rid)
     known = {m: training_plan.target_text({'metric': m, 'low': 100, 'high': 100}, th, w['day']) for m, kind in training_plan.METRICS.items()
              if th and th.on(kind, w['day'] or tz.today().isoformat())[0]}
-    page = render_template('training_edit.html', w=w, wid=wid, error=error, sport_tree=sports.tree(), kinds=training_plan.KINDS, known=known)
+    page = render_template('training_edit.html', w=w, wid=wid, error=error, sport_tree=sports.tree(), kinds=training_plan.KINDS, known=known, names=exercises.NAMES)
     return page, 400 if error else 200
 
 
@@ -211,6 +224,102 @@ def change_workout(wid, what):
     if what == 'delete':
         return redirect(url_for('training.plan', pid=p['id'])) if p and p['state'] == 'draft' else _back(month=w['day'][:7])
     return redirect(url_for('training.workout', wid=wid))
+
+
+@bp.route('/workout/<int:wid>/done', methods=['POST'])
+def workout_done(wid):
+    """How a workout with exercises was. Without a recording of it, this also adds the activity, with the planned time."""
+    from services import manual_activity
+    db, rid = get_db(), _me()
+    w, p = _workout(db, rid, wid)
+    if not _can_rate(w, p) or request.form.get('feel') not in workout_builder.FEELS:
+        abort(400)
+    if not w['activity']:
+        now = tz.now().replace(tzinfo=None, second=0, microsecond=0)
+        start = datetime.combine(date.fromisoformat(w['day']), datetime.min.time())
+        start = max(start, now - timedelta(seconds=w['secs'])) if w['day'] == tz.today().isoformat() else start + timedelta(hours=12)
+        got = manual_activity.create(db, rid, w['sport'], start.isoformat(), max(60, w['secs']), None, name=w['title'])
+        training_plan.link(db, rid, wid, got['id'])
+    workout_builder.felt(db, rid, wid, request.form['feel'])
+    db.commit()
+    return redirect(url_for('training.workout', wid=wid))
+
+
+# ── The workout builder ─────────────────────────────────────────────────────
+
+@bp.route('/builder')
+def builder():
+    """The active routine, or the questions for a new one."""
+    db, rid = get_db(), _me()
+    r = workout_builder.active(db, rid)
+    if not r:
+        return _builder_form(db, workout_builder.DEFAULTS)
+    today = tz.today()
+    rows = [w for w in training_plan.workouts(db, rid, today.isoformat(), (today + timedelta(days=6)).isoformat()) if w['routineId'] == r['id']]
+    since = max(r['startDate'], (today - timedelta(days=27)).isoformat())
+    past = [w for w in training_plan.workouts(db, rid, since, today.isoformat()) if w['routineId'] == r['id'] and w['status'] != 'today']
+    return render_template('training_routine.html', summary=workout_builder.summary(r['options']), workouts=_for_page(rows), error=request.args.get('error'),
+                           due=len(past), done=sum(w['status'] in ('done', 'partly') for w in past), pull=workout_builder.nothing_to_pull(r['options']))
+
+
+def _for_page(rows):
+    for w in rows:
+        w['lines'], w['weekday'], w['guide'] = training_plan.describe(w['steps']), f"{date.fromisoformat(w['day']):%a}", exercises.guide(w['steps'])
+    return rows
+
+
+def _builder_form(db, options, workouts=None, error=None):
+    active = workout_builder.active(db, _me())
+    page = render_template('training_builder.html', o=options, active=active, workouts=_for_page(workouts or []), error=error, b=workout_builder,
+                           equipment=exercises.EQUIPMENT, protect=exercises.PROTECT, day_names=periods.DAY_NAMES,
+                           pull=bool(workouts) and workout_builder.nothing_to_pull(options))
+    return page, 400 if error else 200
+
+
+@bp.route('/builder/edit', methods=['GET', 'POST'])
+def builder_edit():
+    """The questions. POST `do`: show the first week (and save nothing), save the routine, or keep only its first workout."""
+    db, rid = get_db(), _me()
+    if request.method == 'GET':
+        r = workout_builder.active(db, rid)
+        return _builder_form(db, workout_builder.set_up(r['options'] if r else None))
+    f = request.form
+    try:
+        options = workout_builder.clean(f)
+    except ValueError as e:
+        typed = {k: f.getlist(k) for k in ('goals', 'equipment', 'protect')} | {k: f.get(k) for k in ('style', 'level', 'minutes')}
+        return _builder_form(db, {**typed, 'days': [int(d) for d in f.getlist('days') if d in tuple('0123456')]}, error=str(e))
+    if f.get('do') == 'save':
+        workout_builder.save(db, rid, options)
+        db.commit()
+        flash('Your workouts are on the calendar.', 'success')
+        return redirect(url_for('training.builder'))
+    shown = workout_builder.preview(db, rid, options)
+    if f.get('do') == 'one' and shown:
+        wid = training_plan.add(db, rid, {**shown[0], 'important': 0})
+        db.commit()
+        return redirect(url_for('training.workout', wid=wid))
+    return _builder_form(db, options, shown)
+
+
+@bp.route('/builder/end', methods=['POST'])
+def builder_end():
+    db = get_db()
+    workout_builder.end(db, _me())
+    db.commit()
+    return _back()
+
+
+@bp.route('/builder/exercise', methods=['POST'])
+def builder_exercise():
+    """Do not give an exercise any more, or permit it again."""
+    db, rid, wid = get_db(), _me(), request.form.get('workout', type=int)
+    try:
+        workout_builder.avoid(db, rid, request.form.get('exercise'), again='again' in request.form)
+    except ValueError as e:
+        return redirect(url_for('training.builder', error=str(e)))
+    db.commit()
+    return redirect(url_for('training.workout', wid=wid) if wid and training_plan.get(db, rid, wid) else url_for('training.builder'))
 
 
 # ── The plan builder ────────────────────────────────────────────────────────

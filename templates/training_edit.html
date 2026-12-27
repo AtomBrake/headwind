@@ -14,11 +14,13 @@
   </div>
   <div class="card-title">Steps</div>
   <div id="stepList"></div>
+  <datalist id="exerciseNames">{% for n in names %}<option value="{{ n }}"></option>{% endfor %}</datalist>
   <div class="mt-3" style="display:flex; gap:0.5rem; flex-wrap:wrap;">
     <button class="btn btn-secondary btn-sm" type="button" data-click="addStep()">Add step</button>
     <button class="btn btn-secondary btn-sm" type="button" data-click="addRepeat()">Add repeat</button>
   </div>
-  <p class="hint mt-3">Write a time as minutes, or as minutes and seconds (1:30). A target is a percentage of your threshold, thus the workout stays correct when your threshold changes.{% if known %} Your thresholds: {% for m, text in known.items() %}{{ {'power': 'power', 'hr': 'heart rate', 'pace': 'pace'}[m] }} {{ text }}{{ '.' if loop.last else ', ' }}{% endfor %}{% endif %} An effort is from 1 (very easy) to 10 (maximum).</p>
+  <p class="hint mt-3">For a strength workout, the name of a step suggests the exercises that Headwind knows. The page of the workout then shows how to do them.</p>
+  <p class="hint">Write a time as minutes, or as minutes and seconds (1:30). A target is a percentage of your threshold, thus the workout stays correct when your threshold changes.{% if known %} Your thresholds: {% for m, text in known.items() %}{{ {'power': 'power', 'hr': 'heart rate', 'pace': 'pace'}[m] }} {{ text }}{{ '.' if loop.last else ', ' }}{% endfor %}{% endif %} An effort is from 1 (very easy) to 10 (maximum).</p>
   <input type="hidden" name="steps" id="stepsField">
   <p class="hint" id="stepError" role="alert" style="color:var(--danger-text);" hidden></p>
   <div class="form-actions"><button class="btn btn-primary" type="submit">{{ 'Save' if wid else 'Add workout' }}</button>
