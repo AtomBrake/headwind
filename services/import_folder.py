@@ -1,5 +1,5 @@
 """The auto-import folder: any activity file that appears in the folder HEADWIND_IMPORT_DIR names is imported, as an upload on the Import page
-would be. It covers whatever can save its files to a folder (Wahoo, Hammerhead, Zwift and Coros through their auto-export to Dropbox, a
+would be. It covers whatever can save its files to a folder (Wahoo and TrainerRoad through their export to Dropbox, Zwift's own folder, a
 Syncthing share or a NAS directory) with no need for their APIs.
 
 The worker's loop in app.py (_import_folder) looks every POLL_S seconds, or straight away after the Import page's Check now (WAKE). It doesn't
