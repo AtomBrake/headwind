@@ -598,6 +598,8 @@ Each badge has a link to the activity that got it. Indoor rides and runs count f
 
 **Thresholds.** Headwind estimates your FTP, threshold heart rate, maximum heart rate and threshold run pace from your best efforts. If you know a better figure, set it on **Fitness and zones**, with the date from which it applies. Activities before that date keep the earlier figure.
 
+**Power curve.** It shows your best average power for each time from 5 seconds to 2 hours, in the last 90 days and in all your rides. Below it, **The figures** has the same numbers in a table. Click a figure of the last 90 days, or the date of a best ride, to open that ride. E-bike rides do not count.
+
 **Workouts.** A workout has steps: warm-up, work, recovery and cool-down, and repeats of these. Each step has a time, a distance or repetitions. A target is a percentage of your threshold or an effort from 1 to 10. Thus a workout stays correct when your FTP changes.
 
 **The calendar.** Drag a workout to move it. On a phone, open the workout and select **Edit**. Headwind compares a workout with an activity of the same type of sport on the same day. If you did 80% of the time or distance, the workout is done. Less is partly done. **Skip** tells Headwind that you will not do it.
