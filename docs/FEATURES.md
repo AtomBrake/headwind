@@ -613,6 +613,20 @@ Each badge has a link to the activity that got it. Indoor rides and runs count f
 - The plan is a draft until you select **Use this plan**. You can ask for changes in words. You can have one active plan.
 - Headwind examines each plan. If a plan is not correct, Headwind asks the AI again one time. It never saves a defective plan.
 
+**A plan for an event.** The event can be of any sport. Below **Is it for an event?**, give one or more of these:
+
+- the date
+- the route, as a GPX file or as a route that you saved. Headwind saves the file on the Routes page.
+- the address of the website of the event.
+
+The page **Your event** then shows what Headwind found. Nothing went to the AI yet.
+
+- **From the route,** Headwind calculates the distance, the climb, the descent, and the place, length and grade of the largest climbs. If the file has a description or the surfaces, Headwind puts them in **Terrain and surface**. Correct what is wrong, and add what you know.
+- **From the website,** your server reads the text of one page. It cannot read a PDF file, or a page that only a script fills. You can then paste the text. For your security, it opens only public websites, and nothing in your home network.
+- **Headwind asks you what the AI can get.** The line of the route and the text of the website go to the AI only if you select them. Headwind asks this for each new plan. See [What the AI provider gets](PRIVACY-AND-SECURITY.md#what-the-ai-provider-gets).
+- **The AI prepares you for the climbs, the descents and the surface.** The page of the plan shows what the AI found about the terrain and the surface. This can be an estimate, so make sure that it is correct.
+- The plan continues until the event, and the event can be on a day on which you do not usually train. Its distance and climb also give your predicted time.
+
 **Progress towards your goals.** The Training page, the page of the plan and the **Training** card of the dashboard show how near you are to each goal of your active plan. The iPhone and Android apps show it in the **Training** tab.
 
 - **A predicted time for an event.** The event needs one sport and a distance. The prediction is for your fitness of today, and not for the day of the event.
