@@ -37,6 +37,7 @@ struct TodayView: View {
     /// Other days than today, Save as meal and Copy yd.
     private var wholeDiary: Bool { session.info?.hasWholeDiary == true }
     @Environment(NoticeStore.self) private var notices
+    @Environment(TrainingStore.self) private var training
     @Environment(\.scenePhase) private var scenePhase
     @State private var showNotices = false
     /// The card to scroll to, for a piece of news about it.
@@ -59,6 +60,7 @@ struct TodayView: View {
                         if diary.isToday, let list = notices.list {
                             NoticesCard(list: list) { showNotices = true }
                         }
+                        if diary.isToday { TrainingTodayCard() }
                         if food {
                             // A day that hasn't been loaded isn't one with nothing eaten
                             CaloriesCard(today: today).redacted(reason: diary.isLoaded ? [] : .placeholder)
@@ -160,6 +162,7 @@ struct TodayView: View {
 
     private func load() async {
         Task { await notices.load(using: session) }
+        Task { await training.load(using: session) }
         await diary.refresh()
     }
 

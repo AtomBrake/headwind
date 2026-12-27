@@ -32,6 +32,11 @@ struct TrainingTests {
         #expect(goals[0].lines[0].pct == nil && goals[1].lines[0].pct == 50 && goals[1].lines[0].hint == nil)
         let pending = try self.page("training_pending")
         #expect(pending.pending && pending.form == nil && pending.workouts.count == 4)
+        #expect(page.start == nil && pending.start?.actions.map(\.url) == ["/training/plan", "/training/builder"])
+        var later = page
+        #expect(!page.coming.isEmpty && page.coming.allSatisfy { $0.day == page.today && !$0.skipped })
+        later.today = "2099-01-01"
+        #expect(later.coming.isEmpty)
     }
 
     @Test func aPlannedSportIsTheNearestThatTheAppsRecord() {

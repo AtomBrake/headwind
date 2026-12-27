@@ -5,6 +5,15 @@
 ## [Unreleased]
 
 ### Added
+- **Make a training plan from the home screen.** The **Training** card on the dashboard now shows also if you have no plan. It has the buttons **Make a plan** and **Workout builder**. It works for all sports.
+  - The card also tells you when the AI writes your plan, when a draft is ready to read, and when the AI could not make it.
+  - The Training page has the same card at the top, because the button **Make a plan** was easy to miss.
+  - The **Today** screen of the iPhone and Android apps has a Training card, with your next workouts and your plan, or the buttons to make one. The buttons are also in the **Training** tab, and open the web page of your server.
+  - Update the server before the apps: `GET /api/v1/training` now has `start` (API 38).
+- **See that the AI works on your training plan.** Before, the page had only a sentence, and it was not clear if the AI still worked.
+  - The page shows a moving bar, the time since the start, and what the AI does now. When the plan is ready, the page opens it.
+  - If you leave the page, the top of each page shows that the AI works, and then that your plan is ready or that it failed.
+  - If the AI cannot write a new plan, the form keeps your goal and your answers, and shows the cause.
 - **A Workout builder, for strength, calisthenics and flexibility.** It is on the **Training** page. Tell Headwind your goals, your equipment, your experience, your days and your time. It then makes the workouts and puts them on your calendar. It uses fixed rules, so it needs no AI and sends no data.
   - It works with your body weight only, with weights, or with the two together. You can train each day: the muscles change from day to day, and some days are for mobility.
   - Each workout has a warm-up, exercises with sets, repetitions and rests, and stretches. The page of the workout tells you how to do each exercise. You can replace an exercise that you do not want.
@@ -21,7 +30,7 @@
 - **Your progress towards the goals of a training plan.** The Training page, the page of the plan, and the **Training** tab of the iPhone and Android apps show it. It works for the plans that you have already, after you add the figures below.
   - **A predicted time for an event,** with your target time and the change since the start of the plan. For a run or a swim, it comes from your best times of the last 90 days. For a ride and other sports, it is your usual pace for the distance and climb, without stops.
   - **Your FTP or threshold run pace against its target,** with the figure from the start of the plan.
-  - **A Training card on the dashboard,** with your plan, your progress and the next workouts. It shows only if you have a plan, or a workout in the next 7 days.
+  - **A Training card on the dashboard,** with your plan, your progress and the next workouts.
   - The AI gets the distance and the targets from your words when it writes a plan. To add or correct them, open the plan and select **Distance and target time** or **Targets**.
   - Update the server before the apps: the plan in `GET /api/v1/training` now has `goals` (API 36).
 - **Point at one chart to see that moment on all the charts of an activity.** Before, only that chart and the map showed the point. Now each chart shows its values there, for example your speed, power and heart rate on the same hill.
