@@ -155,6 +155,30 @@ def test_bulk_commute(client):
     assert 'aria-label="Commutes"' in client.get('/dashboard').get_data(as_text=True)
 
 
+def test_use_the_other_recording(client):
+    """Each activity with one other recording changes to it and sets its own aside; the message counts those with none or several."""
+    assert client.get('/activities/bulk/options').get_json()['others'] is False
+    with client.application.app_context():
+        db = database.get_db()
+        for aid, kept, sport, watts in (('s1', 'r1', 'Ride', 150), ('s3a', 'r3', 'Ride', 150), ('s3b', 'r3', 'Ride', 160), ('s9', 'garmin_9', 'Swim', None)):
+            db.execute("INSERT INTO Activity (id, name, sportType, riderId, startDate, startDateLocal, distance, movingTime, elapsedTime, averageWatts) "
+                       "SELECT ?, 'Copy', ?, 1, startDate, startDateLocal, distance, movingTime, elapsedTime, ? FROM Activity WHERE id=?",
+                       [aid, sport, watts, kept])
+            duplicates.park(db, aid, kept, 'Kept the better one.')
+        db.execute("UPDATE Activity SET averageWatts=900, bikeId=1, notes='Windy' WHERE id='r1'")
+        db.commit()
+    assert client.get('/activities/bulk/options').get_json()['others'] is True
+    r = bulk(client, 'recording', ['r1', 'r2', 'r3', 'garmin_9', 'nope'])
+    assert r.status_code == 302
+    assert flashes(client) == ['Changed to the other recording for 2 activities. 1 could not be changed. 1 did not change, because it has no other '
+                               'recording. 1 did not change, because it has more than one other recording. Open it to select the recording.']
+    assert tuple(q(client, "SELECT averageWatts, bikeId, notes FROM Activity WHERE id='s1'")[0]) == (150, 1, 'Windy')
+    assert {r[0] for r in q(client, 'SELECT id FROM Activity')} == {'s1', 'r2', 'r3', 'r4', 'wk1', 's9'}
+    assert [tuple(r) for r in q(client, "SELECT primaryId, reason FROM ActivityDuplicate WHERE id='r1'")] == [('s1', duplicates.CHOSEN)]
+    bulk(client, 'recording', ['s1'])                                                    # and back
+    assert q(client, "SELECT averageWatts FROM Activity WHERE id='r1'")[0][0] == 900
+
+
 def flag_some(client):
     """r4 (only 45 m long) and two more flagged, of other sports: a run whose file made its moving time seconds, and an empty walk."""
     from services import sanity

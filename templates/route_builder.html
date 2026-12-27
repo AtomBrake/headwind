@@ -39,6 +39,8 @@
     .way.unclear i { border-color: var(--c-purple); }
     .way.permissive i { border-color: var(--info); }
     .way.push i { border-color: var(--c-yellow); }
+    .way.track i { border-color: var(--c-teal); }
+    .way.segment i { border-color: var(--success); }
     .way.straight i { border-top-style: dotted; }
     #ways { display: flex; flex-direction: column; gap: 0.3rem; }
     #routePanel .flash { margin: 0; }
@@ -78,6 +80,19 @@
     }
     .icon-btn:hover { background: var(--raised-bg); color: var(--text); }
     .icon-btn.danger:hover { border-color: var(--danger-line); color: var(--danger); background: var(--danger-soft); }
+
+    /* The segments to take the route through (static/js/route_segments.js) */
+    #segBox > summary { cursor: pointer; font-size: 0.875rem; font-weight: 600; }
+    #segBody { display: flex; flex-direction: column; gap: 0.55rem; margin-top: 0.55rem; }
+    #segChosen, #segList { display: flex; flex-direction: column; gap: 0.35rem; }
+    #segList { max-height: 13rem; overflow-y: auto; }
+    #segOptions { display: flex; flex-direction: column; gap: 0.55rem; }
+    #segOrder { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; }
+    #segOrder legend { padding: 0; margin-bottom: 0.2rem; }
+    .seg-no { min-width: 1.1rem; text-align: center; color: var(--success-text); font-size: 0.8125rem; }
+    .seg-flag { display: block; width: 20px; line-height: 20px; text-align: center; border-radius: 4px; font-size: 0.75rem;
+                background: var(--success); color: var(--on-accent); box-shadow: 0 1px 4px var(--shadow); }
+    .icon-btn:disabled { opacity: 0.4; cursor: default; }
 
     .empty-hint { font-size: 0.78rem; color: var(--text-muted); padding: 0.25rem 0; }
 
@@ -165,6 +180,35 @@
 
       <p class="hint m-0" id="drawHint">Click the map to add waypoints. Drag a waypoint to move it. Drag the line to take the route through a different place.</p>
 
+      {% if feature('segments') and not demo_mode %}
+      <details id="segBox">
+        <summary>Go through segments</summary>
+        <div id="segBody">
+          <p class="hint m-0" id="segHint">Click the map where the route starts. Then select the segments, on the map or in the list. The route goes through each one from its start to its finish.</p>
+          <div id="segChosen"></div>
+          <p class="hint m-0" id="segOther" hidden></p>
+          <div id="segOptions" hidden>
+            <fieldset id="segOrder">
+              <legend class="hint">Order of the segments</legend>
+              <label class="check"><input type="radio" name="segOrder" value="mine" checked data-change="setOrder('mine')"> <span>As in this list</span></label>
+              <label class="check"><input type="radio" name="segOrder" value="best" data-change="setOrder('best')"> <span>The best order, with the least distance and climb</span></label>
+            </fieldset>
+            <label><span class="hint">Finish</span>
+              <select id="segFinish" data-change="setFinish(this)">
+                <option value="start">Back at the start</option>
+                <option value="last">At the end of the last segment</option>
+              </select></label>
+            <button class="btn btn-secondary btn-sm btn-block" id="btnSegRoute" data-click="routeSegments()">Make the route</button>
+          </div>
+          <div id="segError" class="flash flash-error" role="alert" hidden></div>
+          <p class="hint m-0" id="segResult" role="status" hidden></p>
+          <input type="text" id="segFind" aria-label="Find a segment" placeholder="Find a segment&hellip;" data-input="listSegments()">
+          <div id="segList"></div>
+          <p class="hint m-0" id="segNone" hidden></p>
+        </div>
+      </details>
+      {% endif %}
+
       <div class="stat-row" aria-live="polite">
         <div class="stat"><span class="stat-val" id="statDist">&mdash;</span><span class="hint">Distance</span></div>
         <div class="stat"><span class="stat-val" id="statGain">&mdash;</span><span class="hint">Climb</span></div>
@@ -231,6 +275,8 @@
 {% block scripts %}
 <script type="application/json" id="plannerData">{{ {'lat': default_lat,
   'lng': default_lng,
-  'openRoute': open_route or none, 'editRoute': edit_route or none, 'routing': routing, 'sports': sports, 'usual': usual} | tojson }}</script>
+  'openRoute': open_route or none, 'editRoute': edit_route or none, 'routing': routing, 'sports': sports, 'usual': usual,
+  'segment': segment, 'maxSegments': max_segments} | tojson }}</script>
 <script src="{{ url_for('static', filename='js/route_builder.js') }}"></script>
+<script src="{{ url_for('static', filename='js/route_segments.js') }}"></script>
 {% endblock %}
