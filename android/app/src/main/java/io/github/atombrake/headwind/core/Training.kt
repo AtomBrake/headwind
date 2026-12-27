@@ -37,7 +37,11 @@ data class PlannedWorkout(
     val status: String, val statusText: String,
     val skipped: Boolean = false, val changed: String? = null, val canUndo: Boolean = false, val activity: Done? = null,
     val outline: List<Line> = emptyList(), val steps: List<Step> = emptyList(),
+    /** How to do each exercise in it. From api 37. */
+    val exercises: List<Exercise> = emptyList(),
 ) {
+    @Serializable data class Exercise(val id: String, val name: String, val muscles: String, val how: String)
+
     /** What to hold during a step. [low] and [high] are in [unit] (W, bpm or m/s); null for an effort, and for a threshold the server does not know. */
     @Serializable data class Target(val metric: String, val text: String, val low: Double? = null, val high: Double? = null, val unit: String? = null)
 
@@ -45,7 +49,16 @@ data class PlannedWorkout(
     @Serializable data class Step(
         val kind: String, val label: String, val text: String, val secs: Double? = null, val metres: Double? = null, val reps: Int? = null,
         val target: Target? = null,
-    )
+        /** From api 37: [text] without the target, "Set 2 of 3", and how long the step takes, an estimate if it has no [secs]. */
+        val amount: String? = null, val round: String? = null, val aboutSecs: Double? = null,
+        /** Change sides in the middle of its time. */
+        val halfway: Boolean = false,
+        /** An id in the exercises of the workout. */
+        val exercise: String? = null,
+    ) {
+        val isRest: Boolean get() = kind == "recovery"
+        val usualSecs: Double? get() = secs ?: aboutSecs
+    }
 
     /** A line of the workout to read: a repeat is one line, and its steps are inside it. */
     @Serializable data class Line(val kind: String, val label: String, val text: String, val inside: Boolean = false)
@@ -104,7 +117,11 @@ data class TrainingPage(
 }
 
 /** The server's Training page on the phone. It keeps the last copy, thus a workout can start without a signal. */
-class TrainingStore(private val file: File, private val session: Session) {
+class TrainingStore(
+    private val file: File, private val session: Session,
+    /** A new copy came from the server. */
+    private val onPage: (TrainingPage) -> Unit = {},
+) {
     @Serializable private data class Kept(val server: String?, val page: TrainingPage)
 
     private var kept = read()
@@ -155,6 +172,7 @@ class TrainingStore(private val file: File, private val session: Session) {
         error = null
         page = new
         keep(Kept(session.pairing?.server, new))
+        onPage(new)
     }
 
     /** The copy is of one server. True if it went, because the phone is not paired with that server now. */
@@ -191,7 +209,12 @@ data class WorkoutRun(
     val workout: PlannedWorkout, val index: Int = 0, val elapsed: Double = 0.0, val distance: Double = 0.0,
     /** Where the step started, and the time added to it. */
     val startedAt: Double = 0.0, val startedMetres: Double = 0.0, val extra: Double = 0.0,
+    /** Repetitions end by themselves after their usual time. Else the athlete says when they are done. */
+    val handsFree: Boolean = false,
 ) {
+    /** What to tell in the middle of a step: its last three seconds, and the time to change sides. */
+    enum class Cue { Tick, Halfway }
+
     sealed interface Event {
         data class Step(val step: PlannedWorkout.Step) : Event
         data object Finished : Event
@@ -215,16 +238,59 @@ data class WorkoutRun(
 
     val left: Left? get() {
         val step = step ?: return null
-        step.secs?.let { return Left.Time(max(0.0, startedAt + it + extra - elapsed)) }
+        ends(step)?.let { return Left.Time(max(0.0, it - elapsed)) }
         step.metres?.let { return Left.Distance(max(0.0, startedMetres + it - distance)) }
         return Left.ByHand
+    }
+
+    /** When a step that starts now ends by itself, if its time says so. */
+    private fun ends(step: PlannedWorkout.Step): Double? =
+        (step.secs ?: step.aboutSecs.takeIf { handsFree && step.reps != null })?.let { startedAt + it + extra }
+
+    /** The usual time that is left for repetitions that end by hand; 0 when it is over. */
+    val usualLeft: Double? get() = step?.takeIf { left == Left.ByHand }?.aboutSecs?.let { max(0.0, it - into) }
+
+    /** What is left of all the workout; null if the server did not say how long each step takes (before api 37). */
+    val totalLeft: Double? get() {
+        val step = step ?: return 0.0
+        val now = when (val left = left) {
+            is Left.Time -> left.secs
+            is Left.Distance -> step.aboutSecs?.let { it * left.metres / max(step.metres ?: 1.0, 1.0) }
+            else -> usualLeft
+        } ?: return null
+        return workout.steps.drop(index + 1).fold(now) { sum, s -> sum + (s.usualSecs ?: return null) }
+    }
+
+    /** [totalLeft] is an estimate: a step to come has no time of its own. */
+    val isEstimate: Boolean get() = workout.steps.drop(index).any { it.secs == null }
+
+    /** How much of the workout is done, from 0 to 1. */
+    val progress: Double? get() = totalLeft?.let { if (elapsed + it > 0) elapsed / (elapsed + it) else 0.0 }
+
+    /** What comes after a rest that is next: "Next: Rest, 40 s", then this. */
+    val afterRest: PlannedWorkout.Step? get() = if (next?.isRest == true) workout.steps.getOrNull(index + 2) else null
+
+    /** The exercise of the step. In a rest it is the one to come, thus the athlete can prepare. */
+    val exercise: PlannedWorkout.Exercise? get() {
+        val id = (if (step?.isRest == true) next else step)?.exercise ?: return null
+        return workout.exercises.firstOrNull { it.id == id }
+    }
+
+    /** What to tell between [before] and now. A change of step has its own alert. */
+    fun cue(before: WorkoutRun): Cue? {
+        val step = step ?: return null
+        val end = ends(step) ?: return null
+        if (before.index != index || before.startedAt != startedAt || before.extra != extra) return null
+        fun passed(at: Double) = before.elapsed < at && elapsed >= at
+        if (step.halfway && passed((startedAt + end) / 2)) return Cue.Halfway
+        return if (end - startedAt >= TICKS_FROM_S && (1..3).any { passed(end - it) }) Cue.Tick else null
     }
 
     /** What is left of the step: "4:32", "350 m" or "8 repetitions". */
     fun leftText(units: Units): String = when (val left = left) {
         is Left.Time -> Units.clock(ceil(left.secs))
         is Left.Distance -> units.nearby(left.metres)
-        Left.ByHand -> step?.text.orEmpty()
+        Left.ByHand -> step?.let { it.amount ?: it.text }.orEmpty()
         null -> ""
     }
 
@@ -237,14 +303,14 @@ data class WorkoutRun(
         var event: Event? = null
         while (true) {
             val step = run.step ?: break
-            val next = if (step.secs != null) {
-                val end = run.startedAt + step.secs + run.extra
+            val end = run.ends(step)
+            val next = if (end != null) {
                 if (elapsed < end) break
                 run.advance(end, distance)
             } else if (step.metres != null) {
-                val end = run.startedMetres + step.metres
-                if (distance < end) break
-                run.advance(elapsed, end)
+                val there = run.startedMetres + step.metres
+                if (distance < there) break
+                run.advance(elapsed, there)
             } else break
             run = next.run
             event = next.event
@@ -255,17 +321,29 @@ data class WorkoutRun(
     /** Go to the next step now. */
     fun skip(): Moved = if (isFinished) Moved(this, null) else advance(elapsed, distance)
 
-    /** More time in this step; only for a step with a time. */
-    fun extend(): WorkoutRun = if (step?.secs == null) this else copy(extra = extra + EXTRA_S)
+    /** Start this step again, or go to the one before it if this one started just now or the workout is done. */
+    fun back(): Moved {
+        val to = if (index > 0 && (isFinished || into < AGAIN_S)) index - 1 else index
+        return go(to, elapsed, distance)
+    }
 
-    private fun advance(at: Double, metres: Double): Moved {
-        val run = copy(index = index + 1, startedAt = at, startedMetres = metres, extra = 0.0)
+    /** More time in this step; only for a step that ends by its time. */
+    fun extend(): WorkoutRun = if (left is Left.Time) copy(extra = extra + EXTRA_S) else this
+
+    private fun advance(at: Double, metres: Double): Moved = go(index + 1, at, metres)
+
+    private fun go(to: Int, at: Double, metres: Double): Moved {
+        val run = copy(index = to, startedAt = at, startedMetres = metres, extra = 0.0)
         return Moved(run, run.step?.let(Event::Step) ?: Event.Finished)
     }
 
     companion object {
         /** What "+1 min" adds. */
         const val EXTRA_S = 60.0
+        /** Back in the first seconds of a step goes to the one before it. */
+        const val AGAIN_S = 3.0
+        /** A shorter step has no countdown. */
+        const val TICKS_FROM_S = 10.0
     }
 }
 
@@ -334,6 +412,8 @@ class WorkoutGuide(
     /** Steps run now, or stop with a pause and at the end: the phone must stay awake for them. */
     private val onRunning: (Boolean) -> Unit = {},
     private val today: () -> LocalDate = LocalDate::now,
+    /** The last seconds of a step, or the time to change sides. */
+    private val onCue: (WorkoutRun.Cue) -> Unit = {},
 ) {
     data class Reading(val elapsed: Double, val distance: Double, val running: Boolean, /** m/s; null in a timed session. */ val speed: Double? = null) {
         /** The figure that a target is about. The app has no heart rate and no power, because it does not read Bluetooth sensors yet. */
@@ -350,6 +430,9 @@ class WorkoutGuide(
     /** Where the athlete is against the target of the step; null without a figure for it. */
     var side by mutableStateOf<TargetCheck.Side?>(null)
         private set
+    /** Repetitions end by themselves after their usual time. The phone keeps this selection. */
+    var handsFree by mutableStateOf(prefs?.getBoolean(HANDS_FREE, false) == true)
+        private set
     private var recording: UUID? = null
     private var check = TargetCheck()
     private var ticking: Job? = null
@@ -363,6 +446,11 @@ class WorkoutGuide(
         prefs?.edit()?.apply { kept?.let { putString(KEY, json.encodeToString(it)) } ?: remove(KEY) }?.apply()
     }
 
+    fun goOnByItself(on: Boolean) {
+        handsFree = on
+        prefs?.edit()?.putBoolean(HANDS_FREE, on)?.apply()
+    }
+
     /** The workout that a recording of this sport does. */
     fun workoutFor(sport: Sport): PlannedWorkout? = chosen?.takeIf { w -> w.recordAs?.let(sport::suits) == true }
 
@@ -371,15 +459,21 @@ class WorkoutGuide(
         recording = id
         reading = null
         fresh()
-        run = workoutFor(sport)?.let { WorkoutRun(it) }
+        run = workoutFor(sport)?.let { WorkoutRun(it, handsFree = handsFree) }
         tellRunning()
         ticking?.cancel()
         ticking = if (run == null) null else scope.launch {
             while (true) {
                 read()?.let(::take)
-                delay(1000)
+                delay(untilTheNextSecond())
             }
         }
+    }
+
+    /** The seconds of the step, and not of the clock: the countdown and its sounds then change together. */
+    private fun untilTheNextSecond(): Long {
+        val run = run?.takeIf { reading?.running == true } ?: return 1000
+        return (1000 * (1 - run.into % 1)).toLong() + 10
     }
 
     fun take(now: Reading) {
@@ -388,6 +482,7 @@ class WorkoutGuide(
         val (after, event) = before.update(now.elapsed, now.distance)
         run = after
         event?.let(::changed)
+        if (event == null) after.cue(before)?.let(onCue)
         tellRunning()
         val target = after.step?.target ?: return
         if (!now.running) return
@@ -397,8 +492,13 @@ class WorkoutGuide(
     }
 
     /** Go to the next step, or end the workout. */
-    fun skip() {
-        val (after, event) = run?.skip() ?: return
+    fun skip() = move { it.skip() }
+
+    /** Start the step again, or go to the one before it. */
+    fun back() = move { it.back() }
+
+    private fun move(how: (WorkoutRun) -> WorkoutRun.Moved) {
+        val (after, event) = run?.let(how) ?: return
         run = after
         event?.let(::changed)
         tellRunning()
@@ -439,6 +539,7 @@ class WorkoutGuide(
 
     private companion object {
         const val KEY = "workout-chosen"
+        const val HANDS_FREE = "workout-hands-free"
         val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
     }
 }

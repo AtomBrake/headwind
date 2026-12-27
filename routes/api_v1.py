@@ -205,7 +205,8 @@ def ping():
     # 35: zwift_route in /activities/<id>, and world= on GET /activities, with world_choices on its first page.
     # 36: goals in the plan of /training, with the predicted time of an event and the thresholds against their targets; and other in its
     # first week, the training that was not planned.
-    return jsonify({'ok': True, 'api': 36, 'ai': get_chat() is not None,
+    # 37: exercises in a workout of /training, each set as its own step, and amount, round, about_secs, halfway and exercise in a step.
+    return jsonify({'ok': True, 'api': 37, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}

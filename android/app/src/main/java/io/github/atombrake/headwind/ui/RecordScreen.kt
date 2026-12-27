@@ -20,9 +20,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -62,6 +64,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
@@ -78,6 +81,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -101,6 +105,11 @@ import io.github.atombrake.headwind.core.RideSummary
 import io.github.atombrake.headwind.core.SavedRide
 import io.github.atombrake.headwind.core.Sport
 import io.github.atombrake.headwind.core.Units
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.UUID
 import kotlinx.coroutines.delay
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
@@ -108,11 +117,6 @@ import org.osmdroid.views.MapView
 import org.osmdroid.views.Projection
 import org.osmdroid.views.overlay.Overlay
 import org.osmdroid.views.overlay.Polyline
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import java.util.UUID
 
 @Composable
 internal fun headwindApp(): HeadwindApplication = LocalContext.current.applicationContext as HeadwindApplication
@@ -220,18 +224,27 @@ private fun RecordScreen(onRecordings: () -> Unit, onRoutes: () -> Unit) {
         onPauseOrDispose { recorder.coolDown() }
     }
 
-    val panel: @Composable ColumnScope.() -> Unit = {
+    val follows = followsWorkout(recorder)
+    val controls = @Composable { RunningControls(recorder, onFinish = { confirmFinish = true }) }
+    /** pinned: the controls are below the panel, and not in it. */
+    val panel: @Composable ColumnScope.(pinned: Boolean) -> Unit = { pinned ->
         recorder.recovered?.takeIf { !recorder.isRecording }?.let {
             RecoveredCard(it.start, it.sport, onSave = { save(recovered = true) }, onDiscard = recorder::discardRecovered)
         }
         if (session.pairing == null) Notice(Icons.Filled.LinkOff, "Not paired with a server. This ride stays on the phone until you pair again.")
         if (recorder.isRecording) {
-            WorkoutCard(session.units)
-            StatsPanel(recorder, session.units)
-            app.guide.progress?.let { RouteProgress(it, session.units) }
-            LiveShare(recorder)
-            if (recorder.sport.usesGps && PhoneGps.isOff) LocationIsOff()
-            RunningControls(recorder, onFinish = { confirmFinish = true })
+            WorkoutCard(session.units, large = follows)
+            if (follows) {
+                if (!pinned) controls()
+                LiveShare(recorder)
+                if (recorder.state == RideRecorder.State.Recording) KeepScreenOn()
+            } else {
+                StatsPanel(recorder, session.units)
+                app.guide.progress?.let { RouteProgress(it, session.units) }
+                LiveShare(recorder)
+                if (recorder.sport.usesGps && PhoneGps.isOff) LocationIsOff()
+                controls()
+            }
         } else {
             ChosenWorkoutRow(recorder.sport)
             RoutePickerRow(recorder, onRoutes)
@@ -255,12 +268,18 @@ private fun RecordScreen(onRecordings: () -> Unit, onRoutes: () -> Unit) {
             if (maxWidth >= 600.dp) Row(Modifier.fillMaxSize()) {
                 Backdrop(recorder, Modifier.weight(1f).fillMaxHeight())
                 Column(Modifier.width(360.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally, content = panel)
+                    verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) { panel(false) }
+            } else if (follows) Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                // Pause stays on the screen, also if the text and the picture of an exercise are long
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) { panel(true) }
+                controls()
+                Spacer(Modifier.height(12.dp))
             } else {
                 var covered by remember { mutableIntStateOf(0) }
                 Backdrop(recorder, Modifier.fillMaxSize(), covered)
                 Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { covered = it.height }.fillMaxWidth().heightIn(max = maxHeight).verticalScroll(rememberScrollState()).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally, content = panel)
+                    verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) { panel(false) }
             }
         }
     }
@@ -291,6 +310,16 @@ private fun RecordScreen(onRecordings: () -> Unit, onRoutes: () -> Unit) {
         )
     }
     justSaved?.let { id -> app.rides.find(UUID.fromString(id)) }?.let { ride -> SavedDialog(ride, session.units, onRetry = app::upload) { justSaved = null } }
+}
+
+/** The phone lies on the floor during an exercise, and nobody touches it. */
+@Composable
+private fun KeepScreenOn() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
 }
 
 // The map, or the figure of a timed sport

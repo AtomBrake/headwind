@@ -74,7 +74,9 @@ On a server with Training, the tab of the Overview is **Training**. A switch at 
 
 The phone keeps the last copy (`TrainingStore`), thus a workout can start without a signal.
 
-Endpoints: `GET /api/v1/training`, `POST /api/v1/training/suggestion`, `/training/workouts/<id>/skip`, `/unskip`, `/undo`
+During a recording, `WorkoutGuide` (`Shared/Training.swift`) goes from step to step, on the phone and on the Watch. For a timed sport, `WorkoutCard` is large and the screen stays on (`RecordView.follows`). `ExerciseHelp` shows how to do the exercise. Its picture comes from `GET /api/v1/exercises`, if the server has it, and the device keeps it (`Shared/ExercisePicture.swift`).
+
+Endpoints: `GET /api/v1/training`, `GET /api/v1/exercises`, `POST /api/v1/training/suggestion`, `/training/workouts/<id>/skip`, `/unskip`, `/undo`
 
 ### Settings
 Settings shows:

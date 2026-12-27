@@ -44,6 +44,8 @@ final class PhoneLink: NSObject {
     /// Set by WorkoutManager: the route chosen on the phone (or none), and a route the phone sent, now kept in RouteStore's folder.
     /// The planned workouts of today and tomorrow, from the phone or from the server.
     let workouts = WatchWorkouts()
+    /// How the exercises look: from the server, with the token of the Watch.
+    let pictures = ExercisePictures()
     @ObservationIgnored var onRouteChoice: ((PhoneRouteChoice) -> Void)?
     @ObservationIgnored var onRouteFile: ((Int) -> Void)?
     /// Where the log last sent to the phone has got to (WatchLogButton), and which one that is.
