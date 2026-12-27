@@ -28,6 +28,7 @@ JOB = 'training_plan'
 KINDS = {'warmup': 'Warm-up', 'work': 'Work', 'recovery': 'Recovery', 'cooldown': 'Cool-down'}
 METRICS = {'power': 'ftp', 'hr': 'lthr', 'pace': 'run_pace'}
 MAX_STEPS, MAX_REPEAT, MAX_STEP_S, MAX_STEP_M = 40, 50, 8 * 3600, 300_000
+REST_S = 90                      # between sets, when the step does not say
 MAX_WORKOUTS = 60                # from one answer of the AI
 BLOCK_WEEKS = 4                  # how far ahead sessions are written in full: a plan's later weeks are an outline until they're near
 MAX_WEEKS, MAX_GOAL_TEXT = 52, 2000
@@ -204,7 +205,7 @@ def _step_secs(step, run_mps):
         return step['secs']
     if 'reps' in step:
         known = exercises.BY_ID.get(step.get('exercise'))
-        return step['sets'] * (step['reps'] * (8 if known and known.each_side else 4) + step.get('rest', 90))
+        return step['sets'] * (step['reps'] * (8 if known and known.each_side else 4) + step.get('rest', REST_S))
     return step['metres'] / ((run_mps or 3.0) * _share(step) if run_mps is not False else _RIDE_MPS)
 
 

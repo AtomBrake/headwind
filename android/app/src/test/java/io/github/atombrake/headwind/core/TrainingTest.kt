@@ -126,6 +126,93 @@ class TrainingTest {
         assertEquals(Event.Finished, legs.run.skip().event)
     }
 
+    // Strength and calisthenics, set by set (training_exercises.json: the reply of api 37)
+
+    private val push get() = ApiClient.reply(reply("training_exercises"), 200, serializer<PlannedWorkout>())
+
+    @Test fun aSetShowsItsNumberItsUsualTimeAndWhatIsNext() {
+        val run = WorkoutRun(push).update(40.0, 0.0).run.update(52.0, 0.0).run
+        assertEquals("Press-up" to "Set 1 of 2", run.step?.label to run.step?.round)
+        assertEquals("10 repetitions" to 28.0, run.leftText(Units("metric")) to run.usualLeft)
+        assertEquals("Rest" to "Plank", run.next?.label to run.afterRest?.label)
+        assertEquals("press_up", run.exercise?.id)
+        assertEquals(385.0 - 52, run.totalLeft!!, 0.001)
+        assertTrue(run.isEstimate)
+        assertEquals("it does not end by itself", Left.ByHand to 0.0, run.update(300.0, 0.0).run.let { it.left to it.usualLeft })
+        val rest = run.skip().run
+        assertEquals("the exercise to come", "plank" to Left.Time(40.0), rest.exercise?.id to rest.left)
+        val old = WorkoutRun(workout("Legs"))
+        assertTrue("an older server", old.totalLeft == null && old.progress == null && old.usualLeft == null && old.exercise == null)
+    }
+
+    @Test fun withTheTimerTheRepetitionsEndByThemselves() {
+        val run = WorkoutRun(push, handsFree = true).update(40.0, 0.0).run
+        assertEquals(Left.Time(40.0), run.left)
+        assertEquals("Rest", run.update(80.0, 0.0).run.step?.label)
+        assertEquals(Event.Finished, run.update(386.0, 0.0).event)
+        assertEquals(Left.Time(100.0), run.extend().left)
+    }
+
+    @Test fun backStartsTheStepAgainAndThenTheOneBeforeIt() {
+        val run = WorkoutRun(push).update(40.0, 0.0).run.update(60.0, 0.0).run
+        val again = run.back().run
+        assertEquals(1 to 60.0, again.index to again.startedAt)
+        assertEquals(0 to Left.Time(40.0), again.back().run.let { it.index to it.left })
+        var done = run
+        while (!done.isFinished) done = done.skip().run
+        assertEquals("from the end to the last step", Event.Step(push.steps.last()), done.back().event)
+        assertEquals(0, WorkoutRun(push).back().run.index)
+    }
+
+    @Test fun theLastThreeSecondsAndTheMiddleOfASideAreTold() {
+        val cues = mutableListOf<WorkoutRun.Cue>()
+        val guide = WorkoutGuide(MemoryPrefs(), scope, onCue = { cues += it })
+        guide.choose(push)
+        guide.begin(UUID.randomUUID(), Sport.Strength)
+        var run = WorkoutRun(push)
+        val told = (1..40).mapNotNull { s -> run.update(s.toDouble(), 0.0).run.let { now -> now.cue(run).also { run = now }?.let { s to it } } }
+        assertEquals(listOf(20 to WorkoutRun.Cue.Halfway, 37 to WorkoutRun.Cue.Tick, 38 to WorkoutRun.Cue.Tick, 39 to WorkoutRun.Cue.Tick), told)
+        (1..40).forEach { guide.take(Reading(it.toDouble(), 0.0, running = true)) }
+        assertEquals("and the change of step has its own sound", 4, cues.size)
+    }
+
+    @Test fun theFigureOfAnExerciseMovesFromFrameToFrameAndBack() {
+        fun arm(y: Double) = listOf(listOf(120.0, 40.0), listOf(120.0, 80.0, 100.0, y))
+        val figure = ExercisePicture(
+            240.0, 220.0, 1000.0, listOf(ExercisePicture.Still("place", 4.0, listOf(0.0, 200.0, 240.0, 200.0))),
+            listOf(ExercisePicture.Line("body", 30.0), ExercisePicture.Line("body", 8.0)), listOf(arm(100.0), arm(140.0)),
+        )
+        assertEquals(listOf(100.0, 120.0, 140.0, 120.0, 100.0), (0..4).map { figure.at(it * 500.0).last().points[3] })
+        assertEquals("place", figure.at(0.0).first().part)
+        assertEquals("a hold has one frame", 100.0, figure.copy(frames = listOf(arm(100.0))).at(700.0).last().points[3], 0.0)
+    }
+
+    @Test fun thePicturesOfThePlanAreAskedForOneTimeAndKept() = runBlocking<Unit> {
+        MockWebServer().use { server ->
+            server.start()
+            val file = folder.root.resolve("exercises.json")
+            val session = server.paired()
+            server.says("{}".encodeToByteArray(), 500)
+            server.says("""{"exercises": [{"id": "plank", "picture": {"width": 240, "height": 220, "frame_ms": 900,
+                "still": [], "lines": [{"part": "body", "width": 9}], "frames": [[[1, 2, 3, 4]]]}}, {"id": "press_up", "picture": null}]}""".encodeToByteArray())
+            val pictures = ExercisePictures(file, session)
+            repeat(3) { pictures.load(listOf(push)) }
+            assertEquals("again after a failure, and then not", 3, server.requestCount)     // with the ping
+            assertEquals("leg_swings,press_up,plank,childs_pose", server.takeRequest().url.queryParameter("ids"))
+            assertTrue(pictures["plank"]?.frameMs == 900.0 && pictures["press_up"] == null)
+            assertNotNull("without a signal", ExercisePictures(file, session)["plank"])
+        }
+    }
+
+    @Test fun theTimerForRepetitionsStaysSelected() {
+        val prefs = MemoryPrefs()
+        WorkoutGuide(prefs, scope).goOnByItself(true)
+        val guide = WorkoutGuide(prefs, scope)
+        guide.choose(push)
+        guide.begin(UUID.randomUUID(), Sport.Strength)
+        assertTrue(guide.handsFree && guide.run!!.handsFree)
+    }
+
     // The target
 
     private val power = PlannedWorkout.Target("power", "190–210 W", 190.0, 210.0, "W")
