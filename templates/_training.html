@@ -1,7 +1,8 @@
 {# The Training pages' shared parts: the links between them, the line while a job makes the figures, and a workout's steps. #}
+{# Import it with context: it needs `feature`. #}
 {% macro training_nav(here) %}
 <nav class="page-toc" aria-label="Training pages">
-  {% for end, label in [('training.index', 'Calendar'), ('training.builder', 'Workout builder'), ('training.fitness', 'Fitness and zones')] %}
+  {% for end, label in [('training.index', 'Calendar'), ('training.builder', 'Workout builder'), ('training.fitness', 'Fitness and zones')] + ([('ai_page.index', 'AI Coach')] if feature('coach') else []) %}
   <a class="btn btn-secondary btn-sm{{ ' active' if here == end }}" href="{{ url_for(end) }}"{% if here == end %} aria-current="page"{% endif %}>{{ label }}</a>
   {% endfor %}
 </nav>

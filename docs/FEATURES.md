@@ -1010,7 +1010,7 @@ Only activities of the same type as the route count: any ride for a ride, and wa
 - The **route planner**, where you draw a route on the map.
 
 ### Plan a route
-On the **Route planner** page, click the map to add waypoints. Headwind joins them along roads and paths. This needs a second container ([how to add it](INSTALL.md#route-planner)). Without it, the planner joins the waypoints with straight lines.
+Open **Routes** in the sidebar and select **Plan a route**. On the **Route planner** page, click the map to add waypoints. Headwind joins them along roads and paths. This needs a second container ([how to add it](INSTALL.md#route-planner)). Without it, the planner joins the waypoints with straight lines.
 
 <img src="screenshots/route-planner.jpg" alt="The route planner: a mountain bike route with its distance, climb and time, and the parts where you must check your access" width="900">
 

@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from '_training.html' import training_nav, built_workout, builder_ai_note %}
+{% from '_training.html' import training_nav, built_workout, builder_ai_note with context %}
 {% block title %}Workout builder{% endblock %}
 {% block page_title %}Workout builder{% endblock %}
 {% block parent %}<a href="{{ url_for('training.index') }}">Training</a>{% endblock %}
