@@ -986,6 +986,8 @@ The route always goes through a segment from its start to its finish. If a segme
 
 **The line.** The route follows the roads and paths of the segment. If the map has no such way that you may use, the route follows the line of the segment, and the page shows the length of these parts in purple. Without BRouter, straight lines join the segments. The order then uses only the distance.
 
+**A segment that does not start or finish on a right of way.** Headwind looks in your own activities for the way that you went to the start, or from the finish, and uses the shortest one. It looks at a maximum of 3 km. The page shows these parts in teal, with their length. If your activities do not show a way, a straight line of a maximum of 500 m joins the segment to the nearest road or path. If there is none so near, the page tells you which segment has the problem. Headwind does not know if you may use these parts. Make sure before you go.
+
 ### Where a planned route can go
 The planner uses the access that OpenStreetMap records, and the rules of the place:
 
