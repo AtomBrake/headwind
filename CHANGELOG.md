@@ -43,7 +43,7 @@
 - **Your progress towards the goals of a training plan.** The Training page, the page of the plan, and the **Training** tab of the iPhone and Android apps show it. It works for the plans that you have already, after you add the figures below.
   - **A predicted time for an event,** with your target time and the change since the start of the plan. For a run or a swim, it comes from your best times of the last 90 days. For a ride and other sports, it is your usual pace for the distance and climb, without stops.
   - **Your FTP or threshold run pace against its target,** with the figure from the start of the plan.
-  - **A Training card on the dashboard,** with your plan, your progress and the next workouts.
+  - **A Training card on the dashboard,** with your plan, your progress and the next workouts. It shows only if you have a plan, or a workout in the next 7 days.
   - The AI gets the distance and the targets from your words when it writes a plan. To add or correct them, open the plan and select **Distance and target time** or **Targets**.
   - Update the server before the apps: the plan in `GET /api/v1/training` now has `goals` (API 36).
 - **Point at one chart to see that moment on all the charts of an activity.** Before, only that chart and the map showed the point. Now each chart shows its values there, for example your speed, power and heart rate on the same hill.
