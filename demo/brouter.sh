@@ -21,10 +21,11 @@ start)
     for t in $TILES; do
         [ -f "$DIR/segments4/$t.rd5" ] || curl -fsSL -o "$DIR/segments4/$t.rd5" "https://brouter.de/brouter/segments4/$t.rd5"
     done
+    # BRouter reads the folder of the custom profiles from its profiles folder, thus the relative path. The route planner saves its profile there.
     docker rm -f "$NAME" >/dev/null 2>&1 || true
     docker run -d --name "$NAME" -p "127.0.0.1:$PORT:17777" \
         -v "$DIR/release/brouter-$VERSION:/brouter:ro" -v "$DIR/segments4:/segments4:ro" -v "$DIR/customprofiles:/customprofiles" -w /brouter \
-        eclipse-temurin:21-jre java -Xmx2g -cp "brouter-$VERSION-all.jar" btools.server.RouteServer /segments4 /brouter/profiles2 /customprofiles 17777 4 0.0.0.0
+        eclipse-temurin:21-jre java -Xmx2g -cp "brouter-$VERSION-all.jar" btools.server.RouteServer /segments4 /brouter/profiles2 ../../customprofiles 17777 4 0.0.0.0
     echo "BRouter on http://127.0.0.1:$PORT"
     ;;
 stop)
