@@ -266,17 +266,18 @@ def arrange(days, order, hard):
 
 
 def schedule(options, start, first, last, steps, hard=()):
-    """{day: workout} from first to last. start is the first day of the routine: its blocks of four weeks count from the Monday of that week."""
+    """{day: workout} from first to last. start is the first day of the routine: its blocks of four weeks count from the Monday of that week.
+    From a Thursday on, the first days are extra ones, in week 1 with the week after them."""
     order, out = focuses(options), {}
     monday = start - timedelta(days=start.weekday())
-    week = (first - monday).days // 7
+    week, late = (first - monday).days // 7, start.weekday() >= 3
     while (begin := monday + timedelta(days=7 * week)) <= last:
         days = [begin + timedelta(days=d) for d in options['days']]
-        seen = {}
+        seen, nth = {}, max(0, week - late)
         for i, (d, f) in enumerate(zip(days, arrange(days, order, set(hard)))):
             seen[f] = seen.get(f, -1) + 1
             if first <= d <= last:
-                out[d.isoformat()] = workout(options, f, steps, week, week // BLOCK + seen[f], week // BLOCK + i)
+                out[d.isoformat()] = workout(options, f, steps, nth, nth // BLOCK + seen[f], nth // BLOCK + i)
         week += 1
     return out
 

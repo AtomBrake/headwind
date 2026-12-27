@@ -258,3 +258,10 @@ def test_a_ride_with_an_exercise_in_it_is_not_added_by_an_answer(client, db):
     db.commit()
     assert client.get(f'/training/workout/{wid}').status_code == 200
     assert client.post(f'/training/workout/{wid}/done', data={'feel': 'easy'}).status_code == 400
+
+
+@pytest.mark.parametrize('start,number', [(MONDAY, 2), (MONDAY + timedelta(days=2), 2), (MONDAY + timedelta(days=3), 1), (MONDAY + timedelta(days=6), 1)])
+def test_a_late_start_in_the_week_does_not_use_up_week_1(start, number):
+    monday = MONDAY + timedelta(days=7)
+    got = workout_builder.schedule(options(), start, start, monday, ladder(6))
+    assert 'week 1 of 4' in got[start.isoformat()]['why'] and f'week {number} of 4' in got[monday.isoformat()]['why']
