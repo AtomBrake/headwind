@@ -170,23 +170,22 @@ def index():
         sport, only = 'ride', 'ebike'
     sport = 'foot' if sport == 'run' else (sport if sport in SEGMENT_FAMILIES else 'ride')      # ?sport=run: a bookmark from before 0.7.3
     only = _only(sport, only)
-    # A segment is listed as before (no efforts yet, or some of the request's own rider's, whose.rider_id); its numbers count that rider's
-    # efforts that the filter keeps.
+    # Every segment of the family is listed, whoever has efforts on it: a friend's segment that only they have done too. Its numbers count the
+    # efforts of the request's own rider (whose.rider_id) that the filter keeps.
     keep = class_sql(only)
     segs = query_db(f'''
         SELECT s.*,
-               SUM(CASE WHEN e.id IS NOT NULL AND {keep} THEN 1 ELSE 0 END) AS effort_count,
-               MIN(CASE WHEN {keep} THEN e.elapsedSecs END) AS best_secs,
-               MAX(CASE WHEN e.isPR=1 AND {keep} THEN e.activityDate END) AS pr_date
+               SUM(CASE WHEN a.riderId = :me AND {keep} THEN 1 ELSE 0 END) AS effort_count,
+               MIN(CASE WHEN a.riderId = :me AND {keep} THEN e.elapsedSecs END) AS best_secs,
+               MAX(CASE WHEN a.riderId = :me AND e.isPR=1 AND {keep} THEN e.activityDate END) AS pr_date
         FROM Segment s
         LEFT JOIN SegmentEffort e ON e.segmentId = s.id
         LEFT JOIN SegActivity a ON a.id = e.activityId
         LEFT JOIN Bike b ON b.id = a.bikeId
-        LEFT JOIN Rider r ON r.id = a.riderId
-        WHERE (e.id IS NULL OR r.id = ?) AND COALESCE(s.sport, 'ride') = ? AND COALESCE(s.challengeOnly, 0) = 0
+        WHERE COALESCE(s.sport, 'ride') = :family AND COALESCE(s.challengeOnly, 0) = 0
         GROUP BY s.id
         ORDER BY s.createdAt DESC
-    ''', [whose.rider_id(), sport])
+    ''', {'me': whose.rider_id(), 'family': sport})
     # Fetch all KOM holders per segment (handles ties), among the efforts the filter keeps
     db = get_db()
     kom_map = {}
