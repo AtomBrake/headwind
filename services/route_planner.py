@@ -9,6 +9,8 @@ profile) at BROUTER_URL. Without one the planner joins waypoints with straight l
   walker's route.
 - Each pair of waypoints is a leg, asked for by itself and remembered, so a moved waypoint asks again only for the legs beside it. A leg over a
   border keeps to the stricter side's law.
+- A waypoint that names a segment ({seg: id}) is the segment's finish, and the one before it its start: the leg between them follows the segment
+  (segment_leg). services/segment_route.py puts segments in order.
 - BRouter reads map files, a 5° square each, made from OpenStreetMap every week by brouter.de. Headwind downloads the squares that a route needs
   into <data folder>/brouter/segments4, which BRouter's container reads. That tells brouter.de which squares, and nothing about the route."""
 import hashlib
@@ -22,7 +24,7 @@ from collections import OrderedDict
 
 import requests
 
-from services import dem_tiles, jobs, path_rules, planned_routes
+from services import dem_tiles, jobs, path_rules, planned_routes, route_library, tracks
 
 log = logging.getLogger(__name__)
 
@@ -34,6 +36,12 @@ MAX_LEG_M = 150_000              # BRouter's time grows with the square of a leg
 MAX_SNAP_M = 500                 # BRouter takes the nearest way that may be used, up to 60 km off: further than this isn't what was clicked
 TIMEOUT = (5, 90)
 CACHE_LEGS = 500
+KILLED_TRIES = 3                 # BRouter finds one route at a time, and stops a search older than 2 s when another request arrives
+SEG_VIA_M = (250, 600, 1500)     # BRouter goes through a point of a segment this often, to stay on it. Then through fewer: a point beside a
+                                 # junction can be nearest to the wrong road, which makes a detour there and back ...
+SEG_VIAS = 40                    # ... with no more of them than this
+SEG_OFF_M = 40                   # its way is the segment's when it stays this near the segment, as an effort must (segments.OFF_ROUTE_M) ...
+SEG_LONGER = 1.1                 # ... and is no more than this much longer or shorter
 USER_AGENT = dem_tiles.USER_AGENT
 STATUS_NAMES = {path_rules.YES: 'yes', path_rules.PERMISSIVE: 'permissive', path_rules.UNCLEAR: 'unclear', path_rules.PUSH: 'push',
                 path_rules.NO: 'no'}
@@ -103,18 +111,22 @@ _lock = threading.Lock()         # BRouter's container finds one route at a time
 _legs = OrderedDict()            # (from, to, bike, off, map files) -> the leg
 
 
-def _ask(base, a, b, bike, off, where):
-    """BRouter's answer (GeoJSON's one feature) for a leg."""
+def _ask(base, points, bike, off, where):
+    """BRouter's answer (GeoJSON's one feature) for the way from the first of these points to the last, through the others."""
     name, text = _profile(bike, off, where)
-    url = (f'{base}/brouter?lonlats={a[1]:.6f},{a[0]:.6f}|{b[1]:.6f},{b[0]:.6f}&profile=custom_{name}&alternativeidx=0&format=geojson')
+    lonlats = '|'.join(f'{p[1]:.6f},{p[0]:.6f}' for p in points)
+    url = f'{base}/brouter?lonlats={lonlats}&profile=custom_{name}&alternativeidx=0&format=geojson'
     try:
-        r = requests.get(url, timeout=TIMEOUT, headers={'User-Agent': USER_AGENT})
-        if r.status_code == 500 and not r.text.strip():      # what BRouter says to a profile it hasn't got
-            _send_profile(base, name, text)
+        for _ in range(KILLED_TRIES):
             r = requests.get(url, timeout=TIMEOUT, headers={'User-Agent': USER_AGENT})
-        if r.status_code == 200:
-            return r.json()['features'][0]
-        said = r.text.strip()
+            if r.status_code == 500 and not r.text.strip():      # what BRouter says to a profile it hasn't got
+                _send_profile(base, name, text)
+                r = requests.get(url, timeout=TIMEOUT, headers={'User-Agent': USER_AGENT})
+            if r.status_code == 200:
+                return r.json()['features'][0]
+            said = r.text.strip()
+            if 'operation killed' not in said:
+                break
     except requests.Timeout:
         raise LegError('BRouter took too long. Add a waypoint between these two') from None
     except requests.RequestException as e:
@@ -124,10 +136,12 @@ def _ask(base, a, b, bike, off, where):
         raise PlannerError('Headwind could not read the reply of BRouter') from None
     m = re.search(r'datafile (\w+)\.rd5 not found', said)
     if m:
-        raise NeedsMap({m.group(1)} | set(missing_squares([a, b])))
+        raise NeedsMap({m.group(1)} | set(missing_squares(points)))
     if 'not mapped' in said:
         raise LegError(TOO_FAR)
     log.info('BRouter found no route: %s', said[:200] or r.status_code)
+    if 'operation killed' in said:
+        raise LegError('BRouter is busy with a different route. Try again')
     raise LegError('There is no way between these two waypoints that you may use')
 
 
@@ -171,39 +185,85 @@ def _between(a, b):
     return [(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) for i in range(n + 1)]
 
 
-def leg(a, b, bike, off):
-    """The way from a to b ((lat, lng) each): {points, spans, area}. area is whose law it keeps to. Raises PlannerError."""
+def _way(points, bike, off):
+    """{points, spans, area}: BRouter's way through these points, by the law of the strictest place it touches. Raises PlannerError."""
     base = address()
     if not base:
         raise PlannerError('The route planner has no BRouter')
-    if planned_routes.distance_m([a, b]) > MAX_LEG_M:
-        raise LegError(f'These two waypoints are more than {MAX_LEG_M // 1000} km apart. Add a waypoint between them')
-    key = (a, b, bike, off, _map_stamp())
+    areas = {path_rules.area(*p) for p in points}
+    for _ in path_rules.AREAS:                          # at most once for each: every turn adds an area, or is the last
+        where = path_rules.strictest(areas)
+        got = _read(_ask(base, points, bike, off, where), bike, where)
+        areas |= _areas(got['points'])
+        if path_rules.strictest(areas) == where:
+            break
+    got['area'] = where
+    return got
+
+
+def _remembered(key, find):
+    """The leg kept under this key, else find(), kept."""
+    key = (*key, _map_stamp())
     with _lock:
         if key in _legs:
             _legs.move_to_end(key)
-            return _legs[key]
-        areas = {path_rules.area(*a), path_rules.area(*b)}
-        for _ in path_rules.AREAS:                          # at most once for each: every turn adds an area, or is the last
-            where = path_rules.strictest(areas)
-            got = _read(_ask(base, a, b, bike, off, where), bike, where)
-            areas |= _areas(got['points'])
-            if path_rules.strictest(areas) == where:
-                break
+        else:
+            _legs[key] = find()
+            while len(_legs) > CACHE_LEGS:
+                _legs.popitem(last=False)
+        return _legs[key]
+
+
+def leg(a, b, bike, off):
+    """The way from a to b ((lat, lng) each): {points, spans, area}. area is whose law it keeps to. Raises PlannerError."""
+    if planned_routes.distance_m([a, b]) > MAX_LEG_M:
+        raise LegError(f'These two waypoints are more than {MAX_LEG_M // 1000} km apart. Add a waypoint between them')
+
+    def find():
+        got = _way([a, b], bike, off)
         for clicked, on in ((a, got['points'][0]), (b, got['points'][-1])):
             if planned_routes.distance_m([clicked, on]) > MAX_SNAP_M:
                 raise LegError(TOO_FAR)
-        got['area'] = where
-        _legs[key] = got
-        while len(_legs) > CACHE_LEGS:
-            _legs.popitem(last=False)
         return got
+    return _remembered((a, b, bike, off), find)
+
+
+def _same_line(points, line):
+    """True when BRouter's points go along a segment's line and nowhere else."""
+    length = planned_routes.distance_m(line)
+    if not length / SEG_LONGER - SEG_OFF_M <= planned_routes.distance_m(points) <= length * SEG_LONGER + SEG_OFF_M:
+        return False
+    a, b = (route_library._xy(x, line[0][0]) for x in (points, line))
+    return all(any(route_library._gap(p, *part)[0] <= SEG_OFF_M for part in zip(to, to[1:])) for some, to in ((a, b), (b, a)) for p in some)
+
+
+def segment_leg(line, bike, off):
+    """The leg along a segment's line ([[lat, lng], ...]): {points, spans, area, checked}. BRouter's way when it can follow the segment on ways
+    that may be used, which has heights and says who may use them. Else checked is False: the segment's own line, with the heights that are on
+    this server. Raises PlannerError, but not for a segment that BRouter can't follow."""
+    def find():
+        if address():
+            length = planned_routes.distance_m(line)
+            for n in sorted({min(SEG_VIAS, int(length / m)) + 2 for m in SEG_VIA_M}, reverse=True):
+                try:
+                    got = _way([tuple(p) for p in tracks.even(line, n)], bike, off)
+                except LegError:
+                    continue
+                if _same_line(got['points'], line):
+                    return dict(got, checked=True)
+        try:
+            high = dem_tiles.heights([(p[0], p[1]) for p in line])
+        except dem_tiles.TileError:
+            high = [None] * len(line)
+        return {'points': [[p[0], p[1], h if h is None else round(h, 1)] for p, h in zip(line, high)], 'spans': [], 'area': None, 'checked': False}
+    return _remembered((tuple(map(tuple, line)), bike, off, bool(address())), find)
 
 
 # ── A route ──
 
 def waypoints(raw):
-    """[{lat, lng}, ...] from what the page sent, with straight: True on one that a straight line goes to. Raises ValueError with the reason."""
+    """[{lat, lng}, ...] from what the page sent, with straight: True on one that a straight line goes to, and seg: the id of
+    the segment that finishes there. Raises ValueError with the reason."""
     if not isinstance(raw, list) or len(raw) < 2:
         raise ValueError('A route needs a minimum of 2 waypoints')
     if len(raw) > MAX_WAYPOINTS:
@@ -214,7 +274,8 @@ def waypoints(raw):
             lat, lng = round(float(w['lat']), 6), round(float(w['lng']), 6)
             if not (-90 <= lat <= 90 and -180 <= lng <= 180):
                 raise ValueError
-            out.append({'lat': lat, 'lng': lng, **({'straight': True} if w.get('straight') else {})})
+            seg = int(w['seg']) if out and w.get('seg') is not None else None
+            out.append({'lat': lat, 'lng': lng, **({'seg': seg} if seg is not None else {'straight': True} if w.get('straight') else {})})
     except (TypeError, ValueError, KeyError, AttributeError):
         raise ValueError('Waypoints need a lat and lng') from None
     return out
@@ -228,22 +289,41 @@ def options(raw):
     return {'by': by, 'surface': surface}
 
 
-def plan(wps, by, surface):
+def plan(wps, by, surface, segs=None):
     """The route through the waypoints (waypoints()): {legs, track, distM, gainM, status, kinds, surfaces, areas, ok}.
-    legs: one for each pair, {points, spans, straight, error}. A leg with an error is a straight line, and ok is False: not a route to follow.
+    segs: {id: {id, name, distM, gainM, line}} of the segments that the waypoints name. One that isn't there any more, or has no line, is an error.
+    legs: one for each pair, {points, spans, straight, segment, error}. A leg with an error is a straight line, and ok is False: not a route to
+    follow. segment: None, or {id, name, distM, gainM, family, checked} on the leg along one (segment_leg). segmentsM: metres along segments;
+    uncheckedM: along the ones that BRouter couldn't follow.
     track: every leg's points as one line, as planned_routes.clean gives it. status, kinds, surfaces: metres of each (STATUS_NAMES, path_rules.kind,
     'paved', 'unpaved' or 'unknown'), for the legs that BRouter found; straight: metres of the straight lines.
     Raises NeedsMap, or PlannerError when BRouter can't be reached at all."""
     bike, off = by == 'bike', surface == 'offroad'
     pts = [(w['lat'], w['lng']) for w in wps]
-    straight = [bool(w.get('straight')) or not address() for w in wps]
+    along = [w.get('seg') for w in wps]
+    straight = [seg is None and (bool(w.get('straight')) or not address()) for w, seg in zip(wps, along)]
+    for i, sid in enumerate(along):                         # where the segment is now
+        if sid is not None and (segs or {}).get(sid, {}).get('line'):
+            line = segs[sid]['line']
+            pts[i - 1], pts[i] = tuple(line[0]), tuple(line[-1])
     if sum(not s for s in straight[1:]) > MAX_ROUTED:
         raise PlannerError(f'A route can have a maximum of {MAX_ROUTED} waypoints that follow roads and paths')
     legs = []
     need = set()
     for i in range(1, len(pts)):
-        out = {'points': None, 'spans': [], 'straight': straight[i], 'error': None, 'area': None}
-        if not straight[i] and pts[i - 1] != pts[i]:
+        out = {'points': None, 'spans': [], 'straight': straight[i], 'segment': None, 'error': None, 'area': None}
+        if along[i] is not None:
+            seg = (segs or {}).get(along[i])
+            if not seg or not seg['line']:
+                out['error'] = 'Headwind has no line for the segment here' if seg else 'The segment here is no longer in Headwind'
+            else:
+                try:
+                    got = segment_leg(seg['line'], bike, off)
+                    out.update(points=got['points'], spans=got['spans'], area=got['area'],
+                               segment={**{k: v for k, v in seg.items() if k != 'line'}, 'checked': got['checked']})
+                except NeedsMap as e:
+                    need |= set(e.squares)
+        elif not straight[i] and pts[i - 1] != pts[i]:
             try:
                 got = leg(pts[i - 1], pts[i], bike, off)
                 out.update(points=got['points'], spans=got['spans'], area=got['area'])
@@ -261,9 +341,13 @@ def plan(wps, by, surface):
             x['points'] = [list(a), list(b)]
 
     status, kinds, surfaces = {}, {}, {}
-    straight_m = 0.0
+    straight_m = segments_m = unchecked_m = 0.0
     for x in legs:
-        if not x['spans']:
+        if x['segment']:
+            m = planned_routes.distance_m(x['points'])
+            segments_m += m
+            unchecked_m += 0 if x['segment']['checked'] else m
+        elif not x['spans']:
             straight_m += planned_routes.distance_m(x['points'])
         for i0, i1, s, kind, paved in x['spans']:
             m = planned_routes.distance_m(x['points'][i0:i1 + 1])
@@ -273,6 +357,7 @@ def plan(wps, by, surface):
     track = planned_routes.clean([p for x in legs for p in x['points']])
     return {'legs': legs, 'track': track, 'distM': round(planned_routes.distance_m(track), 1), 'gainM': planned_routes.gain_m(track),
             'status': _whole(status), 'kinds': _whole(kinds), 'surfaces': _whole(surfaces), 'straightM': round(straight_m),
+            'segmentsM': round(segments_m), 'uncheckedM': round(unchecked_m),
             'areas': sorted({x['area'] for x in legs if x['area']}), 'ok': not any(x['error'] for x in legs)}
 
 
