@@ -1,7 +1,8 @@
-"""News: what has happened (a goal reached, a friend overtaking you, a trail finished, a segment race's new leader), kept in News so it can be
+"""News: what has happened (a goal reached, a friend overtaking you, a trail finished, a segment race's new leader, a planned workout that
+Headwind changed), kept in News so it can be
 read in Headwind, and sent through ntfy and Home Assistant as it always was (docs/NOTICES-PLAN.md, "News").
 
-tell() is the one way in. Its callers (services/goal_news, trail and segment_race) work out what is news and say each thing once; a challenge
+tell() is the one way in. Its callers (services/goal_news, trail, segment_race, training_auto and training_plan) work out what is news and say each thing once; a challenge
 invitation, a link request and a suggested change are not news but wait for an answer, so they are sent with goal_news._send and not kept.
 
 An item is seen once it's opened (routes/news.open_item) or with Dismiss, which marks them all. The /news page lists KEEP_DAYS, newest first;
@@ -21,6 +22,7 @@ BAR_DAYS = 7
 Kind = namedtuple('Kind', 'feature ha')
 KINDS = {'goal': Kind('goals', 'goal'),
          'challenge': Kind('challenges', 'challenge'),      # a friend overtaking, a trail finished
+         'training': Kind('training', 'training'),      # an automatic change to the planned workouts (services/training_auto)
          'race': Kind('challenges', None)}                  # a segment race's new leader
 
 _UNSEEN = f"seenAt IS NULL AND at > datetime('now', '-{BAR_DAYS} days')"
@@ -84,6 +86,10 @@ def open_item(db, news_id):
     kept = row['page'].removeprefix('/challenges/')
     if kept.isdigit() and not db.execute('SELECT 1 FROM Challenge WHERE id=? AND joined=1 AND dismissed=0', [kept]).fetchone():
         return '/challenges'                        # deleted or left since: its own page is gone
+    for start, table in (('/training/workout/', 'PlannedWorkout'), ('/training/plan/', 'TrainingPlan')):
+        kept = row['page'].removeprefix(start)
+        if kept.isdigit() and not db.execute(f'SELECT 1 FROM {table} WHERE id=?', [kept]).fetchone():
+            return '/training'
     return row['page']
 
 

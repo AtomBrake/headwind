@@ -42,6 +42,7 @@ class TrainingTest {
         val page = page()
         assertEquals(listOf("This week", "Next week"), page.weeks.map { it.title })
         assertEquals(1, page.suggestions.size)
+        assertEquals(listOf("Other training this week: Mountain bike ride, with a load of 110.", null), page.weeks.map { it.other })
         val w = intervals
         assertEquals(10 to 5, w.steps.size to w.outline.size)
         assertEquals(Sport.Ride, w.recordAs)

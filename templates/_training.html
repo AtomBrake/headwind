@@ -29,6 +29,7 @@
 {% macro plan_progress(p, g) %}
 <p class="m-0">{% if g.due %}You did {{ g.done }} of {{ g.due }} workouts until now{% if g.load is not none %}, with a load of {{ g.load }} from {{ g.load_planned }} planned{% endif %}.{% else %}The plan starts on {{ p.startDate | fmt_date }}.{% endif %}</p>
 {% if g.due %}<div class="plan-bar mt-2" role="img" aria-label="{{ g.done }} of {{ g.due }} workouts done"><span style="width:{{ (100 * g.done / g.due) | round | int }}%;"></span></div>{% endif %}
+{% if g.other %}<p class="hint m-0 mt-2">{{ g.other }}</p>{% endif %}
 {% if g.goals %}
 <ul class="plan-goals">
   {% for x in g.goals %}<li>{{ x.text }}{% if x.days is not none %} <span class="hint">{% if x.days > 0 %}{{ x.days }} day{{ '' if x.days == 1 else 's' }} to go{% elif x.days == 0 %}today{% else %}{{ x.date | fmt_date }}{% endif %}</span>{% endif %}

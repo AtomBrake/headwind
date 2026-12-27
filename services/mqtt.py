@@ -1386,7 +1386,7 @@ def push_workout(w, rider_name, url):
 
 def push_news(title, message, page, rider_id, kind):
     """A goal reached or a friend overtaking in a challenge (services/goal_news): same topic and shape as the ride-added message, so the one
-    HA automation delivers it to the right phone. kind: 'goal' or 'challenge'."""
+    HA automation delivers it to the right phone. kind: 'goal', 'challenge' or 'training'."""
     from database import query_db
     from services import demo, external_url
     conn = broker()
