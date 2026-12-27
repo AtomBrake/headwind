@@ -44,8 +44,8 @@
 {% endblock %}
 
 {% block topbar_actions %}
-  {% if feature('planner') and not demo_mode %}<a class="btn btn-secondary" href="{{ url_for('route_builder.index') }}">Plan a route</a>{% endif %}
-  <button class="btn btn-primary" data-click="chooseGpxFiles()">Import GPX</button>
+  {% if feature('planner') and not demo_mode %}<a class="btn btn-primary" href="{{ url_for('route_builder.index') }}">Plan a route</a>{% endif %}
+  <button class="btn {{ 'btn-secondary' if feature('planner') and not demo_mode else 'btn-primary' }}" data-click="chooseGpxFiles()">Import GPX</button>
   <button class="btn btn-secondary" data-click="toggleHidden('stravaPanel')">From Strava</button>
   {% if garmin_on %}
   <button class="btn btn-secondary" id="garminBtn" data-click="openGarmin()" title="Select courses from Garmin Connect to import">From Garmin</button>
@@ -111,10 +111,11 @@
 <div class="card empty-state">
   <div class="empty-icon">🗺️</div>
   <h3>No routes yet</h3>
-  <p>Import GPX files, read the routes from your Strava export{% if garmin_on %} or import your Garmin Connect courses{% endif %}. To make a
+  <p>{% if feature('planner') and not demo_mode %}Plan a route on the map, or bring in routes that you have: import{% else %}Import{% endif %} GPX files, read the routes from your Strava export{% if garmin_on %} or import your Garmin Connect courses{% endif %}. To make a
     route from an activity, open the activity and select <strong>Save as route</strong> in its <strong>⋯</strong> menu. {% if not garmin_on
     %}To import your Garmin Connect courses too, connect Garmin in Settings.{% endif %}</p>
-  <button class="btn btn-primary" data-click="chooseGpxFiles()">Import GPX</button>
+  {% if feature('planner') and not demo_mode %}<a class="btn btn-primary" href="{{ url_for('route_builder.index') }}">Plan a route</a>
+  <button class="btn btn-secondary" data-click="chooseGpxFiles()">Import GPX</button>{% else %}<button class="btn btn-primary" data-click="chooseGpxFiles()">Import GPX</button>{% endif %}
 </div>
 {% else %}
 

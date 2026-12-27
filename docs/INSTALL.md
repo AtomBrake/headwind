@@ -226,7 +226,7 @@ The route planner needs a second container to follow roads and paths. This conta
 
    If the `/data` folder of your Headwind is not `./data`, change `./data` in the `brouter` service to that folder.
 2. Run `docker compose up -d`.
-3. Open **Route planner** in Headwind and click two places on the map. Headwind asks to download the map of that area. Press **Download the map**.
+3. Open **Routes** in Headwind and select **Plan a route**. Then click two places on the map. Headwind asks to download the map of that area. Press **Download the map**.
 
 **If you use the Compose file from this repository,** do not add the lines above. The [full example](../docker-compose.yml) already contains them, but `brouter` is off. To turn it on, add these two lines to the `.env` file adjacent to it. Then do steps 2 and 3.
 

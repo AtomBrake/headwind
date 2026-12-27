@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from '_training.html' import training_nav, built_workout, builder_ai_note %}
+{% from '_training.html' import training_nav, built_workout, builder_ai_note with context %}
 {% block title %}Workout builder{% endblock %}
 {% block page_title %}{{ 'Change your workouts' if active else 'Workout builder' }}{% endblock %}
 {% block parent %}{% if active %}<a href="{{ url_for('training.builder') }}">Workout builder</a>{% else %}<a href="{{ url_for('training.index') }}">Training</a>{% endif %}{% endblock %}

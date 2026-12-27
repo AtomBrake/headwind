@@ -87,10 +87,10 @@ If you do not use a feature, for example the food diary or the bike maintenance,
 | **Goals** | Your weekly, monthly and yearly goals, and their card on the dashboard. |
 | **Challenges** | The Challenges page, and the races on the Goals card of the dashboard. You stay in the races of your friends while this switch is off, so they are up to date when you turn it on again. If you turned Goals off before Challenges had its own switch, Challenges is also off. |
 | **Training** | The Training pages, with planned workouts, training plans, and your fitness and form. Also the training load of an activity. |
-| **AI coach** | The coaching notes on an activity, and the analysis of new activities when they arrive. |
+| **AI coach** | The coaching notes on an activity, and the analysis of new activities when they arrive. The AI Coach page is part of Training. If **Training** is off, the page is in the sidebar. |
 | **Friends** | The Friends page, the activities of friends, and the automatic sync. Also the feed that the Headwinds of your friends read from yours: they get an error until you turn Friends on again. |
 | **Live tracking** | The start of live tracking links from the phone, and the contacts who get them by email, with their safety alerts. A link that is already on continues until it ends. |
-| **Route planner** | The page to plan a route on the map. Your saved routes do not need it. |
+| **Route planner** | The page to plan a route on the map. To open it, select **Plan a route** on the Routes page. If **Routes** is off, the planner is in the sidebar. Your saved routes do not need it. |
 | **Roughness** | The road roughness map. It is not in the sidebar yet, but it is at `/roughness`. |
 
 When you turn a feature off, it goes from the sidebar and the dashboard. Its pages tell you that it is off in Settings. Its background work also stops:

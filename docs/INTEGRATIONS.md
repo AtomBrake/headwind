@@ -132,6 +132,8 @@ Headwind also sends a message when you reach a goal, when a friend goes ahead of
 
 **Set up.** In **Settings → AI**, select OpenAI or Claude, paste your key and select a model. As an alternative, select a local **Ollama**, with its URL and model. Headwind sends no data to an AI until you do this.
 
+**The AI Coach page.** Open **Training** in the sidebar and select **AI Coach**. If Training is off, **AI Coach** is in the sidebar.
+
 **Personality and goals.** Select a coaching personality and add your own goals. The model also gets your recent history and the other times that you did the same route, so it can tell you if you improve.
 
 **Sports.** The coach can analyse all sports. It compares a run with your other runs, a swim with your swims, and so on. It uses all earlier recorded activities, also those that it did not analyse. Thus the first analysis already includes your history. The coach also gets a list of all your other training in the 30 days before the activity. For example, a hard run on the day before can explain tired legs on a ride.
