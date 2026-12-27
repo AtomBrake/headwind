@@ -75,7 +75,7 @@ class TrainingUiTest : RecordTestBase() {
         waitFor(hasTestTag("workout-step") and hasText("Rest"))
         compose.onNodeWithTag("workout-back-step").performScrollTo().performClick()
         waitForTag("workout-usual")
-        compose.onNodeWithTag("finish-ride").performScrollTo().performClick()
+        compose.onNodeWithTag("finish-ride").performClick()         // always on the screen, below the part that scrolls
         waitForTag("discard-ride").performClick()
         waitForTag("start-ride")
     }

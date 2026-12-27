@@ -52,7 +52,8 @@ private fun ExerciseFigure(picture: ExercisePicture, words: String, modifier: Mo
         while (true) withFrameMillis { ms.longValue = it - start }
     }
     val scheme = MaterialTheme.colorScheme
-    Canvas(modifier.fillMaxWidth().aspectRatio((picture.width / picture.height).toFloat()).graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).testTag("exercise-picture").semantics { contentDescription = words }) {
+    val top = remember(picture) { picture.top }
+    Canvas(modifier.fillMaxWidth().aspectRatio((picture.width / (picture.height - top)).toFloat()).graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).testTag("exercise-picture").semantics { contentDescription = words }) {
         val scale = (size.width / picture.width).toFloat()
         picture.at(ms.longValue.toDouble()).forEach { line ->
             val colour = when (line.part) {
@@ -61,7 +62,7 @@ private fun ExerciseFigure(picture: ExercisePicture, words: String, modifier: Mo
                 "far" -> scheme.onSurfaceVariant.copy(alpha = 0.6f)
                 else -> scheme.onSurface
             }
-            val points = line.points.chunked(2).filter { it.size == 2 }.map { (x, y) -> Offset(x.toFloat() * scale, y.toFloat() * scale) }
+            val points = line.points.chunked(2).filter { it.size == 2 }.map { (x, y) -> Offset(x.toFloat() * scale, (y - top).toFloat() * scale) }
             val width = line.width.toFloat() * scale
             fun draw(width: Float, blend: BlendMode) {
                 if (points.size == 1) drawCircle(colour, width / 2, points[0], blendMode = blend)
