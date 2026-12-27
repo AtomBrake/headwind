@@ -19,6 +19,9 @@
   - The AI plans for the climbs, the descents and the surface. The page of the plan shows the event, and what the AI found about it.
   - Your server reads only public websites, and nothing in your home network.
 
+### Changed
+- **Clearer instructions for the route planner.** [docs/INSTALL.md](docs/INSTALL.md#route-planner) now shows the lines to add to your Compose file, with a link to the full example. It also tells you how two or more Headwinds on the same machine can use one BRouter.
+
 ### Fixed
 - **The text about the import folder no longer says that Coros and Hammerhead can save their files to a folder.** We found no such function in them. The Import page and `docs/FEATURES.md` now name Wahoo, TrainerRoad and Zwift, with the setting that each one needs.
 
