@@ -53,6 +53,7 @@ _SQUARE = re.compile(r'^[EW]\d{1,3}_[NS]\d{1,2}$')
 
 
 TOO_FAR = 'One of these waypoints is too far from a road or path that you may use'
+NO_WAY = 'There is no way between these two waypoints that you may use'
 
 
 class PlannerError(Exception):
@@ -142,7 +143,7 @@ def _ask(base, points, bike, off, where):
     log.info('BRouter found no route: %s', said[:200] or r.status_code)
     if 'operation killed' in said:
         raise LegError('BRouter is busy with a different route. Try again')
-    raise LegError('There is no way between these two waypoints that you may use')
+    raise LegError(NO_WAY)
 
 
 def _read(feature, bike, where):
@@ -259,6 +260,12 @@ def segment_leg(line, bike, off):
     return _remembered((tuple(map(tuple, line)), bike, off, bool(address())), find)
 
 
+def whole_line(seg):
+    """A segment's line with the parts before and after it that join it to a way (services/segment_access.py): the route's legs meet its ends."""
+    lead, tail = (((seg.get(k) or {}).get('points') or []) for k in ('lead', 'tail'))
+    return lead + seg['line'] + tail
+
+
 # ── A route ──
 
 def waypoints(raw):
@@ -291,10 +298,11 @@ def options(raw):
 
 def plan(wps, by, surface, segs=None):
     """The route through the waypoints (waypoints()): {legs, track, distM, gainM, status, kinds, surfaces, areas, ok}.
-    segs: {id: {id, name, distM, gainM, line}} of the segments that the waypoints name. One that isn't there any more, or has no line, is an error.
+    segs: {id: {id, name, distM, gainM, line, lead, tail}} of the segments that the waypoints name (lead, tail: services/segment_access.py). One that isn't there any more, or has no line, is an error.
     legs: one for each pair, {points, spans, straight, segment, error}. A leg with an error is a straight line, and ok is False: not a route to
     follow. segment: None, or {id, name, distM, gainM, family, checked} on the leg along one (segment_leg). segmentsM: metres along segments;
-    uncheckedM: along the ones that BRouter couldn't follow.
+    uncheckedM: along the ones that BRouter couldn't follow. trackM: along the athlete's own activities, to and from segments. core: [from, to], the
+    points of the leg that are the segment itself.
     track: every leg's points as one line, as planned_routes.clean gives it. status, kinds, surfaces: metres of each (STATUS_NAMES, path_rules.kind,
     'paved', 'unpaved' or 'unknown'), for the legs that BRouter found; straight: metres of the straight lines.
     Raises NeedsMap, or PlannerError when BRouter can't be reached at all."""
@@ -304,14 +312,14 @@ def plan(wps, by, surface, segs=None):
     straight = [seg is None and (bool(w.get('straight')) or not address()) for w, seg in zip(wps, along)]
     for i, sid in enumerate(along):                         # where the segment is now
         if sid is not None and (segs or {}).get(sid, {}).get('line'):
-            line = segs[sid]['line']
-            pts[i - 1], pts[i] = tuple(line[0]), tuple(line[-1])
+            line = whole_line(segs[sid])
+            pts[i - 1], pts[i] = tuple(line[0][:2]), tuple(line[-1][:2])
     if sum(not s for s in straight[1:]) > MAX_ROUTED:
         raise PlannerError(f'A route can have a maximum of {MAX_ROUTED} waypoints that follow roads and paths')
     legs = []
     need = set()
     for i in range(1, len(pts)):
-        out = {'points': None, 'spans': [], 'straight': straight[i], 'segment': None, 'error': None, 'area': None}
+        out = {'points': None, 'spans': [], 'straight': straight[i], 'segment': None, 'error': None, 'area': None, 'ends': []}
         if along[i] is not None:
             seg = (segs or {}).get(along[i])
             if not seg or not seg['line']:
@@ -319,8 +327,12 @@ def plan(wps, by, surface, segs=None):
             else:
                 try:
                     got = segment_leg(seg['line'], bike, off)
-                    out.update(points=got['points'], spans=got['spans'], area=got['area'],
-                               segment={**{k: v for k, v in seg.items() if k != 'line'}, 'checked': got['checked']})
+                    lead, tail = (seg.get(k) or {'points': [], 'how': None} for k in ('lead', 'tail'))
+                    n, end = len(lead['points']), len(lead['points']) + len(got['points'])
+                    out.update(points=lead['points'] + got['points'] + tail['points'], area=got['area'], core=[n, end - 1],
+                               spans=[[i0 + n, i1 + n, *what] for i0, i1, *what in got['spans']],
+                               ends=[x for x in ([0, n, lead['how']], [end - 1, end - 1 + len(tail['points']), tail['how']]) if x[1] > x[0]],
+                               segment={**{k: v for k, v in seg.items() if k not in ('line', 'lead', 'tail')}, 'checked': got['checked']})
                 except NeedsMap as e:
                     need |= set(e.squares)
         elif not straight[i] and pts[i - 1] != pts[i]:
@@ -331,6 +343,10 @@ def plan(wps, by, surface, segs=None):
                 need |= set(e.squares)
             except LegError as e:
                 out['error'] = str(e)
+                to, since = (segs or {}).get(along[i + 1] if i + 1 < len(along) else None), (segs or {}).get(along[i - 1])
+                for seg, side, where in ((to, 'lead', 'to the start'), (since, 'tail', 'from the finish')):
+                    if str(e) in (TOO_FAR, NO_WAY) and seg and (seg.get(side) or {}).get('how') == 'none':
+                        out['error'] = f"There is no way that you may use {where} of the segment {seg['name']}, and Headwind found none in your activities"
         legs.append(out)
     if need:
         raise NeedsMap(need | set(missing_squares(pts)))
@@ -341,10 +357,10 @@ def plan(wps, by, surface, segs=None):
             x['points'] = [list(a), list(b)]
 
     status, kinds, surfaces = {}, {}, {}
-    straight_m = segments_m = unchecked_m = 0.0
+    straight_m = segments_m = unchecked_m = track_m = 0.0
     for x in legs:
         if x['segment']:
-            m = planned_routes.distance_m(x['points'])
+            m = planned_routes.distance_m(x['points'][x['core'][0]:x['core'][1] + 1])
             segments_m += m
             unchecked_m += 0 if x['segment']['checked'] else m
         elif not x['spans']:
@@ -353,11 +369,14 @@ def plan(wps, by, surface, segs=None):
             m = planned_routes.distance_m(x['points'][i0:i1 + 1])
             for d, k in ((status, STATUS_NAMES[s]), (kinds, kind), (surfaces, {True: 'paved', False: 'unpaved', None: 'unknown'}[paved])):
                 d[k] = d.get(k, 0) + m
-        x['spans'] = [[i0, i1, STATUS_NAMES[s]] for i0, i1, s, _, _ in x['spans'] if s != path_rules.YES]
+        for i0, i1, how in x['ends']:
+            m = planned_routes.distance_m(x['points'][i0:i1 + 1])
+            track_m, straight_m = (track_m + m, straight_m) if how == 'track' else (track_m, straight_m + m)
+        x['spans'] = [[i0, i1, STATUS_NAMES[s]] for i0, i1, s, _, _ in x['spans'] if s != path_rules.YES] + x.pop('ends')
     track = planned_routes.clean([p for x in legs for p in x['points']])
     return {'legs': legs, 'track': track, 'distM': round(planned_routes.distance_m(track), 1), 'gainM': planned_routes.gain_m(track),
             'status': _whole(status), 'kinds': _whole(kinds), 'surfaces': _whole(surfaces), 'straightM': round(straight_m),
-            'segmentsM': round(segments_m), 'uncheckedM': round(unchecked_m),
+            'segmentsM': round(segments_m), 'uncheckedM': round(unchecked_m), 'trackM': round(track_m),
             'areas': sorted({x['area'] for x in legs if x['area']}), 'ok': not any(x['error'] for x in legs)}
 
 

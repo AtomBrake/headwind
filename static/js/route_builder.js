@@ -323,7 +323,7 @@ function refresh() {
 }
 
 // ── The route through them ────────────────────────────────────────
-var COLOURS = { unclear: '--c-purple', permissive: '--info', push: '--c-yellow' };      // the page's .way, too
+var COLOURS = { unclear: '--c-purple', permissive: '--info', push: '--c-yellow', track: '--c-teal', straight: '--accent' };      // the page's .way, too
 
 function drawLegs() {
   lines.forEach(function(l) { map.removeLayer(l); });
@@ -345,8 +345,8 @@ function drawLegs() {
       continue;
     }
     var pts = leg.points.map(function(p) { return [p[0], p[1]]; });
-    line(pts, leg.error ? { color: cssVar('--danger'), dashArray: '2 10' } : leg.segment ? { color: cssVar(leg.segment.checked || !PAGE.routing ? '--success' : '--c-purple') } : { color: cssVar('--accent'), dashArray: leg.straight ? '1 9' : null });
-    leg.spans.forEach(function(s) { line(pts.slice(s[0], s[1] + 1), { color: cssVar(COLOURS[s[2]]) }); });
+    line(leg.core ? pts.slice(leg.core[0], leg.core[1] + 1) : pts, leg.error ? { color: cssVar('--danger'), dashArray: '2 10' } : leg.segment ? { color: cssVar(leg.segment.checked || !PAGE.routing ? '--success' : '--c-purple') } : { color: cssVar('--accent'), dashArray: leg.straight ? '1 9' : null });
+    leg.spans.forEach(function(s) { line(pts.slice(s[0], s[1] + 1), { color: cssVar(COLOURS[s[2]]), dashArray: s[2] === 'straight' ? '1 9' : null }); });
     if (!isSegStart(i)) grab(pts, i);
   }
 }
@@ -411,6 +411,7 @@ function drawPlan(plan) {
     if (PAGE.routing) way('unclear', plan.uncheckedM, 'on segments where Headwind cannot find a way that you may use. Check before you go.');
   }
   if (plan && PAGE.routing) {
+    way('track', plan.trackM, 'to or from a segment, as you went before. The map has no way there that you may use. Check before you go.');
     var bike = by === 'bike', s = plan.status, k = plan.kinds, f = plan.surfaces;
     way('unclear', s.unclear || 0, 'where the map does not say if you can ' + (bike ? 'cycle' : 'walk') + '. Check before you go.');
     way('push', s.push || 0, 'where you must push the bike.');
@@ -422,7 +423,7 @@ function drawPlan(plan) {
                '% on a hard surface' + (k.ferry ? ', ' + km(k.ferry) + ' by ferry' : '') + '.</p>');
     }
     var bad = plan.legs.filter(function(x) { return x.error; });
-    if (bad.length) planError(bad[0].error + (/segment here/.test(bad[0].error) ? '. Remove it from the route.' : '. Move one of them, or click the second one and select a straight line.'));
+    if (bad.length) planError(bad[0].error + (/segment here/.test(bad[0].error) ? '. Remove it from the route.' : / of the segment /.test(bad[0].error) ? '. Remove the segment, or click the second waypoint and select a straight line.' : '. Move one of them, or click the second one and select a straight line.'));
   }
   $('ways').innerHTML = out.join('');
   drawProfile(plan ? [].concat.apply([], plan.legs.map(function(x) { return x.points; })) : []);

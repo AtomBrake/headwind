@@ -6,7 +6,7 @@ import random
 
 import pytest
 
-from services import dem_tiles, planned_routes, route_planner, segment_route
+from services import dem_tiles, planned_routes, route_planner, segment_access, segment_route
 from tests.test_planned_routes import app, client  # noqa: F401  (fixtures)
 from tests.test_route_planner import BIKE, PretendBRouter, Reply
 
@@ -245,3 +245,102 @@ def test_the_page_of_a_segment_opens_the_planner_with_it(client, segs):
     assert f'/planner/?segment={segs["Path"]}' in client.get(f"/segments/{segs['Path']}").data.decode()
     page = client.get(f"/planner/?segment={segs['Path']}").data.decode()
     assert '"by": "foot"' in page and 'id="segBox"' in page
+
+
+# ---------- a segment that isn't on a way (services/segment_access.py) ----------
+
+LANE = 53.315                    # the only way: a lane west to east, 555 m south of the segments
+
+
+class Lane(Roads):
+    """BRouter can go only along a lane: it stops at the nearest point of it. Along a segment, it can't follow it."""
+
+    def get(self, url, **kw):
+        r = super().get(url, **kw)
+        if r.status_code == 200:
+            f = r._data['features'][0]
+            for p in f['geometry']['coordinates']:
+                p[1] = self.at
+            f['properties']['messages'][-1][1] = str(round(self.at * 1e6))
+        return r
+
+
+@pytest.fixture
+def lane(monkeypatch):
+    fake = Lane()
+    fake.at = LANE
+    monkeypatch.setenv('BROUTER_URL', 'http://brouter:17777')
+    monkeypatch.setattr(route_planner.requests, 'get', fake.get)
+    monkeypatch.setattr(route_planner.requests, 'post', fake.post)
+    monkeypatch.setattr(dem_tiles, 'heights', lambda points, fetch=False: [200.0] * len(points))
+    route_planner._legs.clear()
+    segment_access._known.clear()
+    yield fake
+    route_planner._legs.clear()
+    segment_access._known.clear()
+
+
+def _ride(app, aid, track, sport='Ride', rider=1):
+    from database import get_db
+    from services import streams
+    with app.app_context():
+        db = get_db()
+        if rider != 1:
+            db.execute("INSERT OR IGNORE INTO Rider (id, name) VALUES (?, 'Alex')", [rider])
+        db.execute('INSERT INTO Activity (id, name, sportType, type, riderId, startDateLocal, distance, movingTime, elapsedTime) '
+                   "VALUES (?, 'Loop', ?, ?, ?, '2026-11-01T08:00:00', 3000, 900, 900)", [aid, sport, sport, rider])
+        streams.save(db, aid, {'latlng': {'data': [p[:2] for p in track]}, 'altitude': {'data': [150.0] * len(track)}})
+        db.commit()
+
+
+def _loop(west=-1.80):
+    """Up a path from the lane to the start of First, along it, and down another path to the lane."""
+    return (_line(LANE, west - .01, dlng=.01) + _line(LANE, west, dlat=.005, dlng=-1.80 - west, n=60) + _line(53.32, -1.80)
+            + _line(53.32, -1.79, dlat=-.005, dlng=0, n=60) + _line(LANE, -1.79, dlng=.01))
+
+
+def _first(client, segs):
+    wps = client.post('/planner/segments/route', json={'start': {'lat': LANE, 'lng': -1.82}, 'segments': [segs['First']], 'back': True, **BIKE}).get_json()['waypoints']
+    got = client.post('/planner/plan', json={'waypoints': wps, **BIKE}).get_json()
+    assert 'error' not in got, got
+    return wps, got
+
+
+def test_the_way_to_a_segment_comes_from_an_activity(client, app, lane, segs):
+    _ride(app, 'r1', _loop())
+    wps, got = _first(client, segs)
+    assert got['ok'] and abs(wps[1]['lat'] - LANE) < .0003 and abs(wps[2]['lat'] - LANE) < .0003        # the route leaves the lane there
+    leg = got['legs'][1]
+    assert [s[2] for s in leg['spans']] == ['track', 'track'] and got['trackM'] == pytest.approx(2 * 545, abs=40) and got['straightM'] == 0
+    assert leg['points'][leg['core'][0]][:2] == [53.32, -1.8] and got['segmentsM'] == pytest.approx(664, abs=5)
+    assert leg['points'][0][2] == 150                                                                  # with the heights of the activity
+    joins = [planned_routes.distance_m([a['points'][-1], b['points'][0]]) for a, b in zip(got['legs'], got['legs'][1:])]
+    assert max(joins) <= segment_access.ON_WAY_M
+
+
+def test_the_shortest_way_there_wins_and_only_the_athletes_own_count(client, app, lane, segs):
+    _ride(app, 'long', _loop(west=-1.812))
+    far = _first(client, segs)[1]['trackM']
+    _ride(app, 'walk', _loop(), sport='Walk')
+    _ride(app, 'theirs', _loop(), rider=2)
+    assert _first(client, segs)[1]['trackM'] == far
+    _ride(app, 'short', _loop())
+    assert _first(client, segs)[1]['trackM'] < far - 200
+
+
+def test_with_no_activity_it_is_a_straight_line_or_says_why(client, app, lane, segs):
+    lane.at = 53.317                                                                                   # 333 m off
+    got = _first(client, segs)[1]
+    assert got['ok'] and [s[2] for s in got['legs'][1]['spans']] == ['straight', 'straight'] and got['trackM'] == 0
+    assert got['straightM'] == pytest.approx(2 * 333, abs=10)
+    route_planner._legs.clear()
+    lane.at = LANE
+    got = _first(client, segs)[1]
+    assert not got['ok'] and 'to the start of the segment First' in got['legs'][0]['error'] and 'from the finish' in got['legs'][2]['error']
+
+
+def test_a_segment_on_a_way_needs_nothing_more(client, app, brouter, segs):
+    segment_access._known.clear()
+    _ride(app, 'r1', _loop())
+    got = _first(client, segs)[1]
+    assert got['trackM'] == got['straightM'] == 0 and got['legs'][1]['core'][0] == 0

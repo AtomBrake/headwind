@@ -23,6 +23,7 @@
   - Do the segments in your own order, or let Headwind find the order with the least distance and climb. The page shows how much shorter that is.
   - Finish back at the start, or at the end of the last segment.
   - The route goes through each segment in its own direction. You can change the route between the segments, and save it as any other route.
+  - If a segment does not start or finish on a right of way, Headwind uses your own activities to join it to one. The page shows these parts in a different colour. Make sure that you may go there.
   - **Plan a route** is also in the **⋯** menu on the page of a segment.
 
 ### Changed
