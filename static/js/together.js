@@ -83,12 +83,9 @@ var PAGE = JSON.parse(document.getElementById('togetherData').textContent);
                                            label: function (it) { return it.dataset.label + ': ' + fmt(it.parsed.y); } } } },
         scales: { x: { type: 'linear', min: grid[0], max: grid[grid.length - 1],
                        ticks: { color: cssVar('--text-muted'), font: { size: 10 }, maxTicksLimit: 8, callback: function (v) { return clock(v); } }, grid: { display: false } },
-                  y: Object.assign({ ticks: { color: cssVar('--text-muted'), font: { size: 10 } }, grid: { color: cssVar('--border') } }, extraY || {}) },
-        onHover: function (e) {
-          var a = c.chartArea;
-          showOnMap(e.x >= a.left && e.x <= a.right ? c.scales.x.getValueForPixel(e.x) : null);
-        } } });
-    c.canvas.addEventListener('mouseleave', function () { showOnMap(null); });
+                  y: Object.assign({ ticks: { color: cssVar('--text-muted'), font: { size: 10 } }, grid: { color: cssVar('--border') } }, extraY || {}) } } });
+    ChartLink.follow(c, function (e) { show(c.scales.x.getValueForPixel(e.x), c); }, function () { show(null); });
+    c.update('none');
     charts.push(c);
     return c;
   }
@@ -103,13 +100,19 @@ var PAGE = JSON.parse(document.getElementById('togetherData').textContent);
     document.getElementById('togetherNoHr').style.display = '';
   }
 
-  // ── The cursor on either track shows that moment on the charts ──
+  // ── The cursor on a chart or on either track shows that moment on the map and on every chart ──
+  function show(t, except) {                // second t, or null to take it away
+    showOnMap(t);
+    var j = t == null ? -1 : nearest(grid, t);
+    charts.forEach(function (c) {
+      if (c !== except) ChartLink.mark(c, j < 0 ? [] : c.data.datasets.map(function (d, k) { return { datasetIndex: k, index: j }; }));
+    });
+  }
   var pending = null, shown = false;
   function clearCharts() {
     if (!shown) return;
     shown = false;
-    showOnMap(null);
-    charts.forEach(function (c) { c.setActiveElements([]); c.tooltip.setActiveElements([], { x: 0, y: 0 }); c.update('none'); });
+    show(null);
   }
   function under(latlng) {                  // the second of the track point within 15 px of the cursor, or null
     var z = map.getZoom(), m = map.project(latlng, z), best = null, gap = 15 * 15;
@@ -125,15 +128,7 @@ var PAGE = JSON.parse(document.getElementById('togetherData').textContent);
     var t = under(latlng);
     if (t == null || t < grid[0] || t > grid[grid.length - 1]) return clearCharts();
     shown = true;
-    showOnMap(t);
-    var j = nearest(grid, t);
-    charts.forEach(function (c) {
-      var active = c.data.datasets.map(function (d, k) { return { datasetIndex: k, index: j }; });
-      var pt = c.getDatasetMeta(0).data[j];
-      c.setActiveElements(active);
-      c.tooltip.setActiveElements(active, { x: pt ? pt.x : 0, y: pt && isFinite(pt.y) ? pt.y : c.chartArea.top });
-      c.update('none');
-    });
+    show(t);
   }
   map.on('mousemove', function (e) {        // once a frame at most
     if (pending === null) requestAnimationFrame(function () { var ll = pending; pending = null; at(ll); });

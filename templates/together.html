@@ -49,5 +49,6 @@
 
 {% block scripts %}
 <script type="application/json" id="togetherData">{{ t | tojson }}</script>
+<script src="{{ url_for('static', filename='js/chart_link.js') }}"></script>
 <script src="{{ url_for('static', filename='js/together.js') }}"></script>
 {% endblock %}

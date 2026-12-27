@@ -24,7 +24,7 @@ The dashboard shows:
 The page of an activity shows:
 
 - **A map.** You can select its type (satellite, grey, topographic, cycling). There are switches for direction arrows, distance markers and wind arrows.
-- **Charts** of elevation and heart rate, speed or pace, power, and cadence. When you point at a chart, the map marks the location. When you point at the track on the map, each chart marks the same point.
+- **Charts** of elevation and heart rate, speed or pace, power, and cadence. When you point at a chart, or tap it on a phone, all the charts show their values at that point, and the map marks the location. When you point at the track on the map, the charts do the same. An activity without a map has this for its charts too.
 - **The weather at the start:** the temperature, and the speed and direction of the wind. Headwind calculates from the direction of your route if the wind was a headwind, a tailwind or a crosswind.
 - **A comparison of efforts.**
 
@@ -362,7 +362,7 @@ Headwind keeps the better recording. If the distance or the time of that recordi
 - If there is none, and the activity was deleted in Garmin, its other recording comes back as an activity. If you delete the activity, the other recordings go into **Recently deleted** with it. They come back if you restore it.
 - **Different gear.** An example is a Garmin ride on your default bike, with a Strava copy that names the bike that you used. The activity, the dashboard and **Gear → Gear to check** tell you, thus you can select the correct bike.
 - **Different sports.** An example is a Garmin ride that is saved as a usual ride, with a Strava copy that is an e-bike ride. The activity, the dashboard and **To review** tell you. Take the sport of the other recording, or keep the current sport. You can do this for one activity, or for all activities with the same difference.
-- The activity has a link to the recording that was put aside. You can see that recording alone, or the two recordings adjacent to each other with their numbers, their tracks on one map, and their charts on the same clock. When you point at a chart, the map marks the location of each recording. When you point at a track, the charts mark that minute.
+- The activity has a link to the recording that was put aside. You can see that recording alone, or the two recordings adjacent to each other with their numbers, their tracks on one map, and their charts on the same clock. When you point at a chart, all the charts show the values of the two recordings at that minute, and the map marks the location of each recording. When you point at a track, the charts do the same.
 
 ### Start times where each activity happened
 The time zone comes from the location of the start, thus a run in a different country shows local time. If that is not your home zone, the page shows the name of the zone adjacent to the start (10:00 CEST). Each activity keeps its zone, and the phone app gets it too. To set your home time zone, go to **Settings → Display**.
@@ -488,7 +488,7 @@ You can use a Dropbox, Syncthing or NAS folder where Wahoo, Hammerhead, Zwift or
 ## Activity pages and analytics
 
 ### Map and charts
-The page has a map, a wind overlay, and charts of speed, elevation, heart rate, power and cadence. A badge shows each other person who did the same activity with you. When you point at a chart, the map marks the location. When you point at the track on the map, the charts mark the same point.
+The page has a map, a wind overlay, and charts of speed, elevation, heart rate, power and cadence. A badge shows each other person who did the same activity with you. When you point at a chart, all the charts show their values at that point, and the map marks the location. When you point at the track on the map, the charts do the same.
 
 ### Map types
 Each map (activities, segments, heatmap) has a picker with these types:
@@ -1093,7 +1093,7 @@ Indoor activities and typed activities do not count.
 - **Compare speed and heart rate** shows the two activities adjacent to each other:
   - The time together, and the distance, speed or pace and heart rate of each person in that time.
   - The two tracks, with the parts together in bold.
-  - Charts of the two against the time of day, with shading where you were apart.
+  - Charts of the two against the time of day, with shading where you were apart. When you point at one chart, the two charts and the map show that moment.
 - The phone apps show the persons on the activity screen, and have the same map and comparison.
 
 ### Challenges with friends
