@@ -2040,6 +2040,16 @@ def _step_79(db):
 
 
 def _step_80(db):
+    """The workout builder (services/workout_builder.py): TrainingRoutine, what the athlete asked for; PlannedWorkout.routineId, the routine that a
+    workout came from; and PlannedWorkout.feel, how it was. An older Headwind ignores them."""
+    from services import workout_builder
+    workout_builder.ensure_schema(db)
+    for col, kind in (('routineId', 'INTEGER'), ('feel', 'TEXT')):
+        if col not in {r[1] for r in db.execute('PRAGMA table_info(PlannedWorkout)').fetchall()}:
+            db.execute(f'ALTER TABLE PlannedWorkout ADD COLUMN {col} {kind}')
+
+
+def _step_81(db):
     """Settings.haClearStats: 1 when the long-term statistics of a goal or a challenge that has gone are deleted in Home Assistant without being
     asked (services/ha_statistics.py). Off by default: they can't be brought back. An older Headwind ignores it."""
     if 'haClearStats' not in {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}:
@@ -2171,6 +2181,7 @@ STEPS = (
     (_step_78, False),
     (_step_79, False),
     (_step_80, False),
+    (_step_81, False),
 )
 LATEST = len(STEPS)
 

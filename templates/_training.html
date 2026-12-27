@@ -1,7 +1,7 @@
 {# The Training pages' shared parts: the links between them, the line while a job makes the figures, and a workout's steps. #}
 {% macro training_nav(here) %}
 <nav class="page-toc" aria-label="Training pages">
-  {% for end, label in [('training.index', 'Calendar'), ('training.fitness', 'Fitness and zones')] %}
+  {% for end, label in [('training.index', 'Calendar'), ('training.builder', 'Workout builder'), ('training.fitness', 'Fitness and zones')] %}
   <a class="btn btn-secondary btn-sm{{ ' active' if here == end }}" href="{{ url_for(end) }}"{% if here == end %} aria-current="page"{% endif %}>{{ label }}</a>
   {% endfor %}
 </nav>
@@ -15,6 +15,25 @@
 <ul class="workout-steps">
   {% for s in lines %}<li class="step-{{ s.kind }}{{ ' inside' if s.inside }}"><strong>{{ s.label }}</strong>{% if s.text %} <span>{{ s.text }}</span>{% endif %}</li>{% endfor %}
 </ul>
+{% endmacro %}
+
+{# How to do the exercises of a workout. swap: the id of the workout, where the athlete can ask for a different exercise. #}
+{% macro exercise_guide(guide, swap=none) %}
+<ul class="exercise-guide">
+  {% for e in guide %}<li><div><strong>{{ e.name }}</strong> <span class="hint">{{ e.muscles }}</span><p class="m-0 mt-1">{{ e.how }}</p></div>
+    {% if swap %}<form method="POST" action="{{ url_for('training.builder_exercise') }}" data-confirm="Use a different exercise and not {{ e.name }}? This changes all the coming workouts of your routine. You can permit it again on the Workout builder page.">
+      <input type="hidden" name="exercise" value="{{ e.id }}"><input type="hidden" name="workout" value="{{ swap }}"><button class="btn btn-secondary btn-sm" type="submit" aria-label="Replace {{ e.name }}">Replace</button></form>{% endif %}</li>{% endfor %}
+</ul>
+{% endmacro %}
+
+{% macro built_workout(w, open=false, link=false) %}
+<details class="gcard"{{ ' open' if open }}>
+  <summary>{{ w.weekday }} {{ w.day | fmt_date }} · {{ w.title }} <span class="hint">{{ w.secs | fmt_hours }}</span>{% if w.status %} {{ workout_status(w) }}{% endif %}</summary>
+  <p class="m-0 mb-2">{{ w.why }}</p>
+  {{ workout_steps(w.lines) }}
+  {% if link %}<p class="m-0 mt-2"><a href="{{ url_for('training.workout', wid=w.id) }}">Open the workout</a></p>
+  {% else %}<details class="more-about mt-2"><summary>How to do the exercises</summary>{{ exercise_guide(w.guide) }}</details>{% endif %}
+</details>
 {% endmacro %}
 
 {% macro workout_status(w) %}

@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% from '_training.html' import training_nav, built_workout %}
+{% block title %}Workout builder{% endblock %}
+{% block page_title %}Workout builder{% endblock %}
+{% block parent %}<a href="{{ url_for('training.index') }}">Training</a>{% endblock %}
+{% block topbar_actions %}
+<form method="POST" action="{{ url_for('training.builder_end') }}" data-confirm="End your routine? The coming workouts leave the calendar. Your activities, and the workouts that you changed by hand, stay. You cannot undo this."><button class="btn btn-secondary" type="submit">End routine</button></form>
+<a class="btn btn-primary" href="{{ url_for('training.builder_edit') }}">Change</a>
+{% endblock %}
+{% block content %}
+{{ training_nav('training.builder') }}
+{% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+<div class="card mb-4">
+  <div class="card-title">Your routine</div>
+  <p class="m-0"><strong>{{ summary.goals }}</strong> · {{ summary.time }}</p>
+  <p class="hint m-0 mt-1">{{ summary.style }} · Equipment: {{ summary.equipment }} · {{ summary.level }}{% if summary.protect %} · Protects: {{ summary.protect }}{% endif %}</p>
+  {% if due %}<p class="m-0 mt-3">You did {{ done }} of the {{ due }} workouts of the last 4 weeks.</p>
+  <div class="plan-bar mt-2" role="img" aria-label="{{ done }} of {{ due }} workouts done"><span style="width:{{ (100 * done / due) | round | int }}%;"></span></div>{% endif %}
+  {% if pull %}<p class="hint m-0 mt-3">You have nothing to pull on, so the exercises for your back are light. A pull-up bar or a band makes these workouts better.</p>{% endif %}
+  <p class="hint m-0 mt-3">After a workout, open it and tell Headwind how it was. The next workouts then get easier or more difficult.</p>
+  {% if summary.avoid %}
+  <p class="m-0 mt-3 mb-2">Exercises that you replaced:</p>
+  <div class="feel-buttons">{% for e in summary.avoid %}<form method="POST" action="{{ url_for('training.builder_exercise') }}"><input type="hidden" name="exercise" value="{{ e.id }}"><input type="hidden" name="again" value="1"><button class="btn btn-secondary btn-sm" type="submit">Permit {{ e.name }} again</button></form>{% endfor %}</div>
+  {% endif %}
+</div>
+<section class="page-section">
+  <h2 class="section-head">The next 7 days</h2>
+  {% for w in workouts %}{{ built_workout(w, open=loop.first, link=true) }}{% else %}<p class="hint m-0">No workouts in the next 7 days.</p>{% endfor %}
+</section>
+{% endblock %}
