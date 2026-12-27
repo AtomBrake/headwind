@@ -173,7 +173,7 @@ _STEP_1_FLAGS = ('distanceBackfillDone', 'utcStartFixDone', 'awayStartRecheckDon
 _REPAIR_FLAGS = tuple(f for f in _STEP_1_FLAGS if f != 'sanityAllSportsDone') + (
     'bestEffortsKmDone', 'upstreamExtrasDone', 'sensorDistanceDone', 'bestEffortsSpreadDone', 'appRouteFixDone', 'averageTopSpeedDone',
     'stravaMovingDone', 'gpxTotalsDone', 'trackClimbDone', 'movingTimeOverDone', 'topsFilledDone', 'leadInDone',
-    'dupTracksDone', 'fileFiguresDone', 'segmentPausedDone', 'videoThumbsDone')
+    'dupTracksDone', 'fileFiguresDone', 'segmentPausedDone', 'videoThumbsDone', 'upliftTraceDone')
 
 
 # One row per effort: an activity that rides a segment twice (two laps of a trail centre's loop) has two, told apart by startSecs, the seconds
@@ -2056,6 +2056,15 @@ def _step_81(db):
         db.execute('ALTER TABLE Settings ADD COLUMN haClearStats INTEGER DEFAULT 0')
 
 
+def _step_82(db):
+    """Settings.upliftTraceDone: the flag of the once-only repair that takes the moving times of uplift days from their tracks (services/uplift.repair_trace).
+    Set done where there are no activities to repair. An older Headwind ignores it."""
+    if 'upliftTraceDone' not in {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}:
+        db.execute('ALTER TABLE Settings ADD COLUMN upliftTraceDone INTEGER DEFAULT 0')
+    if not db.execute('SELECT 1 FROM Activity LIMIT 1').fetchone():
+        db.execute('UPDATE Settings SET upliftTraceDone=1')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2182,6 +2191,7 @@ STEPS = (
     (_step_79, False),
     (_step_80, False),
     (_step_81, False),
+    (_step_82, False),
 )
 LATEST = len(STEPS)
 
