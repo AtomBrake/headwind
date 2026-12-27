@@ -45,6 +45,7 @@ MORE_MOST, MORE_LEAST = 1.15, 0.85   # the next 7 days against a usual week of t
 MORE_FORM = -0.20                # form as a share of fitness: more tired than this isn't adapting well
 HARD_LOAD, HARD_RATE = 40, 72     # an activity was hard with this load, at this load an hour or more (0.85 of threshold)
 BIG_LOAD, BIG_SHARE = 100, 2.5   # and a day was, at any intensity, with this load and this many usual days of it
+NAMED_SHARE = 0.10               # a sport of such a day is named with this share of the load of its biggest sport
 AS_PLANNED = 1.25                # a planned workout that took no more than this share of its load is no surprise to the plan
 GOAL_KINDS = ('event', 'weight', 'strength', 'fitness', 'habit')
 
@@ -546,7 +547,11 @@ def hard_training(db, rider_id, form):
         if not hard and form and sum(r['load'] for r in rows) >= max(BIG_LOAD, BIG_SHARE * form['fitness']):
             hard = rows
         if hard:
-            names = ', '.join(dict.fromkeys(sports.label(r['sport']) for r in hard))
+            loads = {}
+            for r in hard:
+                name = sports.label(r['sport'])
+                loads[name] = loads.get(name, 0) + r['load']
+            names = ', '.join(n for n, load in loads.items() if load >= NAMED_SHARE * max(loads.values()))
             return day, f"Your training {when} was hard: {names}, with a load of {sum(r['load'] for r in hard):.0f}."
     return None
 

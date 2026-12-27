@@ -199,6 +199,16 @@ def test_a_very_long_day_without_any_sensor_is_hard_for_some(db, fitness, said):
     assert bool(training_plan.suggestions(db, 1, None, {**FORM, 'fitness': fitness})) == said
 
 
+def test_a_hard_day_does_not_name_a_very_short_ride(db):
+    activity(db, 'hike', day(-1), sport='Hike', secs=8 * 3600)
+    activity(db, 'walk', day(-1), sport='Walk', secs=2 * 3600)
+    activity(db, 'tiny', day(-1), sport='Ride', secs=15)
+    training_load.fill(db, 1)
+    workout(db, day(), sport='Run', steps=HARD)
+    s, = training_plan.suggestions(db, 1, None, {**FORM, 'fitness': 30})
+    assert 'Your training yesterday was hard: Hike, Walk, with a load of' in s['reason']
+
+
 def test_the_plan_shows_the_other_training_of_the_week(db):
     pid = plan(db, sports=['Run'])
     planned(db, pid, day(), sport='Run')
