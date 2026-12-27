@@ -22,6 +22,13 @@ data class ExercisePicture(
 
     val moves: Boolean get() = frames.size > 1 && frameMs > 0
 
+    /** The empty area above the figure, in all its frames: a plank uses only the bottom of the picture. */
+    val top: Double get() {
+        val all = still.map { it.width to it.points } + frames.flatMap { frame -> lines.zip(frame) { line, points -> line.width to points } }
+        val highest = all.flatMap { (width, points) -> points.filterIndexed { i, _ -> i % 2 == 1 }.map { it - width / 2 } }.minOrNull() ?: 0.0
+        return (highest - 8).coerceIn(0.0, height / 2)
+    }
+
     /** All of it at this moment, in the sequence to draw. */
     fun at(ms: Double): List<Still> {
         if (frames.isEmpty()) return still
