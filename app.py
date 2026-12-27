@@ -397,6 +397,21 @@ def _zwift_check(app):
         woken = zwift_update.WAKE.wait(3600)
 
 
+def _training_auto(app):
+    """Automatic changes to the planned workouts (services/training_auto.py): a look every quarter of an hour, or straight away after its card
+    on the Training page is saved."""
+    from services import training_auto
+    training_auto.WAKE.wait(180)                # let the app and the first syncs start
+    while True:
+        training_auto.WAKE.clear()
+        try:
+            with app.app_context():
+                training_auto.run(get_db())
+        except Exception:
+            log.warning('Automatic changes to the planned workouts failed', exc_info=True)
+        training_auto.WAKE.wait(900)
+
+
 def _update_check(app):
     """The update check (services/update_check.py): a newer Headwind on the release channel, every day, or straight away after a channel
     change or the Status and logs page's Check now. An answer about the build before this one is dropped first, so its notice doesn't outlive it."""
@@ -925,7 +940,7 @@ def warn_leftovers():
 def start_loops(app):
     """The timed background work, each in a thread: the track summaries once, then the Garmin and Home Assistant heartbeats, a live ride's
     idle check, the Garmin history, MQTT commands, the friends' automatic sync, the weekly checks for named storms and Zwift routes, the
-    auto-import folder and the daily update check; in demo mode only its nightly reset. Those that change activities, or report figures from them, wait for the repairs
+    automatic changes to planned workouts, the auto-import folder and the daily update check; in demo mode only its nightly reset. Those that change activities, or report figures from them, wait for the repairs
     after an update (services/startup_repairs.py), as they did when those ran before anything started. The worker starts them
     (services/worker.py), never the web server, so each runs once however many processes serve pages; so does the warning about leftover
     athletes, first."""
@@ -954,6 +969,7 @@ def start_loops(app):
     after_repairs(_friends_autosync)
     after_repairs(_storm_check)
     after_repairs(_zwift_check)
+    after_repairs(_training_auto)
     after_repairs(_import_folder)
     threading.Thread(target=_update_check,     args=(app,), daemon=True).start()
 

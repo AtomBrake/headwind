@@ -40,7 +40,7 @@ Headwind sends data to an AI provider only if you set one in **Settings → AI**
   - the name, date, figures, description, notes and weather of the activity
   - the names, dates and figures of your other recent activities, and the names and times of the segments
   - your sleep, resting heart rate, HRV, steps and other recovery data of the days before it, while **Recovery** is on.
-- **A training plan** sends your goal, the options, and a summary: your hours and load of the last six weeks, your thresholds, your best run times and your body weight.
+- **A training plan** sends your goal, the options, and a summary: your hours and load of the last six weeks, your thresholds, your best run times and your body weight. When the AI continues a plan or writes it again after a break, Headwind also sends the outline of the plan, and the planned workouts with what you did. If you turn on **Write the plan again after a break** on the Training page, Headwind sends this without a question after a break. This is off at first.
 - **Food** sends the photos, screenshots and text that you submit.
 
 Headwind does not send tracks, maps or coordinates to the provider. But the name of an activity or a segment, your notes and a photo can show a place or a person.
