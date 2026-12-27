@@ -2,7 +2,7 @@
 
 <!-- Write new entries in Simplified Technical English (docs/WRITING.md). Do not change the entries of released versions. -->
 
-## [Unreleased]
+## [1.0.0-beta.5] - 2026-12-27
 
 ### Added
 - **Your progress towards the goals of a training plan.** The Training page, the page of the plan, and the **Training** tab of the iPhone and Android apps show it. It works for the plans that you have already, after you add the figures below.
