@@ -34,7 +34,7 @@ import io.github.atombrake.headwind.core.PlannedWorkout
 /** How to do an exercise: a figure that moves, if the server has one, and the text (ios/Headwind/Training/ExerciseHelp.swift). */
 @Composable
 internal fun ExerciseHelp(exercise: PlannedWorkout.Exercise) = Column(Modifier.fillMaxWidth().testTag("exercise-help"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-    headwindApp().pictures[exercise.id]?.let { ExerciseFigure(it, "Picture of the exercise ${exercise.name}", Modifier.widthIn(max = 220.dp).align(Alignment.CenterHorizontally)) }
+    headwindApp().pictures[exercise.id]?.let { ExerciseFigure(it, "Picture of the exercise ${exercise.name}", Modifier.widthIn(max = minOf(220.0, 150 * it.aspect).dp).align(Alignment.CenterHorizontally)) }
     Text(exercise.name, style = MaterialTheme.typography.titleSmall)
     Small(exercise.muscles)
     Text(exercise.how, style = MaterialTheme.typography.bodyMedium)
@@ -53,7 +53,7 @@ private fun ExerciseFigure(picture: ExercisePicture, words: String, modifier: Mo
     }
     val scheme = MaterialTheme.colorScheme
     val top = remember(picture) { picture.top }
-    Canvas(modifier.fillMaxWidth().aspectRatio((picture.width / (picture.height - top)).toFloat()).graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).testTag("exercise-picture").semantics { contentDescription = words }) {
+    Canvas(modifier.fillMaxWidth().aspectRatio(picture.aspect.toFloat()).graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).testTag("exercise-picture").semantics { contentDescription = words }) {
         val scale = (size.width / picture.width).toFloat()
         picture.at(ms.longValue.toDouble()).forEach { line ->
             val colour = when (line.part) {

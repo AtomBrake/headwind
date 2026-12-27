@@ -96,6 +96,8 @@ final class TrainingUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["workout-step"].label, "Rest")
         snapshot(app, "f4-rest")
         app.buttons["workout-back-step"].tap()
+        // After 3 seconds in the rest, Back starts the rest again, and the second one goes to the set.
+        if !app.staticTexts["workout-usual"].waitForExistence(timeout: 2) { app.buttons["workout-back-step"].tap() }
         XCTAssertTrue(app.staticTexts["workout-usual"].waitForExistence(timeout: 5), "It did not go back")
         app.buttons["finish-ride"].tap()
         app.buttons["Discard strength"].firstMatch.tap()

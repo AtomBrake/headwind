@@ -114,10 +114,16 @@ struct WorkoutStepPage: View {
                     .font(.footnote).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                     if let progress = run.progress { ProgressView(value: min(1, max(0, progress))).accessibilityLabel("Progress of the workout") }
                     Text(step.label).font(.headline).foregroundStyle(Color.accentColor).lineLimit(2).minimumScaleFactor(0.8).accessibilityIdentifier("watch-step")
-                    Text(run.leftText(phone.units))
-                        .font(.system(size: run.isTimed ? 44 : 30, weight: .semibold, design: .rounded)).monospacedDigit().minimumScaleFactor(0.5).lineLimit(1)
-                        .foregroundStyle(workout.state == .paused ? .yellow : .primary)
-                        .accessibilityIdentifier("watch-step-left")
+                    HStack {
+                        Text(run.leftText(phone.units))
+                            .font(.system(size: run.isTimed ? 44 : 24, weight: .semibold, design: .rounded)).monospacedDigit()
+                            .lineLimit(run.isTimed ? 1 : 2).minimumScaleFactor(0.5).fixedSize(horizontal: false, vertical: true)
+                            .foregroundStyle(workout.state == .paused ? .yellow : .primary)
+                            .accessibilityIdentifier("watch-step-left")
+                        Spacer(minLength: 4)
+                        skipButton(run, guide)
+                    }
+                    if let next = run.next { Text("Next: \(next.words)").font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("watch-step-next") }
                     if let small = small(run, step) { Text(small).font(.footnote).monospacedDigit().foregroundStyle(.secondary) }
                     if let target = step.target {
                         Text(target.text).font(.footnote.weight(.semibold))
@@ -127,7 +133,6 @@ struct WorkoutStepPage: View {
                                 .foregroundStyle(guide.check.side == .inside ? .green : guide.check.side == nil ? .primary : .orange)
                         }
                     }
-                    if let next = run.next { Text("Next: \(next.words)").font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("watch-step-next") }
                     if let then = run.afterRest { Text("Then: \(then.words)").font(.footnote).foregroundStyle(.secondary) }
                     buttons(run, guide)
                     if let exercise = run.exercise { help(exercise) }
@@ -139,15 +144,11 @@ struct WorkoutStepPage: View {
             }
         }
         .scenePadding(.horizontal)
-        // Always on the screen, on a small Watch and with a target too: it is the button to press after each set.
-        .safeAreaInset(edge: .bottom, spacing: 2) {
-            if let run = guide.run, run.step != nil { skipButton(run, guide).font(.footnote).controlSize(.small).scenePadding(.horizontal).background(.black) }
-        }
     }
 
     /// "Set 2 of 3 · usual time 0:24".
     private func small(_ run: WorkoutRun, _ step: PlannedWorkout.Step) -> String? {
-        let usual = run.usualLeft.map { $0 > 0 ? "usual time \(Units.clock(seconds: $0.rounded(.up)))" : "select Done" }
+        let usual = run.usualLeft.map { $0 > 0 ? "usual time \(Units.clock(seconds: $0.rounded(.up)))" : "select ✓" }
         let parts = [step.round, run.isTimed && step.reps != nil ? step.amount : nil, usual].compactMap(\.self)
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
@@ -161,9 +162,18 @@ struct WorkoutStepPage: View {
         .font(.footnote)
     }
 
+    /// Beside the countdown: it is the button to select after each set, so it is on the first screen of the smallest Watch too.
     /// With watchOS 11, a double tap of two fingers does it too, without the other hand.
     @ViewBuilder private func skipButton(_ run: WorkoutRun, _ guide: WorkoutGuide) -> some View {
-        let button = Button(run.skipWords) { guide.skip() }.tint(run.isTimed ? nil : Color.accentColor).accessibilityIdentifier("watch-step-skip")
+        let button = Button { guide.skip() } label: {
+            Image(systemName: run.isTimed ? "forward.end.fill" : "checkmark").font(.title3.weight(.semibold))
+                .frame(width: 46, height: 46)
+                .background(run.isTimed ? Color.gray.opacity(0.35) : Color.accentColor, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(run.skipWords)
+        .accessibilityIdentifier("watch-step-skip")
         if #available(watchOS 11, *) { button.handGestureShortcut(.primaryAction, isEnabled: !run.isTimed) } else { button }
     }
 

@@ -29,6 +29,9 @@ data class ExercisePicture(
         return (highest - 8).coerceIn(0.0, height / 2)
     }
 
+    /** The width against the height of the part that is drawn. */
+    val aspect: Double get() = width / (height - top)
+
     /** All of it at this moment, in the sequence to draw. */
     fun at(ms: Double): List<Still> {
         if (frames.isEmpty()) return still
