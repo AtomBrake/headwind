@@ -5,7 +5,8 @@ ride), so anything that only needs to know where it went keeps a small summary h
     went near it (services/segments.scan_all_activities);
   - the simplified lines the heatmap draws (routes/heatmap.py): only the points needed to keep within SIMPLIFY_M of the recorded track, so
     straight roads take a few points and bends keep theirs (services/matched.py spaces them out evenly again to compare routes);
-  - how far its GPS and time streams are out of step, and its sensors' (services/reimport.out_of_step: To review lists those to read again).
+  - how far its GPS and time streams are out of step, and its sensors' (services/reimport.out_of_step: To review lists those to read again);
+  - whether its power was measured (has_power), for the lists' Power filter (services/activity_filters.py).
 
 A row is made from the streams the first time it is needed (fill), and triggers drop it when the streams change or the activity is deleted, so it
 is never stale. An activity with no GPS gets a row with no box, so it is not read again."""
@@ -19,6 +20,10 @@ SIMPLIFY_M = 10     # metres the live heatmap's line may stray from the recorded
 SIMPLIFY_HD_M = 5   # the same for the HD export's
 VERSION = 3         # how the summaries are made: rows made another way (1: every nth point, 50 and 250 a track; 2: no sensorsOut) are made again
 OUT_SQL = '(outOfStep != 0 OR sensorsOut != 0)'     # what the index ActivityTrack_out covers: a query with this reads no row's lines
+# SQL on Activity a: it has measured power. False too for one not looked at yet (fill_power)
+POWER_SQL = 'EXISTS (SELECT 1 FROM ActivityTrack t WHERE t.power = 1 AND t.activityId = a.id)'
+# SQL on Activity: 1 when Strava's API said that the power is Strava's own estimate, which its streams then hold too
+_GUESSED_SQL = "(CASE WHEN json_valid(rawData) THEN json_extract(rawData, '$.device_watts') END IS 0)"
 _BATCH = 50       # activities read at a time while filling: streams are large
 CELL = 0.005      # degrees: ~550 m north-south, ~350 m east-west in the UK; larger than any matcher tolerance (75 m) below MAX_CELL_LAT
 MAX_CELL_LAT = 80 # nearer the poles a cell gets narrower than the tolerances, so cells aren't used there
@@ -35,16 +40,18 @@ def ensure_schema(db):
         outOfStep INTEGER,                                      -- how many more times than positions (stored before 0.7.7); 0 in step
         version INTEGER,                                        -- VERSION when it was made
         sensorsOut INTEGER,                                     -- the most values a sensor is away from the times (sensors_out); 0 in step
-        garminRead INTEGER                                      -- 1: out of step after its file was read from Garmin again (still_out)
+        garminRead INTEGER,                                     -- 1: out of step after its file was read from Garmin again (still_out)
+        power INTEGER                                           -- 1: it has measured power (has_power), 0: none; NULL: not looked at (fill_power)
     )''')
     have = {r[1] for r in db.execute('PRAGMA table_info(ActivityTrack)')}
-    for col in ('outOfStep', 'version', 'sensorsOut', 'garminRead'):
+    for col in ('outOfStep', 'version', 'sensorsOut', 'garminRead', 'power'):
         if col not in have:
             db.execute(f'ALTER TABLE ActivityTrack ADD COLUMN {col} INTEGER')
     # Rows made before a column or another way of making them: made again from the streams (app._track_summaries, or the next fill)
     db.execute('DELETE FROM ActivityTrack WHERE version IS NOT ?', [VERSION])
     # The notices bar counts these on every page, and the lines before them in a row are long
     db.execute(f'CREATE INDEX IF NOT EXISTS ActivityTrack_out ON ActivityTrack(activityId, outOfStep, sensorsOut, garminRead) WHERE {OUT_SQL}')
+    db.execute('CREATE INDEX IF NOT EXISTS ActivityTrack_power ON ActivityTrack(power, activityId)')      # POWER_SQL and _no_power, without the lines
     # Any write that can change an activity's track, or its id, drops the summary; fill() makes it again when it's next needed. AFTER INSERT
     # covers INSERT OR REPLACE, whose implicit delete fires no trigger. The streams are in ActivityStream (services/streams.py, made first).
     db.execute('''CREATE TRIGGER IF NOT EXISTS ActivityTrack_insert AFTER INSERT ON Activity
@@ -322,23 +329,36 @@ def sensors_out(streams):
     return max((abs(count(k) - n) for k in CHANNELS if count(k)), default=0) if n else 0
 
 
-def _row(activity_id, streams):
-    """The ActivityTrack values for streams (JSON text, parsed, or None), in _INSERT's order."""
+def has_power(streams, guessed=False):
+    """1 when the parsed streams have power that a device measured (a power meter, a smart trainer, a watch), else 0. Strava gives almost every
+    ride an average power that it estimates, so averageWatts can't tell. guessed: Strava's API said that this one's is an estimate."""
+    data = ((streams.get('watts') or {}).get('data') or []) if isinstance(streams, dict) else []
+    return int(not guessed and any(isinstance(w, (int, float)) and w > 0 for w in data))
+
+
+def _parsed(streams):
     if isinstance(streams, (str, bytes)):
         try:
-            streams = json.loads(streams or '{}')
+            return json.loads(streams or '{}')
         except Exception:
-            streams = {}
-    return [activity_id, *summarize(latlng_of(streams)), out_of_step(streams), VERSION, sensors_out(streams)]
+            return {}
+    return streams
 
 
-_INSERT = ('INSERT OR REPLACE INTO ActivityTrack (activityId, minLat, maxLat, minLng, maxLng, line, lineHd, cells, outOfStep, version, sensorsOut) '
-           'VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+def _row(activity_id, streams, guessed=False):
+    """The ActivityTrack values for streams (JSON text, parsed, or None), in _INSERT's order."""
+    streams = _parsed(streams)
+    return [activity_id, *summarize(latlng_of(streams)), out_of_step(streams), VERSION, sensors_out(streams), has_power(streams, guessed)]
+
+
+_INSERT = ('INSERT OR REPLACE INTO ActivityTrack (activityId, minLat, maxLat, minLng, maxLng, line, lineHd, cells, outOfStep, version, sensorsOut, '
+           'power) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
 
 
 def store(db, activity_id, streams):
     """Summarize streams (JSON text, parsed, or None) we already have in hand for an activity. Does not commit."""
-    db.execute(_INSERT, _row(activity_id, streams))
+    r = db.execute(f'SELECT {_GUESSED_SQL} FROM Activity WHERE id=?', [activity_id]).fetchone()
+    db.execute(_INSERT, _row(activity_id, streams, bool(r and r[0])))
 
 
 def still_out(db, activity_id):
@@ -359,14 +379,53 @@ def fill(db, on_batch=None, where='1'):
                                    f'WHERE t.activityId IS NULL AND {where}')]
     done = 0
     for ids in batches.of(todo, _BATCH):
-        rows = [_row(aid, streams) for aid, streams in
-                db.execute(f"SELECT id, {streams_sql()} FROM Activity WHERE id IN ({','.join('?' * len(ids))})", ids).fetchall()]
+        rows = [_row(aid, streams, guessed) for aid, streams, guessed in
+                db.execute(f"SELECT id, {streams_sql()}, {_GUESSED_SQL} FROM Activity WHERE id IN ({','.join('?' * len(ids))})", ids).fetchall()]
         db.executemany(_INSERT, rows)
         done += len(ids)
         if on_batch:
             on_batch(done, len(todo))
         db.commit()
     return len(todo)
+
+
+def _no_power(db):
+    """[ids] of the activities not looked at for measured power: those with an average power first, then the newest."""
+    return [r[0] for r in db.execute('''SELECT a.id FROM Activity a WHERE a.id IN (SELECT activityId FROM ActivityTrack WHERE power IS NULL)
+                                          OR NOT EXISTS (SELECT 1 FROM ActivityTrack t WHERE t.activityId = a.id)
+                                        ORDER BY COALESCE(a.averageWatts, 0) > 0 DESC, a.startDateLocal DESC''')]
+
+
+def power_missing(db):
+    return len(_no_power(db))
+
+
+def fill_power(db, on_batch=None, seconds=None):
+    """Look for measured power in the activities not looked at: every one once after the update that brought the column, whose summaries are
+    otherwise kept, and later only what arrived without a summary (made here). Returns how many are left: 0 unless `seconds` ran out first (a
+    list that can't wait for every one). As in fill, each batch is worked out before anything is written. Commits."""
+    import time
+    from services.streams import sql as streams_sql
+    todo = _no_power(db)
+    stop = time.monotonic() + seconds if seconds is not None else None
+    for i in range(0, len(todo), _BATCH):
+        if stop is not None and time.monotonic() >= stop:
+            return len(todo) - i
+        ids = todo[i:i + _BATCH]
+        marks = ','.join('?' * len(ids))
+        have = {r[0] for r in db.execute(f'SELECT activityId FROM ActivityTrack WHERE activityId IN ({marks})', ids)}
+        new, old = [], []
+        for aid, streams, guessed in db.execute(f'SELECT id, {streams_sql()}, {_GUESSED_SQL} FROM Activity WHERE id IN ({marks})', ids).fetchall():
+            if aid in have:
+                old.append((has_power(_parsed(streams), guessed), aid))
+            else:
+                new.append(_row(aid, streams, guessed))
+        db.executemany(_INSERT, new)
+        db.executemany('UPDATE ActivityTrack SET power=? WHERE activityId=? AND power IS NULL', old)
+        if on_batch:
+            on_batch(i + len(ids), len(todo))
+        db.commit()
+    return 0
 
 
 def box_of(points, margin_m=0.0):
