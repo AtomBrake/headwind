@@ -16,25 +16,22 @@ var ChartLink = {
     chart.update('none');
   },
 
-  // Calls show(event, active) when the pointer or a finger moves on the chart, once a frame at most, and clear() when it leaves. After a
-  // touch, the point stays until the next touch somewhere else.
+  // Calls show(event, active) when the pointer or a finger moves on the chart, and clear() when it leaves. After a touch, the point stays
+  // until the next touch somewhere else. Chart.js keeps the events for the next frame, so one can come after the pointer left: `here` stops it.
   follow: function (chart, show, clear) {
-    var canvas = chart.canvas, last = null, due = false, on = false;
-    chart.options.onHover = function (e, active) {
-      last = [e, active];
-      if (due) return;
-      due = true;
-      requestAnimationFrame(function () {
-        due = false;
-        if (!last) return;                 // it left before the frame
-        on = true;
-        show(last[0], last[1]);
-      });
-    };
+    var canvas = chart.canvas, here = false, on = false;
+    function enter() { here = true; }
     function leave() {
-      last = null;
+      here = false;
       if (on) { on = false; clear(); }
     }
+    chart.options.onHover = function (e, active) {
+      if (!here) return;
+      on = true;
+      show(e, active);
+    };
+    canvas.addEventListener('pointerdown', enter);
+    canvas.addEventListener('pointermove', enter);
     canvas.addEventListener('mouseleave', leave);
     document.addEventListener('pointerdown', function (e) {
       if (!on || e.target === canvas) return;

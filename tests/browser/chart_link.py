@@ -40,13 +40,13 @@ def spot(page, chart, f):
 
 def point(page, chart, f):
     page.mouse.move(*spot(page, chart, f))
-    page.wait_for_timeout(120)
+    page.wait_for_timeout(250)
     return page.evaluate(MARKS)
 
 
 def away(page):
     page.mouse.move(2, 2)
-    page.wait_for_timeout(120)
+    page.wait_for_timeout(250)
     return set(page.evaluate(MARKS).values())
 
 
@@ -68,9 +68,11 @@ def main():
         except PlaywrightError as e:
             print(e)
             sys.exit(77)
-        ctx = browser.new_context(viewport={'width': 1440, 'height': 1000}, has_touch=True, device_scale_factor=2)
+        ctx = browser.new_context(viewport={'width': 1440, 'height': 1000}, device_scale_factor=2)
         ctx.add_cookies([{'name': COOKIE_NAME, 'value': COOKIE, 'url': BASE}])
-        ctx.route('**/*', lambda r: r.continue_() if urlsplit(r.request.url).netloc == HOST else r.abort())
+        def local(r):
+            r.continue_() if urlsplit(r.request.url).netloc == HOST else r.abort()
+        ctx.route('**/*', local)
         page = ctx.new_page()
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
@@ -96,13 +98,20 @@ def main():
         check('from a phone chart to the others', near, [True] * 4)
         check('away from the charts, no marks', away(page), {None})
         check('and no dot', page.evaluate(DOTS), plain)
+        # The pointer leaves in the same frame as it moves: Chart.js tells of the move after it left
+        x, y = spot(page, 'powerChart', 0.5)
+        page.evaluate('''([x, y]) => { const el = document.getElementById('powerChart'), o = { clientX: x, clientY: y, bubbles: true };
+          el.dispatchEvent(new PointerEvent('pointermove', o)); el.dispatchEvent(new MouseEvent('mousemove', o));
+          el.dispatchEvent(new MouseEvent('mouseout', o)); el.dispatchEvent(new MouseEvent('mouseleave', o)); }''', [x, y])
+        page.wait_for_timeout(250)
+        check('a quick exit leaves no marks', set(page.evaluate(MARKS).values()), {None})
 
         # From the track, as before
         page.locator('#map').scroll_into_view_if_needed()
         box = page.locator('#map').bounding_box()
         x, y = page.evaluate('() => { const p = _rideMap.latLngToContainerPoint(_rideCoords[600]); return [p.x, p.y]; }')
         page.mouse.move(box['x'] + x, box['y'] + y)
-        page.wait_for_timeout(120)
+        page.wait_for_timeout(250)
         m = page.evaluate(MARKS)
         check('from the track to every chart', [m[k] is not None for k in streams + phone], [True] * 6)
         check('away from the track, no marks', away(page), {None})
@@ -119,15 +128,33 @@ def main():
         page.evaluate('() => cancelSegment()')
         page.wait_for_timeout(200)
 
-        # A finger: the point stays until the next touch somewhere else
-        page.touchscreen.tap(*spot(page, 'powerChart', 0.4))
-        page.wait_for_timeout(120)
-        m = page.evaluate(MARKS)
-        check('a tap marks every chart', {m[k] and m[k][0] for k in streams}, {m['powerChart'] and m['powerChart'][0]})
-        check('with a point', m['powerChart'] is not None, True)
-        page.touchscreen.tap(700, 5)
-        page.wait_for_timeout(120)
-        check('a tap elsewhere takes the marks away', set(page.evaluate(MARKS).values()), {None})
+        # A finger, on a page of its own with no mouse: the point stays until the next touch somewhere else
+        phone_ctx = browser.new_context(**p.devices['Pixel 7'])
+        phone_ctx.add_cookies([{'name': COOKIE_NAME, 'value': COOKIE, 'url': BASE}])
+        phone_ctx.route('**/*', local)
+        phone_page = phone_ctx.new_page()
+        phone_page.on('pageerror', lambda e: errors.append(str(e)))
+        phone_page.goto(BASE + '/activities/outdoor')
+        x, y = spot(phone_page, 'powerChart', 0.3)
+        # A drag and not a tap: after a tap, Chromium here moves its own mouse from 0,0, which ends the touch
+        finger = phone_ctx.new_cdp_session(phone_page)
+
+        def touch(kind, *at):
+            finger.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': at[0], 'y': at[1]}] if at else []})
+        touch('touchStart', x, y)
+        for step in range(1, 6):
+            touch('touchMove', x + step * 10, y)
+        touch('touchEnd')
+        phone_page.wait_for_timeout(250)
+        m = phone_page.evaluate(MARKS)
+        shot(phone_page, 'phone')
+        check('a finger marks a point, which stays', m['powerChart'] is not None, True)
+        check('on every chart', {m[k] and m[k][0] for k in streams}, {m['powerChart'][0]})
+        touch('touchStart', 5, 300)
+        touch('touchEnd')
+        phone_page.wait_for_timeout(250)
+        check('a touch elsewhere takes the marks away', set(phone_page.evaluate(MARKS).values()), {None})
+        phone_ctx.close()
 
         # ── Indoors, with no map ──
         page.goto(BASE + '/activities/indoor')
