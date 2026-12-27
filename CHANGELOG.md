@@ -66,6 +66,7 @@
 - **The heatmap opens quickly while Headwind corrects your activities after an update.** Before, the page could wait for some minutes, because it made the tracks that the corrections had removed. It now shows the tracks that are ready, and tells you how many activities Headwind still examines. The **Activities** page and the dashboard had the same fault if you have Zwift activities.
 - **The route planner no longer says that there is no way between two waypoints when BRouter is busy.** BRouter stops a slow search when a second request arrives. Headwind now asks again.
 - **The text about the import folder no longer says that Coros and Hammerhead can save their files to a folder.** We found no such function in them. The Import page and `docs/FEATURES.md` now name Wahoo, TrainerRoad and Zwift, with the setting that each one needs.
+- **Three small layout corrections.** On a phone, the table of an event's climbs shows all its columns. On the **Make a plan** page, there is space above the **Create plan** button. On the Apple Watch, the dots of the pages no longer cover the lowest line of a workout step.
 
 ## [1.0.0-beta.5] - 2026-12-27
 
