@@ -960,9 +960,9 @@ def queue(db, rider_id, **args):
     return jobs.enqueue(db, JOB, {'riderId': rider_id, **args})
 
 
-def _telling(db, job_id, chat):
+def _telling(db, job_id, chat, first='The AI reads your goals and writes the workouts.'):
     """chat, which also tells the page that waits what the AI does (progress step, in words)."""
-    steps = iter(('The AI reads your goals and writes the workouts.', 'The first answer was not correct. The AI corrects it now.'))
+    steps = iter((first, 'The first answer was not correct. The AI corrects it now.'))
 
     def run(*args, **kw):
         jobs.progress(db, job_id, step=next(steps, 'The AI writes the workouts.'))

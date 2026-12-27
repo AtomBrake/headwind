@@ -194,15 +194,15 @@ def lines(db, rider_id, p, g, th):
 # ── The way to a first plan ─────────────────────────────────────────────────
 
 def _latest(db, rider_id, kind=None):
-    """The last job in which the AI writes a plan (or of another kind, such as workout_ai.JOB), if it is this athlete's, else None."""
+    """The last job in which the AI writes a plan (or of this kind), if it is this athlete's, else None."""
     from services import training_plan
     job = jobs.last(db, kind or training_plan.JOB)
     return job if job and job['args'].get('riderId') == rider_id else None
 
 
-def _failed(job, words='Headwind could not make the plan. The log has the cause.'):
-    """Why a finished job made no plan, in words, or None. words: for a fault that the job did not explain."""
-    return (job['progress'] or {}).get('error') or (job['error'] and words)
+def _failed(job, what='the plan'):
+    """Why a finished job made no plan, in words, or None."""
+    return (job['progress'] or {}).get('error') or (job['error'] and f'Headwind could not make {what}. The log has the cause.')
 
 
 def _recent(job):
@@ -215,13 +215,13 @@ def waiting(job):
     return {'id': job['id'], 'secs': max(0, round(secs)), 'step': (job['progress'] or {}).get('step') or 'Headwind starts the work.'}
 
 
-def writing(db, rider_id, kind=None, *failed):
-    """(job, None) while the AI writes a plan for this athlete, (None, error) after a try that failed and nothing since, else (None, None). job is
-    waiting(). kind and failed: for another kind of job (_latest), and the words for its fault (_failed)."""
+def writing(db, rider_id, kind=None, what='the plan'):
+    """(job, None) while the AI writes a plan (kind: or does a different job, such as workout_ai.JOB) for this athlete, (None, error) after a try that
+    failed and nothing since, else (None, None). job is waiting()."""
     job = _latest(db, rider_id, kind)
     if job and job['state'] in ('queued', 'running'):
         return waiting(job), None
-    return None, _failed(job, *failed) if job and _recent(job) else None         # yesterday's failure is no news
+    return None, _failed(job, what) if job and _recent(job) else None         # yesterday's failure is no news
 
 
 def asked(db, rider_id):
