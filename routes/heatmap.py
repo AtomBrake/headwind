@@ -34,7 +34,7 @@ def _who_sql(who):
 
 @bp.route('/heatmap')
 def index():
-    _tracks.fill(get_db())                     # anything new since start-up
+    _tracks.fill_for_page(get_db())            # anything new since start-up
     bounds = query_db(
         f"SELECT MIN(date(a.startDateLocal)) as min_d, MAX(date(a.startDateLocal)) as max_d {_WITH_LINE}",
         one=True
@@ -124,7 +124,7 @@ def data():
     where += who_sql
     params.extend(who_params)
 
-    _tracks.fill(get_db())                     # anything new since start-up
+    left = _tracks.fill_for_page(get_db())     # anything new since start-up; `left` more have no line yet, and the page says so
     rows = query_db(f"SELECT a.riderId, {col}, a.sportType, t.minLat, t.maxLat, t.minLng, t.maxLng, a.id, a.name, a.startDateLocal, a.distance "
                     f"FROM Activity a JOIN ActivityTrack t ON t.activityId = a.id {where}", params)
     if hd:
@@ -135,11 +135,11 @@ def data():
         worlds.append(w['slug'] if w else None)
     # Each line is stored as JSON already: joined as they are, rather than parsed and written out again. `riders` is whose each track is;
     # `ids`, `names`, `dates`, `sports` and `distances` (metres) are what a click on a track shows and opens, in the same order.
-    return Response('{"count":%d,"tracks":[%s],"riders":%s,"worlds":%s,"ids":%s,"names":%s,"dates":%s,"sports":%s,"distances":%s}' % (
+    return Response('{"count":%d,"tracks":[%s],"riders":%s,"worlds":%s,"ids":%s,"names":%s,"dates":%s,"sports":%s,"distances":%s,"left":%d}' % (
                         len(rows), ','.join(r[1] for r in rows), json.dumps([r[0] for r in rows]), json.dumps(worlds),
                         json.dumps([r[7] for r in rows]),
                         json.dumps([r[8] or sports.label(r[2]) for r in rows]),
                         json.dumps([r[9] for r in rows]),
                         json.dumps([sports.label(r[2]) for r in rows]),
-                        json.dumps([round(r[10]) if r[10] is not None else None for r in rows])),
+                        json.dumps([round(r[10]) if r[10] is not None else None for r in rows]), left),
                     mimetype='application/json')
