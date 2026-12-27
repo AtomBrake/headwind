@@ -388,6 +388,8 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] **The planner in the iPhone and Android apps**, on the same server functions behind `/api/v1`. The apps can follow a planned route now, but they cannot make one.
   - [ ] **A profile for each sport.** The sport changes only the time. A gravel ride has the same route as a road ride or a mountain bike ride. A run has the same route as a walk. A road run could prefer parks and paths along rivers, and a trail run could prefer unpaved paths. Kayaks and open water stay drawn by hand.
   - [ ] **The planner in the demo.** The demo has no BRouter, so its sidebar does not show the planner (`templates/base.html`, `services/demo.py`).
+  - [ ] **Two requests to BRouter at the same time.** BRouter finds one route at a time (`MAXTHREADS` is 1 in its image). A new request stops an older one after 2 seconds. `_ask` in `services/route_planner.py` then says that there is no way between the waypoints, which is not true. `_lock` works in one process only, so two web workers or two Headwinds can cause this. Ask again when BRouter replies "operation killed".
+  - [ ] **Two downloads of the same map at the same time.** `_download` in `services/route_planner.py` always writes to `<square>.part`. If two Headwinds share the map files, one download can fail. Give each download its own file name.
   - [ ] Add the planner to `scripts/screenshots.py`, which must then start BRouter. `docs/screenshots/route-planner.jpg` was made by hand.
 
 ### iPhone and Watch
