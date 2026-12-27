@@ -100,11 +100,12 @@ final class WatchRecordRideUITests: XCTestCase {
         waitUntilItRuns(app, sport: "Strength", showing: step)
         XCTAssertEqual(app.staticTexts["watch-step-left"].label, "10 repetitions")
         XCTAssertTrue(app.staticTexts["watch-workout-total-left"].exists, "No time for all the workout")
-        XCTAssertTrue(app.buttons["watch-step-skip"].isHittable, "Done is not on the first screen")
+        checkFirstScreen(app)
         snapshot(app, "strength-set")
         press("watch-step-skip", in: app)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "identifier == 'watch-step' AND label == 'Rest'")).firstMatch.waitForExistence(timeout: 5))
         app.swipeDown()
+        checkFirstScreen(app)
         snapshot(app, "strength-rest")
         press("watch-step-back", in: app)               // more than 3 seconds in the rest starts it again, and the second press goes back
         press("watch-step-back", in: app)
@@ -145,6 +146,7 @@ final class WatchRecordRideUITests: XCTestCase {
         snapshot(app, "workout-first-step")
         let second = app.staticTexts.matching(NSPredicate(format: "identifier == 'watch-step' AND label == 'Work'")).firstMatch
         XCTAssertTrue(second.waitForExistence(timeout: 70), "The second step did not start by itself")
+        checkFirstScreen(app)
         snapshot(app, "workout-second-step")
         press("watch-step-extend", in: app)
         app.swipeDown()
@@ -157,6 +159,14 @@ final class WatchRecordRideUITests: XCTestCase {
         snapshot(app, "workout-done")
         app.swipeRight()
         endRecording(app)
+    }
+
+    /// Without a scroll: what is left, the button for the next step, and the next step.
+    private func checkFirstScreen(_ app: XCUIApplication) {
+        let left = app.staticTexts["watch-step-left"].frame, skip = app.buttons["watch-step-skip"].frame, next = app.staticTexts["watch-step-next"].frame
+        let screen = app.frame
+        XCTAssertTrue(screen.contains(left) && screen.contains(skip) && screen.contains(next), "Not all on the first screen: \(left), \(skip), \(next) in \(screen)")
+        XCTAssertFalse(left.intersects(skip) || next.intersects(skip), "The button covers a text: \(left), \(skip), \(next)")
     }
 
     private func press(_ id: String, in app: XCUIApplication) {
