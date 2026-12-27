@@ -6,7 +6,7 @@ from datetime import datetime
 import pytest
 
 import database
-from services import ai, health, jobs, news, notify, training_auto, training_plan, tz
+from services import ai, health, jobs, news, notify, training_auto, training_load, training_plan, tz
 from tests.test_training import HARD, STEADY, activity, app, client, day, db, workout      # noqa: F401  (fixtures)
 
 FORM = {'fitness': 50, 'fatigue': 50, 'form': 0}
@@ -148,6 +148,68 @@ def test_a_workout_that_the_athlete_moved_since_stays(db, sent):
     activity(db, 'late', day(-1))
     training_auto.run(db)
     assert row(db, wid)['day'] == day(3)
+
+
+# ── Hard training in any sport ──────────────────────────────────────────────
+
+def ride_hard(db, on, aid='mtb', sport='MountainBikeRide', secs=5400, share=0.95, **k):
+    training_load.set_threshold(db, 1, 'lthr', 160, day(-60))
+    training_load.set_threshold(db, 1, 'max_hr', 185, day(-60))
+    activity(db, aid, on, sport=sport, secs=secs, hr=round(160 * share), **k)
+    training_load.fill(db, 1)
+
+
+@pytest.mark.parametrize('on, when', [(-1, 'yesterday'), (0, 'today')])
+def test_a_hard_ride_makes_the_hard_run_of_the_next_day_easier(db, on, when):
+    ride_hard(db, day(on))
+    wid = workout(db, day(), sport='Run', steps=HARD)
+    s, = training_plan.suggestions(db, 1, None, FORM)
+    assert s['id'] == wid and s['action'] == 'ease' and f'Your training {when} was hard: Mountain bike ride, with a load of' in s['reason']
+
+
+def test_an_important_run_moves_to_a_day_after_the_rest(db):
+    ride_hard(db, day())
+    workout(db, day(), sport='Run', steps=HARD, important=True)
+    s, = training_plan.suggestions(db, 1, None, FORM)
+    assert s['action'] == 'move' and s['to'] == day(2)
+
+
+def test_a_missed_hard_run_does_not_move_to_the_day_after_a_hard_ride(db):
+    ride_hard(db, day(-1))
+    wid = workout(db, day(-2), sport='Run', steps=HARD, important=True)
+    s, = training_plan.suggestions(db, 1, None, FORM)
+    assert s['id'] == wid and s['to'] == day(1)
+
+
+@pytest.mark.parametrize('why', ['easy ride', 'two days ago', 'short', 'easy workout today', 'done as planned', 'another athlete'])
+def test_no_suggestion_after_training_that_is_no_reason(db, why):
+    more = {'easy ride': {'share': 0.7}, 'short': {'secs': 900}, 'another athlete': {'rider': 2}}.get(why, {})
+    if why == 'done as planned':
+        workout(db, day(-1), sport='MountainBikeRide', steps=[{'kind': 'work', 'secs': 5400, 'target': {'metric': 'hr', 'low': 95, 'high': 95}}])
+    ride_hard(db, day(-2 if why == 'two days ago' else -1), **more)
+    workout(db, day(), sport='Run', steps=STEADY if why == 'easy workout today' else HARD)
+    assert training_plan.suggestions(db, 1, None, FORM) == []
+
+
+@pytest.mark.parametrize('fitness, said', [(30, True), (80, False)])
+def test_a_very_long_day_without_any_sensor_is_hard_for_some(db, fitness, said):
+    activity(db, 'long', day(-1), sport='Hike', secs=8 * 3600)
+    training_load.fill(db, 1)
+    workout(db, day(), sport='Run', steps=HARD)
+    assert bool(training_plan.suggestions(db, 1, None, {**FORM, 'fitness': fitness})) == said
+
+
+def test_the_plan_shows_the_other_training_of_the_week(db):
+    pid = plan(db, sports=['Run'])
+    planned(db, pid, day(), sport='Run')
+    activity(db, 'run', day(), sport='Run')
+    assert training_plan.progress(db, 1, training_plan.plan(db, 1, pid))['other'] is None
+    ride_hard(db, day())
+    activity(db, 'w1', day(), sport='Walk')
+    activity(db, 'w2', day(), sport='Walk')
+    training_load.fill(db, 1)
+    said = training_plan.progress(db, 1, training_plan.plan(db, 1, pid))['other']
+    assert said.startswith('Other training this week: Mountain bike ride, 2 × Walk, with a load of ')
 
 
 # ── More load ───────────────────────────────────────────────────────────────

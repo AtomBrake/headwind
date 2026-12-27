@@ -203,7 +203,8 @@ def ping():
     # 31: GET /gallery. 32: done_on in a challenge's standings. 33: POST /activities/<id>/photos takes a video.
     # 34: photo_span in /activities/<id>, and taken_ms of its photos: for the photos on the phone that were taken during it.
     # 35: zwift_route in /activities/<id>, and world= on GET /activities, with world_choices on its first page.
-    return jsonify({'ok': True, 'api': 35, 'ai': get_chat() is not None,
+    # 36: other in the first week of /training, the training that was not planned.
+    return jsonify({'ok': True, 'api': 36, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}

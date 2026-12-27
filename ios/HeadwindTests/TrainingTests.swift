@@ -17,6 +17,7 @@ struct TrainingTests {
     @Test func theServersPageIsRead() throws {
         let page = try page()
         #expect(page.weeks.map(\.title) == ["This week", "Next week"] && page.suggestions.count == 1)
+        #expect(page.weeks.map(\.other) == ["Other training this week: Mountain bike ride, with a load of 110.", nil])
         let w = try intervals()
         #expect(w.steps.count == 10 && w.outline.count == 5 && w.recordAs == .ride && w.isOpen)
         #expect(w.steps[1].target?.low == 190 && w.steps[1].target?.unit == "W" && w.steps[0].target == nil)

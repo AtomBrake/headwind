@@ -162,6 +162,7 @@ private fun WeekCard(week: TrainingPage.Week, today: String, onOpen: (Int) -> Un
                 Text(week.title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = quiet)
                 Text("Load ${week.doneLoad?.let { "${Units.whole(it)} of " }.orEmpty()}${Units.whole(week.plannedLoad)}", style = MaterialTheme.typography.bodySmall, color = quiet)
             }
+            week.other?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = quiet) }
             week.workouts.forEachIndexed { i, workout ->
                 if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 WorkoutRow(workout, workout.day == today) { onOpen(workout.id) }

@@ -10,8 +10,8 @@ describe() turns them into the athlete's own figures for the day.
 What was done is found when it's read, not kept (status): an activity of the same family on the same day, the nearest in time. So an
 activity that arrives late, or is deleted, is right the next time anyone looks.
 
-suggestions() are rules, not the AI: today's hard session made easier after a bad night or with much fatigue, an important one that was
-missed moved to a day with room, and the sessions of the next week a little longer for an athlete who does them all. After a week with no
+suggestions() are rules, not the AI: today's hard session made easier after a bad night, with much fatigue or after hard training in any
+sport that the plan didn't have, an important one that was missed moved to a day with room, and the sessions of the next week a little longer for an athlete who does them all. After a week with no
 training, the AI can write the rest of the plan again (_rebuild). Each says why, changes nothing until the athlete accepts it, and can be undone
 (PlannedWorkout.was, TrainingPlan.was). services/training_auto.py accepts them for an athlete who asked for that."""
 import json
@@ -43,6 +43,9 @@ MORE_SHARE = 0.10                # what a session gets longer by, for an athlete
 MORE_EVERY = 14                  # days between two of those, and the days that show it
 MORE_MOST, MORE_LEAST = 1.15, 0.85   # the next 7 days against a usual week of the last two: never over; under is an easy week, left alone
 MORE_FORM = -0.20                # form as a share of fitness: more tired than this isn't adapting well
+HARD_LOAD, HARD_RATE = 40, 72     # an activity was hard with this load, at this load an hour or more (0.85 of threshold)
+BIG_LOAD, BIG_SHARE = 100, 2.5   # and a day was, at any intensity, with this load and this many usual days of it
+AS_PLANNED = 1.25                # a planned workout that took no more than this share of its load is no surprise to the plan
 GOAL_KINDS = ('event', 'weight', 'strength', 'fitness', 'habit')
 
 
@@ -407,7 +410,31 @@ def progress(db, rider_id, p, th=None):
     loads = {r['id']: r['load'] for r in training_load.rated(db, rider_id)[0]} if ids and not training_load.missing(db, rider_id) else {}
     return {'due': len(past), 'done': sum(w['status'] in ('done', 'partly') for w in past), 'load': round(sum(loads.get(i, 0) for i in ids)) if loads else None,
             'load_planned': sum(w['load'] for w in past), 'planned_to': max((w['day'] for w in rows), default=None), 'goals': goals,
-            'days_left': (date.fromisoformat(p['endDate']) - today).days}
+            'days_left': (date.fromisoformat(p['endDate']) - today).days,
+            'other': other_training(db, rider_id) if p['state'] == 'active' else None}      # the sentence, for this week
+
+
+def other_training(db, rider_id):
+    """What the athlete did this week besides the planned workouts, in one sentence for the page and the apps: "Other training this week:
+    Mountain bike ride, 2 × Walk, with a load of 140." None for nothing. Inside a request only (the day the week starts on)."""
+    from services import periods
+    today = tz.today()
+    first = today - timedelta(days=(today.weekday() - periods.for_request().week_start) % 7)
+    planned = {w['activity']['id'] for w in workouts(db, rider_id, first.isoformat(), today.isoformat()) if w['activity']}
+    planned |= {a['id'] for a in _linked(db, rider_id).values()}
+    rows = [r for r in db.execute('SELECT id, sportType FROM Activity WHERE riderId=? AND date(startDateLocal) BETWEEN ? AND ? ORDER BY startDateLocal',
+                                  [rider_id, first.isoformat(), today.isoformat()]) if r['id'] not in planned]
+    if not rows:
+        return None
+    count = {}
+    for r in rows:
+        name = sports.label(r['sportType'])
+        count[name] = count.get(name, 0) + 1
+    text = 'Other training this week: ' + ', '.join(name if n == 1 else f'{n} × {name}' for name, n in count.items())
+    if training_load.missing(db, rider_id):
+        return text + '.'
+    ids = {r['id'] for r in rows}
+    return text + f", with a load of {sum(r['load'] for r in training_load.rated(db, rider_id)[0] if r['id'] in ids):.0f}."
 
 
 # ── How well the steps were done ────────────────────────────────────────────
@@ -491,6 +518,28 @@ def easier(steps):
     low, high = {'power': (55, 70), 'hr': (75, 85), 'pace': (70, 80), 'effort': (2, 4)}.get(metric, (2, 4))
     secs = max(1200, round(estimate(steps, None)['secs'] * 0.6 / 300) * 300)
     return [{'kind': 'work', 'name': 'Easy', 'secs': min(secs, 7200), 'target': {'metric': metric or 'effort', 'low': low, 'high': high}}]
+
+
+def hard_training(db, rider_id, form):
+    """(day, reason) of hard training yesterday or today, in any sport, that the plan didn't have; the latest, or None. One activity at a high
+    intensity, which needs power, heart rate or a run's pace to know, or a day with much more load than usual. A planned workout done as
+    planned doesn't count: whoever made the plan knew of it."""
+    today = tz.today()
+    if training_load.missing(db, rider_id):
+        return None
+    days = [(today, 'today'), (today - timedelta(days=1), 'yesterday')]
+    as_planned = {w['activity']['id']: w['load'] * AS_PLANNED for w in workouts(db, rider_id, days[1][0].isoformat(), today.isoformat()) if w['activity']}
+    done = [r for r in training_load.rated(db, rider_id)[0] if r['day'] >= days[1][0].isoformat() and r['load'] > as_planned.get(r['id'], 0)]
+    for day, when in days:
+        rows = [r for r in done if r['day'] == day.isoformat()]
+        hard = [r for r in rows if r['source'] != 'time' and r['load'] >= HARD_LOAD
+                and r['load'] / ((r['movingTime'] or r['elapsedTime']) / 3600) >= HARD_RATE]
+        if not hard and form and sum(r['load'] for r in rows) >= max(BIG_LOAD, BIG_SHARE * form['fitness']):
+            hard = rows
+        if hard:
+            names = ', '.join(dict.fromkeys(sports.label(r['sport']) for r in hard))
+            return day, f"Your training {when} was hard: {names}, with a load of {sum(r['load'] for r in hard):.0f}."
+    return None
 
 
 def _free_day(rows, first, days, not_id):
@@ -620,20 +669,24 @@ def suggestions(db, rider_id, th=None, form=None):
         if now and now['date'] == today.isoformat() and now['readiness'] is not None:
             ready, why = now['readiness'], now['readiness_reasons']
     tired = bool(form and form['fitness'] >= 10 and form['form'] / form['fitness'] < TIRED_SHARE)
+    hard = hard_training(db, rider_id, form) if any(w['hard'] and w['status'] in ('today', 'missed') for w in rows) else None
+    rested = hard[0] + timedelta(days=2) if hard else today       # the first day for a hard workout
     for w in rows:
         fresh = not w['keep'] and (not w['was'] or w['was'].get('action') == 'more')
         if w['status'] == 'today' and w['hard'] and fresh:
             if ready is not None and (ready < LOW_READINESS or (ready < POOR_READINESS and tired)):
                 reason = f'Your readiness is {ready} of 100. {why[0]}.' if why else f'Your readiness is {ready} of 100.'
+            elif hard:
+                reason = hard[1]
             elif tired:
                 reason = f"Your form is {form['form']:+.0f}: your load of the last 7 days is much higher than usual."
             else:
                 continue
-            to = _free_day(rows, today + timedelta(days=1), 4, w['id']) if w['important'] else None
+            to = _free_day(rows, max(today + timedelta(days=1), rested), 4, w['id']) if w['important'] else None
             out.append({'id': w['id'], 'title': w['title'], 'reason': reason, 'action': 'move' if to else 'ease', 'to': to,
                         'text': 'Move this workout to a day with more time to recover.' if to else 'Do an easy session today.'})
         elif w['status'] == 'missed' and w['important'] and fresh and not (pause and w['planId'] == p['id']):
-            to = _free_day(rows, today, 5, w['id'])
+            to = _free_day(rows, max(today, rested) if w['hard'] else today, 5, w['id'])
             if to:
                 out.append({'id': w['id'], 'title': w['title'], 'action': 'move', 'to': to, 'reason': 'You did not do this important workout.',
                             'text': 'Move it to the next day that has space for it.'})

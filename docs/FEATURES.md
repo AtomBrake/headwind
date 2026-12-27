@@ -610,11 +610,18 @@ Each badge has a link to the activity that got it. Indoor rides and runs count f
 - The plan is a draft until you select **Use this plan**. You can ask for changes in words. You can have one active plan.
 - Headwind examines each plan. If a plan is not correct, Headwind asks the AI again one time. It never saves a defective plan.
 
-**Suggestions.** Headwind can suggest a change at the top of the calendar. It does this for a difficult workout of today, if your readiness is low or your fatigue is high. It also does this for an important workout that you missed. Each suggestion shows its reason. If you adapt well to your plan, Headwind suggests more load. Nothing changes until you accept it, and the page of the workout has **Undo the change**. These suggestions use fixed rules, and send nothing to an AI.
+**Suggestions.** Headwind can suggest a change at the top of the calendar. It does this for a difficult workout of today, if your readiness is low, your fatigue is high, or you did hard training yesterday or today that was not in the plan. It also does this for an important workout that you missed. Each suggestion shows its reason. If you adapt well to your plan, Headwind suggests more load. Nothing changes until you accept it, and the page of the workout has **Undo the change**. These suggestions use fixed rules, and send nothing to an AI.
 
 - **More load** makes the steady parts of your workouts of the next 7 days approximately 10% longer. Repeats, hard workouts and strength exercises do not change.
 - You get this suggestion a maximum of one time in two weeks. You must do a minimum of 90% of the workouts of the last two weeks, and not be tired.
 - You do not get it if an event is less than two weeks away, or if the plan has an easy week next. The workouts stay below the hours that you set for the plan.
+
+**Training in other sports.** Your plan takes all your sports into account. For example, you have a plan for running, and you do a hard mountain bike ride. If you have a hard run on the next day, Headwind suggests that you move it or make it easier. Training is hard in one of these conditions:
+
+- Its load is 40 or more, and its intensity is approximately 85% of your threshold or more. Headwind must know your power, your heart rate or the pace of a run for this.
+- The load of the day is 100 or more, and also 2.5 times your usual day or more.
+
+A planned workout that you do as planned does not cause this suggestion. The plan also shows your other training of this week, with its load. The iPhone and Android apps show it above the workouts of the week.
 
 **After a break.** If you do no training for a week or more, for example because you are ill, Headwind suggests that the AI writes the remaining workouts again. It looks only at the sports of your plan. The new workouts start easy, and the name and the goals of the plan stay. **Go back to the workouts from before** on the page of the plan puts the old workouts back.
 

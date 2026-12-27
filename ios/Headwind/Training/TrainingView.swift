@@ -156,6 +156,7 @@ private struct WeekCard: View {
                     Text("Load \(week.doneLoad.map { "\(Units.whole($0)) of " } ?? "")\(Units.whole(week.plannedLoad))").font(.footnote)
                 }
                 .foregroundStyle(.secondary)
+                if let other = week.other { Text(other).font(.footnote).foregroundStyle(.secondary) }
                 ForEach(week.workouts) { workout in
                     NavigationLink(value: workout.id) { WorkoutRow(workout: workout, isToday: workout.day == today) }
                         .buttonStyle(.plain)
