@@ -1,4 +1,5 @@
-// While the AI writes a plan: open the plan when it's there, or load the page again, which then says what went wrong.
+// While the AI writes a plan, or the workouts of the Workout builder: open the plan when it's there, or load the page again, which then shows the
+// workouts or says what went wrong.
 (function () {
   let plan = null;
   followJob(document.getElementById('planJob').dataset.job, () => {}, state => {
