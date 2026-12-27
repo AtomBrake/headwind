@@ -41,6 +41,10 @@
 - **A moving picture of each exercise.** The page of a workout and the Workout builder now show how to do all 132 exercises, adjacent to the description. Tap a picture to stop it.
   - Headwind draws the pictures itself. They need no internet connection, and they use the colours of your theme.
   - Apps can get them from the new `GET /api/v1/exercises` (API 38).
+- **Change many activities to their other recording.** Before, you could do this only on the page of each activity. On the Activities page, use **Select**, and then **Use the other recording**. It works for all sports, for example for rides with incorrect power in one of the recordings.
+  - Headwind calculates the best times and the segment times again. It does more than 10 activities in the background.
+  - Headwind keeps the current recordings, so you can change back in the same way.
+  - An activity with no other recording, or with more than one, does not change. The message tells you how many.
 - **The form for a workout suggests the names of exercises.** The page of the workout then shows how to do them.
 - **Training plans for the route of your event.** When you make a plan, you can give the GPX file of the event or a saved route, the date, and the address of its website. It works for all sports with a route.
   - Headwind finds the distance, the climb, the descent and the largest climbs in the route. You can correct them and describe the terrain and the surface.

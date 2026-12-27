@@ -363,6 +363,7 @@ Headwind keeps the better recording. If the distance or the time of that recordi
 - If there is none, and the activity was deleted in Garmin, its other recording comes back as an activity. If you delete the activity, the other recordings go into **Recently deleted** with it. They come back if you restore it.
 - **Different gear.** An example is a Garmin ride on your default bike, with a Strava copy that names the bike that you used. The activity, the dashboard and **Gear → Gear to check** tell you, thus you can select the correct bike.
 - **Different sports.** An example is a Garmin ride that is saved as a usual ride, with a Strava copy that is an e-bike ride. The activity, the dashboard and **To review** tell you. Take the sport of the other recording, or keep the current sport. You can do this for one activity, or for all activities with the same difference.
+- **Use that recording instead** on the page of the activity changes to the recording that was put aside. To change many activities, for example rides with incorrect power, use **Select** on the Activities page, and then **Use the other recording**. Headwind puts the current recordings aside, so you can change back in the same way.
 - The activity has a link to the recording that was put aside. You can see that recording alone, or the two recordings adjacent to each other with their numbers, their tracks on one map, and their charts on the same clock. When you point at a chart, all the charts show the values of the two recordings at that minute, and the map marks the location of each recording. When you point at a track, the charts do the same.
 
 ### Start times where each activity happened
@@ -375,7 +376,7 @@ This page has all activities of all years in one table, with 25, 50, 100 or 250 
 - **Sort.** Click a heading to sort the full list by it. Click it again for the opposite sequence.
 - **Search.**
 - **Sport filter.** There is a chip for each family. Its checkbox selects or clears all of its sports. Its ▾ lists the sports in the family, and your changes apply when the menu closes. **Only runs**, **Only water sports** and equivalent items show only that family.
-- **Select** bar. You can change many activities at the same time: delete, change the type, set the gear, mark as commutes or uplift days, rename, or download as GPX or TCX files. A slow change to more than 10 activities runs in the background. Its progress shows at the top of each page.
+- **Select** bar. You can change many activities at the same time: delete, change the type, set the gear, mark as commutes or uplift days, rename, use the other recording, or download as GPX or TCX files. A slow change to more than 10 activities runs in the background. Its progress shows at the top of each page.
 - **More filters** selects activities by these conditions:
   - With or without measured power, heart rate, cadence or a GPS track. Measured power comes from a device, such as a power meter, a smart trainer or a watch. An average power that Strava estimates does not count.
   - Indoors or outdoors, or by Zwift world.
