@@ -193,6 +193,8 @@ def _mqtt_heartbeat(app):
                 get_db().commit()
                 from services.mqtt import push_update
                 push_update(background=True)
+                from services import ha_statistics
+                ha_statistics.clear_gone(get_db())            # what goals and challenges that have gone left in Home Assistant, if Settings says so
                 from services import live
                 live.announce()                               # the live-ride entities exist from the start (idle), so the Live card can be shown before a first ride
                 from services.homeassistant import import_rider, sync_if_due, sync_weather_if_due

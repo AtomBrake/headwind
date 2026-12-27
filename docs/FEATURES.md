@@ -1195,7 +1195,7 @@ The prompt includes:
 There are ten personalities, and one of them is very rude. You can also set your own coaching goals. **Analyse New Activities** writes the notes for each new activity of your selected sports when it arrives. The iPhone and Android apps show the notes on the page of the activity. There, you can also write the notes, or write them again.
 
 ### Home Assistant / MQTT
-There are sensors for rides, all sports, recovery, nutrition, hydration and weight, and one for each goal and challenge. Home Assistant finds them automatically. There are also notifications and dashboards.
+There are sensors for rides, all sports, recovery, nutrition, hydration and weight, and one for each goal and challenge. Home Assistant finds them automatically. There are also notifications and dashboards. Headwind can also delete the [old statistics](INTEGRATIONS.md#home-assistant--mqtt) that goals and challenges leave in Home Assistant.
 
 ### Notifications
 Notifications go through the companion app of Home Assistant or through [ntfy](https://ntfy.sh). You get one when:

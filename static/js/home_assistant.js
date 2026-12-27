@@ -153,3 +153,50 @@ async function runSync(days) {
 }
 $('haSync').onclick = () => runSync();
 $('haSync10').onclick = () => runSync(10);
+
+// ── Old statistics: what goals and challenges that have gone left in Home Assistant ──
+async function postJson(path, body) {
+  try {
+    const r = await fetch('/settings/home-assistant' + path, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    const d = await r.json().catch(() => ({error:'Bad response'}));
+    return {ok: r.ok, d};
+  } catch (e) { return {ok: false, d: {error: 'The request failed'}}; }
+}
+const pickedStats = () => [...document.querySelectorAll('#haStatsList input:checked')].map(i => i.value);
+
+$('haStatsAuto').onchange = async ev => {
+  const box = ev.target;
+  const {ok, d} = await postJson('/statistics/automatic', {on: box.checked});
+  if (!ok) box.checked = !box.checked;
+  say('haStatsStatus', ok ? '✓ Saved' : '✗ Could not save: ' + d.error, ok);
+};
+
+$('haStatsFind').onclick = async () => {
+  say('haStatsStatus', 'Asking Home Assistant…');
+  $('haStatsList').innerHTML = '';
+  $('haStatsDelete').hidden = true;
+  $('haStatsFind').disabled = true;
+  const {ok, d} = await postJson('/statistics', {});
+  $('haStatsFind').disabled = false;
+  if (!ok) { say('haStatsStatus', '✗ ' + d.error, false); return; }
+  if (!d.found.length) { say('haStatsStatus', '✓ There are no old statistics from goals or challenges.', true); return; }
+  say('haStatsStatus', 'These have no sensor now. Clear the ones that you want to keep.');
+  $('haStatsList').innerHTML = d.found.map(f => `
+    <label class="check mt-2"><input type="checkbox" value="${esc(f.id)}" ${f.off ? '' : 'checked'}> <span style="overflow-wrap:anywhere;">${esc(f.id)}${
+      f.off ? ' <span class="hint">(you turned this feature off; the sensor can come back)</span>' : ''}</span></label>`).join('');
+  $('haStatsDelete').hidden = false;
+};
+
+$('haStatsDelete').onclick = async () => {
+  const ids = pickedStats();
+  if (!ids.length) { say('haStatsStatus', 'Select a minimum of one.', false); return; }
+  if (!confirm(`Delete the long-term statistics of ${ids.length} old sensor${ids.length === 1 ? '' : 's'} in Home Assistant? Your activities, goals and challenges in Headwind stay. You cannot undo this.`)) return;
+  $('haStatsDelete').disabled = true;
+  say('haStatsStatus', 'Deleting…');
+  const {ok, d} = await postJson('/statistics/delete', {ids});
+  $('haStatsDelete').disabled = false;
+  if (!ok) { say('haStatsStatus', '✗ ' + d.error, false); return; }
+  document.querySelectorAll('#haStatsList input').forEach(i => { if (d.deleted.includes(i.value)) i.closest('label').remove(); });
+  $('haStatsDelete').hidden = !$('haStatsList').querySelector('input');
+  say('haStatsStatus', `✓ Deleted the statistics of ${d.deleted.length} sensor${d.deleted.length === 1 ? '' : 's'}`, true);
+};
