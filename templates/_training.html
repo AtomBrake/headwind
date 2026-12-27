@@ -46,9 +46,22 @@
 <span class="workout-status is-{{ w.status }}">{{ {'done': 'Done', 'partly': 'Partly done', 'missed': 'Missed', 'skipped': 'Skipped', 'today': 'Today', 'planned': 'Planned'}[w.status] }}</span>
 {% endmacro %}
 
-{% macro plan_job(job, title='The AI writes your plan.') %}
-<div class="card mb-4" id="planJob" data-job="{{ job }}" role="status"><strong>{{ title }}</strong>
-  <p class="hint m-0 mt-1">This can take some minutes. You can leave this page, and the work continues.</p></div>
+{# While the AI works (static/js/training_plan.js). job: plan_progress.waiting(). after: where the end shows, for an athlete who leaves the page. #}
+{% macro plan_job(job, title='The AI writes your plan.', after='The top of each page then shows when your plan is ready.') %}
+<div class="card mb-4" id="planJob" data-job="{{ job.id }}" data-secs="{{ job.secs }}">
+  <div class="working-head"><strong>{{ title }}</strong><span class="hint" data-clock title="Time since the start"></span></div>
+  <div class="working-bar mt-2" aria-hidden="true"><span></span></div>
+  <p class="m-0 mt-2" role="status" data-step>{{ job.step }}</p>
+  <p class="hint m-0 mt-1">This can take some minutes. You can leave this page, and the work continues.{% if after %} {{ after }}{% endif %}</p></div>
+{% endmacro %}
+
+{# The way to a first plan (services/plan_progress.start) #}
+{% macro plan_start(s) %}
+<div class="plan-start">
+  <h3 class="m-0 text-lg">{{ s.title }}</h3>
+  <p class="m-0 mt-1">{{ s.text }}</p>
+  <div class="form-actions mt-3">{% for a in s.actions %}<a class="btn {{ 'btn-primary' if loop.first else 'btn-secondary' }}" href="{{ a.url }}">{{ a.label }}</a>{% endfor %}</div>
+</div>
 {% endmacro %}
 
 {% macro plan_progress(p, g) %}

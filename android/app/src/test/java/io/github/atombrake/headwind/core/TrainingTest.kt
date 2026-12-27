@@ -57,6 +57,10 @@ class TrainingTest {
         assertTrue(goals[0].lines[0].label == "Predicted time" && goals[1].lines[0].hint == null)
         val pending = page("training_pending")
         assertTrue(pending.pending && pending.form == null && pending.workouts.size == 4)
+        assertNull(page.start)
+        assertEquals(listOf("/training/plan", "/training/builder"), pending.start?.actions?.map { it.url })
+        assertTrue(page.coming.isNotEmpty() && page.coming.all { it.day == page.today && !it.skipped })
+        assertTrue(page.copy(today = "2099-01-01").coming.isEmpty())
         assertEquals(listOf("+3", "0", "-3"), listOf(3.0, 0.0, -3.0).map(::signed))
     }
 
