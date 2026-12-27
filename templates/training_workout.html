@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from '_training.html' import workout_steps, workout_status %}
+{% from '_training.html' import workout_steps, workout_status, exercise_guide %}
 {% block title %}{{ w.title }}{% endblock %}
 {% block page_title %}{{ w.icon }} {{ w.title }}{% endblock %}
 {% block parent %}{% if plan and plan.state != 'active' %}<a href="{{ url_for('training.plan', pid=plan.id) }}">{{ plan.name }}</a>{% else %}<a href="{{ url_for('training.index', month=w.day[:7]) }}">Training</a>{% endif %}{% endblock %}
@@ -23,6 +23,19 @@
   <div class="card-title">Steps</div>
   {{ workout_steps(steps) }}
 </div>
+{% if can_rate %}
+<form class="card mb-4" id="feel" method="POST" action="{{ url_for('training.workout_done', wid=w.id) }}">
+  <div class="card-title">{{ 'How was it?' if w.activity else 'Did you do it? How was it?' }}</div>
+  <div class="feel-buttons">{% for k, label in feels.items() %}<button class="btn btn-secondary{{ ' active' if w.feel == k }}" type="submit" name="feel" value="{{ k }}"{% if w.feel == k %} aria-pressed="true"{% endif %}>{{ label }}</button>{% endfor %}</div>
+  <p class="hint m-0 mt-2">{% if not w.activity %}This adds an activity with the planned time. If your watch or phone recorded the workout, wait until the recording is here. {% endif %}{% if w.routineId %}Your answer changes the next workouts of your routine.{% endif %}</p>
+</form>
+{% endif %}
+{% if guide %}
+<div class="card mb-4">
+  <div class="card-title">How to do the exercises</div>
+  {{ exercise_guide(guide, w.id if can_swap else none) }}
+</div>
+{% endif %}
 {% if w.activity %}
 <div class="card mb-4">
   <div class="card-title">What you did</div>
