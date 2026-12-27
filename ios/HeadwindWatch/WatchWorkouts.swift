@@ -144,6 +144,7 @@ struct WorkoutStepPage: View {
             }
         }
         .scenePadding(.horizontal)
+        .padding(.bottom, 12)   // the dots of the pages are there, and would cover the lowest line
     }
 
     /// "Set 2 of 3 · usual time 0:24".
