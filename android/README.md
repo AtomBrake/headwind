@@ -37,6 +37,7 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | What the last weigh-in means, on the weight trend | ✓ | |
 | Overview: week, month, year and all time for each sport group, 12-week chart, latest recovery | ✓ | ✓ |
 | Readiness and the vitals in the night, on Overview | ✓ | ✓ |
+| Training on Today: the next workouts and the plan, or the buttons to make one on the web | ✓ | ✓ |
 | Training: the form, suggestions and planned workouts, and a workout step by step in a recording (on Android, heart rate and power targets show without your reading, because the app has no sensors yet) | ✓ | ✓ |
 | Share on an activity: a link that any person can open, or the GPX file; the current links, to send again or switch off | ✓ | ✓ |
 | Share on a saved route | ✓ | ✓ |

@@ -394,6 +394,20 @@ struct TrainingPage: Codable, Sendable, Equatable {
         }
     }
 
+    /// The way to a plan when there is none (plan_progress.start). url is a path of the web.
+    struct Start: Codable, Sendable, Equatable {
+        struct Action: Codable, Sendable, Equatable {
+            var label: String
+            var url: String
+        }
+
+        /// new, writing, draft or failed.
+        var state: String
+        var title: String
+        var text: String
+        var actions: [Action]
+    }
+
     struct Suggestion: Codable, Sendable, Equatable, Identifiable {
         var id: Int
         var title: String
@@ -420,10 +434,19 @@ struct TrainingPage: Codable, Sendable, Equatable {
     var today: String
     var form: Form?
     var plan: Plan?
+    /// nil with a plan. From api 38.
+    var start: Start?
     var suggestions: [Suggestion]
     var weeks: [Week]
 
     var workouts: [PlannedWorkout] { weeks.flatMap(\.workouts) }
+
+    /// The workouts of today, else of the first day after it that has one, without the skipped ones.
+    var coming: [PlannedWorkout] {
+        let next = workouts.filter { $0.day >= today && !$0.skipped }
+        let first = next.map(\.day).min()
+        return next.filter { $0.day == first }
+    }
 
     func workout(_ id: Int) -> PlannedWorkout? { workouts.first { $0.id == id } }
 

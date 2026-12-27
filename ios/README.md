@@ -13,6 +13,7 @@ Today shows:
 - Your weight and its trend. Tap it for the weight trend: a chart from a week to all time, with your weigh-ins, the goal and the change in a week. It also tells you what the last weigh-in means.
 - The food diary by meal, for today or any other day. You can add, change and delete entries (recent foods, Go-Tos, saved meals, My Foods, search, barcode, a drink, by hand). It has **Copy yd** and **Save as meal**, and one tap adds water.
 - The other activities of today, with their own icons.
+- Training: the next workouts and the plan. Without a plan, it has the buttons to make one, which open the web (`TrainingTodayCard`).
 
 Endpoints:
 
