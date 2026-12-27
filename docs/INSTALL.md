@@ -194,6 +194,7 @@ Upgrades, backups and settings are separate for each Headwind. To upgrade, run `
 - **Auto-import folder** (`HEADWIND_IMPORT_DIR`): use a different folder for each Headwind. If they share a folder, the first Headwind that reads a file moves it, and the other does not see it. If neither can move files out of the folder, the two import all the files.
 - **Sign-in cookies:** a browser sends the cookies of a machine to all its ports. Thus each Headwind also receives the sign-in cookie of the other, but it cannot use it. Each cookie has a different name, and the key of its own Headwind signs it. Only the person who operates the machine could see it, and that person has the two data folders. To keep the cookies fully separate, use a different hostname for each Headwind, for example the hostname of its tunnel.
 - **Memory:** each Headwind uses its own memory, approximately 120 MB for each web worker. On a small Raspberry Pi, set `WEB_WORKERS=1` in each `.env`.
+- **Route planner:** one BRouter is sufficient for the two ([One BRouter for more than one Headwind](#one-brouter-for-more-than-one-headwind)).
 - **Cloudflare Tunnel:** give the second Headwind a different tunnel, hostname and token, in its own `.env`. Change the two `container_name` lines in its compose file to `headwind-sam` and `headwind-sam-cloudflared`. Set its hostname to point to `headwind-sam:5001` ([Cloudflare Tunnel](REMOTE-ACCESS.md#recommended-cloudflare-tunnel)).
 - **Docker Desktop without Compose:** run the image a second time with a different container name (`headwind-sam`), a different host port (`5002`) and two different folders.
 
@@ -205,21 +206,83 @@ Deploy Headwind as a stack, with the Compose file from this repository. Set `SEC
 
 The route planner needs a second container to follow roads and paths. This container runs [BRouter](https://github.com/abrensch/brouter), which finds routes on your own server. Without it, the planner joins your waypoints with straight lines.
 
-1. Make sure that your `docker-compose.yml` has the `brouter` service. If it does not, get the current file from this repository, and make your own changes in it again.
-2. Add these two lines to the `.env` file adjacent to it:
+1. Open your Compose file (`docker-compose.yml` or `compose.yaml`). Add one line to your `headwind` service, and add the `brouter` service below it:
+
+   ```yaml
+   services:
+     headwind:
+       # Keep all your other lines.
+       environment:
+         - BROUTER_URL=http://brouter:17777   # add this line
+
+     brouter:                                 # add this service
+       image: ghcr.io/abrensch/brouter:v1.7.11
+       volumes:
+         - ./data/brouter/segments4:/segments4:ro
+       environment:
+         - CUSTOMPROFILESPATH=../customprofiles
+       restart: unless-stopped
    ```
-   COMPOSE_PROFILES=planner
-   BROUTER_URL=http://brouter:17777
-   ```
-3. Run `docker compose up -d`.
-4. Open **Route planner** in Headwind and click two places on the map. Headwind asks to download the map of that area. Press **Download the map**.
+
+   If the `/data` folder of your Headwind is not `./data`, change `./data` in the `brouter` service to that folder.
+2. Run `docker compose up -d`.
+3. Open **Route planner** in Headwind and click two places on the map. Headwind asks to download the map of that area. Press **Download the map**.
+
+**If you use the Compose file from this repository,** do not add the lines above. The [full example](../docker-compose.yml) already contains them, but `brouter` is off. To turn it on, add these two lines to the `.env` file adjacent to it. Then do steps 2 and 3.
+
+```
+COMPOSE_PROFILES=planner
+BROUTER_URL=http://brouter:17777
+```
+
+Some facts about BRouter:
 
 - BRouter used approximately 100 MB of memory in a test. It runs on a Raspberry Pi, but long routes take more time there.
 - The map comes in squares of 5° from brouter.de. A square is usually less than 150 MB. Most of England and Wales is in one square.
 - The map files are in `data/brouter`. A backup does not contain them, because you can download them again.
 - brouter.de makes new map files from OpenStreetMap each week. To get them, open **Where you can go** in the planner and press **Update the map**.
-- To turn the planner off, remove the two lines from `.env`. Then run `docker compose up -d` and `docker compose rm -sf brouter`. The second command is necessary, because the first does not stop BRouter. Your saved routes stay.
+- To turn the planner off, remove the lines that you added. Then run `docker compose up -d --remove-orphans`. If you used the two lines in `.env`, also run `docker compose rm -sf brouter`, because the first command does not stop BRouter. Your saved routes stay.
 - If you run BRouter in a different way, set `BROUTER_URL` to its address. Let it read the map files from `data/brouter/segments4`, or put your own files into it. It must accept profiles through HTTP, because Headwind sends its own.
+
+### One BRouter for more than one Headwind
+
+One BRouter is sufficient for all the Headwinds on the same machine. Add the `brouter` service one time only. Each Headwind needs `BROUTER_URL`, and all must use the same map files.
+
+**If the Headwinds are in one Compose file,** add two lines to the second one. Its own data stays in its own folder:
+
+```yaml
+  headwind-sam:
+    # Keep all your other lines.
+    volumes:
+      - ./data-sam:/data
+      - ./data/brouter:/data/brouter         # add this line: the map files of the first Headwind
+    environment:
+      - BROUTER_URL=http://brouter:17777     # add this line
+```
+
+Without the line for the map files, the second Headwind downloads maps to a folder that BRouter does not read. It then asks for the same map again.
+
+**If each Headwind has its own folder,** as in [A Headwind for a second person](#a-headwind-for-a-second-person), the containers are on different networks. In this example, the folders `headwind` and `headwind-sam` are adjacent:
+
+1. In the Compose file in `headwind-sam`, add `- ../headwind/data/brouter:/data/brouter` below `volumes:`.
+2. In the `.env` file in `headwind-sam`, add `BROUTER_URL=http://brouter:17777`. Do not add `COMPOSE_PROFILES`, because that starts a second BRouter.
+3. Run `docker compose up -d` in `headwind-sam`.
+4. In the Compose file in `headwind`, connect `brouter` to the network of the second Headwind:
+
+   ```yaml
+     brouter:
+       # Keep all your other lines.
+       networks: [default, sam]
+
+   networks:
+     sam:
+       external: true
+       name: headwind-sam_default
+   ```
+
+5. Run `docker compose up -d` in `headwind`.
+
+BRouter finds one route at a time. If two Headwinds ask at the same moment, BRouter can stop a long search. Headwind then says that there is no way between two waypoints. Wait some seconds, and move one of the waypoints to try again. Do not download the same map from two Headwinds at the same time.
 
 ## The setup wizard
 
