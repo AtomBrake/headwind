@@ -207,6 +207,19 @@
     <span id="mqttStatus" class="text-sm" style="color:var(--text-muted);"></span>
   </div>
 </form>
+
+<!-- What goals and challenges that have gone left in Home Assistant (services/ha_statistics.py) -->
+<div class="card" id="ha-statistics">
+  <div class="card-title">Old statistics</div>
+  <p class="hint mb-3">When a goal or a challenge goes, Headwind removes its sensors. Home Assistant keeps their long-term statistics, and shows an
+    error for each one in <b>Developer tools &rarr; Statistics</b>. Headwind can delete them there. It uses the connection at the top of this page, and
+    the token must be from an administrator account.</p>
+  <label class="check mb-3"><input type="checkbox" id="haStatsAuto" {{ 'checked' if clear_stats }}> Delete them automatically when a goal or a challenge goes</label>
+  <button type="button" class="btn btn-secondary" id="haStatsFind" style="width:100%;">Find old statistics</button>
+  <div class="ha-status mt-2" id="haStatsStatus"></div>
+  <div id="haStatsList"></div>
+  <button type="button" class="btn btn-danger-quiet mt-2" id="haStatsDelete" style="width:100%;" hidden>Delete the selected statistics</button>
+</div>
 {% endblock %}
 
 {% block page_scripts %}

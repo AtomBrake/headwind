@@ -5,6 +5,10 @@
 ## [Unreleased]
 
 ### Added
+- **Delete the old statistics of goals and challenges in Home Assistant.** When a goal or a challenge goes, Home Assistant keeps its long-term statistics and shows an error for each one. **Settings → Home Assistant → Old statistics** lists them, and deletes the ones that you select.
+  - **Delete them automatically when a goal or a challenge goes** does this for you. It is off until you select it, because you cannot undo it.
+  - It needs the URL and a token of Home Assistant on the same page. The token must be from an administrator account.
+  - Database step 81 adds `Settings.haClearStats`.
 - **A Workout builder, for strength, calisthenics and flexibility.** It is on the **Training** page. Tell Headwind your goals, your equipment, your experience, your days and your time. It then makes the workouts and puts them on your calendar. It uses fixed rules, so it needs no AI and sends no data.
   - It works with your body weight only, with weights, or with the two together. You can train each day: the muscles change from day to day, and some days are for mobility.
   - Each workout has a warm-up, exercises with sets, repetitions and rests, and stretches. The page of the workout tells you how to do each exercise. You can replace an exercise that you do not want.
