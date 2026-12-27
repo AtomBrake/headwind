@@ -2,6 +2,13 @@
 
 <!-- Write new entries in Simplified Technical English (docs/WRITING.md). Do not change the entries of released versions. -->
 
+## [Unreleased]
+
+### Changed
+- **You can see why Settings has a number.** The number is the count of start-up repairs that you have not seen. These are corrections that Headwind makes to your saved data after an update.
+  - In Settings, **Status and logs** now has the same number, for example **1 new**. On that page, each repair that you have not seen has the label **New**.
+  - **See what changed** in the notice now opens the list of repairs, and not the top of the page. The number goes when you open the page.
+
 ## [1.0.0-beta.6] - 2026-12-27
 
 ### TL;DR
