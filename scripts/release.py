@@ -1,7 +1,7 @@
 """Cut a release, or promote a beta to stable (docs/RELEASING.md says when and why; this is how).
 
-    python3 scripts/release.py cut [<version>] [--dry-run] [--no-ci-check]
-    python3 scripts/release.py cut [<version>] --from <commit> [--dry-run] [--no-ci-check]
+    python3 scripts/release.py cut [<version>] [--dry-run] [--no-ci-check] [--old-screenshots]
+    python3 scripts/release.py cut [<version>] --from <commit> [--dry-run] [--no-ci-check] [--old-screenshots]
     python3 scripts/release.py promote [--dry-run] [--early]
 
 cut, on dev: a beta from dev's head. Run it in a clean checkout of dev that matches origin/dev. It checks that tests.yml passed on that
@@ -21,6 +21,10 @@ promote, on dev: the beta that main holds becomes the stable of the same number 
 worktree of main it drops the suffix from version.py, adds a CHANGELOG section that gathers the betas' entries since the last stable,
 commits "Release <version>", pushes main and the tag, then merges main into dev, so the next cut can fast-forward main again. It refuses a
 beta that has been out less than a week unless --early (the rule in docs/RELEASING.md).
+
+A beta must have a TL;DR at the top of its CHANGELOG section, and pictures in docs/screenshots that somebody took and looked at after the last
+release and after the last change to a page (scripts/screenshots.py --checked). cut refuses without them. --old-screenshots releases with the
+pictures as they are: only if Tom says so. With --from, the TL;DR is the one in dev, and the pictures are those of the commit.
 
 --dry-run does every check and shows what it would change, and pushes nothing.
 
@@ -42,6 +46,9 @@ from services import versions  # noqa: E402
 REPO = 'AtomBrake/headwind'
 SOAK_DAYS = 7
 ZWIFT_ROUTES = 'services/zwift_data/routes.json'
+SCREENSHOTS = 'docs/screenshots/checked.json'      # written by scripts/screenshots.py --checked
+PAGES = ('templates', 'static')                    # what the pictures show
+TLDR = 'TL;DR'
 UNRELEASED = re.compile(r'^## \[Unreleased\][^\n]*\n', re.M)
 VERSION_LINE = re.compile(r'^__version__ = "[^"]*"$', re.M)
 
@@ -135,6 +142,23 @@ def split_unreleased(dev_log, from_log, version, day):
     return dev_log[:start] + unreleased + f'## [{version}] - {day}\n' + released_body + dev_log[end:]
 
 
+def tldr(changelog):
+    """The TL;DR of the Unreleased section, as its lines. Refused if it isn't there, is empty, or isn't the first thing in the section."""
+    body = _unreleased(changelog)[2]
+    m = re.match(rf'\s*### {re.escape(TLDR)}[ \t]*\n(.*?)(?=^### |\Z)', body, re.M | re.S)
+    if not m or not re.search(r'^- \S', m[1], re.M):
+        raise Refused(f'the ## [Unreleased] section of CHANGELOG.md does not start with a ### {TLDR}: write a short overview of the new features and '
+                      'changes there first (docs/RELEASING.md)')
+    return m[1].strip()
+
+
+def with_tldr(changelog, text):
+    """The CHANGELOG with this TL;DR at the top of its Unreleased section, in place of one that is there."""
+    start, end, body = _unreleased(changelog)
+    body = re.sub(rf'\A\s*### {re.escape(TLDR)}[ \t]*\n.*?(?=^### |\Z)', '', body, flags=re.M | re.S)
+    return changelog[:start] + f'## [Unreleased]\n\n### {TLDR}\n{text}\n\n' + body.lstrip('\n') + changelog[end:]
+
+
 def set_version(source, version):
     if not VERSION_LINE.search(source):
         raise Refused('version.py has no __version__ line')
@@ -175,6 +199,8 @@ def stable_section(changelog, stable, day, steps_before=None, steps_now=None):
     links = ', '.join(f'[{v}](https://github.com/{REPO}/releases/tag/v{v})' for v in reversed(betas))
     out = [f'## [{stable}] - {day}', '',
            f'The same code as {betas[0]}, after it ran as a beta. Everything since the last stable, from the betas: {links}.', '']
+    if groups.get(TLDR):
+        out += [f'### {TLDR}', *groups.pop(TLDR), '']
     if steps_before is not None and steps_now is not None and steps_now > steps_before:
         out += ['### Database', f'- **Database steps {steps_before + 1} to {steps_now}.** Headwind changes the database the first time it starts '
                 f'on this version, and an older version won\'t open it afterwards (`SchemaTooNew`). Keep a backup from before the upgrade.', '']
@@ -219,6 +245,22 @@ def tests_passed(sha):
     raise Refused(f'tests.yml has not passed on {sha[:7]} ({", ".join(x for x in runs if x) or "no run yet"}): wait for it, or fix it')
 
 
+def screenshots_checked(sha, current):
+    """Refused unless somebody made the pictures of the docs for this release: after the last one (current), and with the pages of this commit."""
+    how = 'Do the screenshots step of docs/RELEASING.md, or use --old-screenshots if Tom says so.'
+    try:
+        checked = json.loads(git('show', f'{sha}:{SCREENSHOTS}', check=False) or 'null')
+        after, commit, pages = checked['after'], checked['commit'], checked['pages']
+    except (ValueError, TypeError, KeyError):
+        raise Refused(f'nobody checked the pictures in docs/screenshots yet. {how}') from None
+    if after != current:
+        raise Refused(f'the pictures in docs/screenshots are from before {current}. {how}')
+    if pages != {p: git('rev-parse', f'{sha}:{p}') for p in PAGES}:
+        changed = git('diff', '--name-only', commit, sha, '--', *PAGES, check=False).split()
+        raise Refused(f'pages changed after somebody checked the pictures in docs/screenshots ({", ".join(changed[:8]) or "the commit is not here"}'
+                      f'{" and more" if len(changed) > 8 else ""}). {how}')
+
+
 def zwift_routes_note(routes_json):
     """A line that says if the routes of Zwift in a release (the text of its routes.json, '' for a release with none) are the newest."""
     if not routes_json:
@@ -239,7 +281,14 @@ def _say(dry, what):
     print(('would ' if dry else '') + what)
 
 
-def cut(version=None, dry=False, ci=True):
+def _pictures(sha, current, wanted):
+    if wanted:
+        screenshots_checked(sha, current)
+    else:
+        print('OLD SCREENSHOTS: nobody checked the pictures in docs/screenshots for this release (--old-screenshots).')
+
+
+def cut(version=None, dry=False, ci=True, pictures=True):
     branch = git('rev-parse', '--abbrev-ref', 'HEAD')
     if branch != 'dev' and not branch.startswith('release/'):
         raise Refused(f'cut runs on dev (a beta) or a release/<x.y> branch (a fix), not {branch}')
@@ -263,7 +312,12 @@ def cut(version=None, dry=False, ci=True):
     if ci:
         tests_passed(git('rev-parse', 'HEAD'))
     with open(os.path.join(ROOT, 'CHANGELOG.md'), encoding='utf-8') as f:
-        log = name_unreleased(f.read(), version, date.today().isoformat())
+        log = f.read()
+    named = name_unreleased(log, version, date.today().isoformat())
+    if branch == 'dev':
+        print(f'{TLDR}:\n{tldr(log)}')
+        _pictures(git('rev-parse', 'HEAD'), current, pictures)
+    log = named
     vsrc = set_version(vsrc, version)
     print(zwift_routes_note(git('show', f'HEAD:{ZWIFT_ROUTES}', check=False)))
     _say(dry, f'release {version} from {branch} ({current} before)')
@@ -282,7 +336,7 @@ def cut(version=None, dry=False, ci=True):
     print(f'Pushed v{version}. docker.yml builds the images and then the GitHub Release: gh run watch -R {REPO}')
 
 
-def cut_from(commit, version=None, dry=False, ci=True):
+def cut_from(commit, version=None, dry=False, ci=True, pictures=True):
     git('fetch', 'origin', '--tags', '--prune')
     sha = git('rev-parse', '--verify', f'{commit}^{{commit}}')
     dev, main_head = git('rev-parse', 'origin/dev'), git('rev-parse', 'origin/main')
@@ -301,9 +355,14 @@ def cut_from(commit, version=None, dry=False, ci=True):
     if ci:
         tests_passed(sha)
     day = date.today().isoformat()
-    from_log = git('show', f'{sha}:CHANGELOG.md') + '\n'
+    from_log, dev_log = (git('show', f'{c}:CHANGELOG.md') + '\n' for c in (sha, dev))
+    name_unreleased(from_log, version, day)                       # refused if the commit has nothing to release
+    text = tldr(dev_log)
+    from_log = with_tldr(from_log, text)
     log = name_unreleased(from_log, version, day)
-    dev_log = split_unreleased(git('show', f'{dev}:CHANGELOG.md') + '\n', from_log, version, day)
+    dev_log = split_unreleased(dev_log, from_log, version, day)
+    print(f'{TLDR}:\n{text}')
+    _pictures(sha, current, pictures)
     print(zwift_routes_note(git('show', f'{sha}:{ZWIFT_ROUTES}', check=False)))
     _say(dry, f'release {version} from {sha[:7]} ({current} before)')
     print('Not in the release, and still in dev:')
@@ -412,14 +471,16 @@ def main(argv):
             raise SystemExit(__doc__)
     flags = {a for a in argv if a.startswith('--')}
     args = [a for a in argv if not a.startswith('--')]
-    unknown = flags - {'--dry-run', '--no-ci-check', '--early'}
+    unknown = flags - {'--dry-run', '--no-ci-check', '--early', '--old-screenshots'}
     if not args or args[0] not in ('cut', 'promote') or unknown:
         raise SystemExit(__doc__)
     try:
         if start:
-            cut_from(start, args[1] if len(args) > 1 else None, dry='--dry-run' in flags, ci='--no-ci-check' not in flags)
+            cut_from(start, args[1] if len(args) > 1 else None, dry='--dry-run' in flags, ci='--no-ci-check' not in flags,
+                pictures='--old-screenshots' not in flags)
         elif args[0] == 'cut':
-            cut(args[1] if len(args) > 1 else None, dry='--dry-run' in flags, ci='--no-ci-check' not in flags)
+            cut(args[1] if len(args) > 1 else None, dry='--dry-run' in flags, ci='--no-ci-check' not in flags,
+                pictures='--old-screenshots' not in flags)
         else:
             promote(dry='--dry-run' in flags, early='--early' in flags)
     except Refused as e:

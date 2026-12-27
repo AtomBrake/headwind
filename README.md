@@ -115,7 +115,7 @@ Headwind is a real application, and its maintainer uses it each day. Since the f
 
 ## A quick tour
 
-> All images show "Alex", the athlete in the [public demo](#public-demo). Alex is not a real person. The activities are generated, in four UK national parks. [Features](docs/FEATURES.md) describes each page in detail. [Every page and feature](docs/SCREENSHOTS.md) shows all 78 screens.
+> All images show "Alex", the athlete in the [public demo](#public-demo). Alex is not a real person. The activities are generated, in four UK national parks. [Features](docs/FEATURES.md) describes each page in detail. [Every page and feature](docs/SCREENSHOTS.md) shows each screen.
 
 <img src="docs/promo/riding-analytics.jpg" alt="Every activity, every place: maps, segments, best efforts and a heatmap of the lot" width="900">
 
@@ -190,6 +190,22 @@ It also shows your fitness, fatigue and form, your power curve, and your zones. 
 
 **Recovery** compares your HRV, resting heart rate and sleep with your own last 30 days, and gives a readiness figure from 0 to 100.
 
+<img src="docs/screenshots/training.jpg" alt="The Training page: the plan, your form and the calendar" width="900">
+
+**The Workout builder** asks for your goals, equipment, days and time, and puts the workouts on your calendar. A picture that moves shows how to do each exercise. [The Workout builder](docs/FEATURES.md#the-workout-builder) has the details.
+
+<img src="docs/screenshots/workout-builder-exercises.jpg" alt="A strength workout, with a picture and a description of each exercise" width="900">
+
+### Zwift
+A Zwift ride or run shows on the map of its own world. The **Zwift** page has all the routes and segments, with your best times and the number of laps. Headwind finds the times in your activities.
+
+<img src="docs/screenshots/zwift-route.jpg" alt="A Zwift route, with your best time and the map of its world" width="900">
+
+### Gallery
+Add photos and videos to an activity. The **Gallery** page shows them all, by month, with filters for the sport and the year.
+
+<img src="docs/screenshots/gallery.jpg" alt="The Gallery: photos by month" width="900">
+
 ### Nutrition and weight
 The food diary is fast to use:
 
@@ -250,7 +266,7 @@ To update, run `docker compose pull && docker compose up -d`.
 
 - [Install](docs/INSTALL.md): Windows, Mac, Raspberry Pi and Linux, the first start, image tags, a Headwind for a second person, and the setup wizard.
 - [Moving to Headwind](docs/MOVING.md): how to move from the original Headwind or the Windows app, and how to move an athlete to a different Headwind.
-- [Features](docs/FEATURES.md): each feature in detail, and the phone apps. [Every page and feature](docs/SCREENSHOTS.md) has screenshots of all 78 screens.
+- [Features](docs/FEATURES.md): each feature in detail, and the phone apps. [Every page and feature](docs/SCREENSHOTS.md) has a picture of each screen.
 - [Gear](docs/GEAR.md): bikes, shoes, parts and the service log.
 - [Configuration](docs/CONFIGURATION.md): environment variables, how to turn features off, and the contents of the data folder.
 - [Integrations](docs/INTEGRATIONS.md): Garmin Connect, Home Assistant and MQTT, AI coaching, friends and notifications.

@@ -49,6 +49,8 @@
   - Your server reads only public websites, and nothing in your home network.
 
 ### Changed
+- **Pictures of the new features in the documentation.** The [README](README.md), [Features](docs/FEATURES.md) and [Every page and feature](docs/SCREENSHOTS.md) now show the Workout builder, Training, Zwift and the Gallery. The parts about training have headings, so you can link to them.
+- **The notes of each release start with a short overview.** `### TL;DR` tells you what is new, before the full list. The release script refuses a release without it, or without new pictures ([Releasing](docs/RELEASING.md#before-every-release)).
 - **Clearer instructions for the route planner.** [docs/INSTALL.md](docs/INSTALL.md#route-planner) now shows the lines to add to your Compose file, with a link to the full example. It also tells you how two or more Headwinds on the same machine can use one BRouter.
 
 ### Fixed

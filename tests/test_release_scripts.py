@@ -2,6 +2,7 @@
 (scripts/github_release.py), and the checks and CHANGELOG changes of scripts/release.py. Only `cut --from` touches git, in repositories that
 the test makes. Nothing asks GitHub."""
 import importlib.util
+import json
 import subprocess
 from pathlib import Path
 
@@ -228,6 +229,25 @@ def test_later_entries_stay_unreleased():
                                   '- **New fix.**\n\n## [1.0.0-beta.2] - 2026-12-30\n')
 
 
+def test_the_tldr_is_the_first_thing_in_the_section():
+    text = '- **A map for each sport.**\n- Faster pages.'
+    log = release.with_tldr(LATER, text)
+    assert release.tldr(log) == text and log.index('### TL;DR') < log.index('### Added')
+    assert release.with_tldr(log, '- Other.') == release.with_tldr(LATER, '- Other.')          # in place of the one that is there
+    empty = LATER.replace('## [Unreleased]\n', '## [Unreleased]\n\n### TL;DR\n')
+    late = LATER.replace('## [1.0.0-beta.1]', '### TL;DR\n- Too late.\n\n## [1.0.0-beta.1]')
+    for wrong in (LATER, empty, late):
+        with pytest.raises(release.Refused, match='does not start with a ### TL;DR'):
+            release.tldr(wrong)
+
+
+def test_a_stable_starts_with_the_tldr_of_its_betas():
+    log = release.name_unreleased(release.with_tldr(LATER, '- **Short.**'), '1.0.0-beta.2', 'd')
+    section = release.stable_section(log, '1.0.0', '2027-01-01', 25, 27)
+    assert section.index('### TL;DR\n- **Short.**') < section.index('### Database') < section.index('### Added')
+    assert section.count('Short') == 1
+
+
 def test_no_unreleased_section_if_nothing_is_left():
     assert release.split_unreleased(EARLIER, EARLIER, '1.0.0-beta.2', 'd') == release.name_unreleased(EARLIER, '1.0.0-beta.2', 'd')
 
@@ -257,14 +277,26 @@ def repo(tmp_path, monkeypatch):
         git('add', '.')
         git('commit', '-q', '-m', message)
 
+    def look():
+        """The pictures are checked for the pages as they are now."""
+        pages = {p: git('rev-parse', f'HEAD:{p}') for p in release.PAGES}
+        (work / release.SCREENSHOTS).parent.mkdir(parents=True, exist_ok=True)
+        (work / release.SCREENSHOTS).write_text(json.dumps({'after': '1.0.0-beta.1', 'commit': git('rev-parse', 'HEAD'), 'pages': pages}), encoding='utf-8')
+        git('add', '.')
+        git('commit', '-q', '--amend', '--no-edit')
+
     git('config', 'core.autocrlf', 'false')
+    for page in release.PAGES:
+        (work / page).mkdir()
+        (work / page / 'a').write_text('1', encoding='utf-8')
     git('remote', 'add', 'origin', str(origin))
     commit('# Changelog\n\n## [1.0.0-beta.1] - 2026-12-10\n\n### Fixed\n- **Out already.**\n', 'a = 0\n', 'Release 1.0.0-beta.1')
     git('tag', 'v1.0.0-beta.1')
     git('push', '-q', 'origin', 'dev', 'dev:main', 'v1.0.0-beta.1')
     commit(EARLIER, 'a = 1\n', 'Old work')
+    look()
     git('branch', 'earlier')
-    commit(LATER, 'a = 2\n', 'New work')
+    commit(release.with_tldr(LATER, '- **The short text.**'), 'a = 2\n', 'New work')
     git('push', '-q', 'origin', 'dev')
     monkeypatch.setattr(release, 'ROOT', str(work))
     monkeypatch.setattr(release, 'zwift_routes_note', lambda text: 'routes')
@@ -275,7 +307,7 @@ def test_cut_from_an_earlier_commit(repo, capsys):
     before = repo('ls-remote', 'origin')
     release.main(['cut', '--from', 'earlier', '--dry-run', '--no-ci-check'])
     out = capsys.readouterr().out
-    assert 'would release 1.0.0-beta.2' in out and 'New work' in out and '**New feature.**' in out and 'Old feature' not in out
+    assert 'would release 1.0.0-beta.2' in out and 'The short text' in out and 'New work' in out and '**New feature.**' in out and 'Old feature' not in out
     assert repo('ls-remote', 'origin') == before                       # a dry run pushes nothing
 
     release.main(['cut', '--from', 'earlier', '--no-ci-check'])
@@ -283,10 +315,12 @@ def test_cut_from_an_earlier_commit(repo, capsys):
     assert repo('rev-parse', 'origin/main') == repo('rev-parse', 'v1.0.0-beta.2')
     assert repo('rev-parse', 'origin/main^') == repo('rev-parse', 'earlier')
     assert repo('show', 'origin/main:code.py') == 'a = 1' and repo('show', 'origin/dev:code.py') == 'a = 2'
-    assert 'New' not in repo('show', 'origin/main:CHANGELOG.md')
+    released = repo('show', 'origin/main:CHANGELOG.md')
+    assert 'New' not in released and released.index('The short text') < released.index('Old feature')
     assert '1.0.0-beta.2' in repo('show', 'origin/dev:version.py')
     log = repo('show', 'origin/dev:CHANGELOG.md')
-    assert log.index('**New feature.**') < log.index('## [1.0.0-beta.2]') < log.index('**Old feature.**')
+    assert log.index('**New feature.**') < log.index('## [1.0.0-beta.2]') < log.index('The short text') < log.index('**Old feature.**')
+    assert log.count('TL;DR') == 1
     repo('merge-base', '--is-ancestor', 'origin/main', 'origin/dev')   # so the next cut can fast-forward main
     assert repo('worktree', 'list').count('\n') == 0
 
@@ -296,6 +330,41 @@ def test_cut_from_refuses(repo, commit, why):
     repo('branch', 'side', repo('commit-tree', 'earlier^{tree}', '-p', 'earlier', '-m', 'Side'))
     with pytest.raises(SystemExit, match=why):
         release.main(['cut', '--from', commit, '--no-ci-check'])
+
+
+def test_cut_needs_the_pictures(repo, capsys):
+    root = Path(release.ROOT)
+    dry = ['cut', '--dry-run', '--no-ci-check']
+
+    def push(name, text):
+        (root / name).write_text(text, encoding='utf-8')
+        repo('add', '.')
+        repo('commit', '-q', '-m', name)
+        repo('push', '-q', 'origin', 'dev')
+
+    release.main(dry)
+    assert 'The short text' in capsys.readouterr().out
+    push('templates/new.html', 'x')                                    # a page that nobody looked at since
+    with pytest.raises(SystemExit, match='templates/new.html'):
+        release.main(dry)
+    release.main([*dry, '--old-screenshots'])
+    assert 'OLD SCREENSHOTS' in capsys.readouterr().out
+    push('version.py', '__version__ = "1.0.0-beta.2"\n')               # and checked for the release before this one
+    with pytest.raises(SystemExit, match='from before 1.0.0-beta.2'):
+        release.main(dry)
+    push(release.SCREENSHOTS, '{}')
+    with pytest.raises(SystemExit, match='nobody checked'):
+        release.main(dry)
+
+
+def test_cut_needs_a_tldr(repo):
+    log = Path(release.ROOT, 'CHANGELOG' + '.md')
+    log.write_text(LATER, encoding='utf-8', newline='\n')
+    repo('commit', '-q', '-am', 'No overview')
+    repo('push', '-q', 'origin', 'dev')
+    for argv in (['cut'], ['cut', '--from', 'earlier']):
+        with pytest.raises(SystemExit, match='TL;DR'):
+            release.main([*argv, '--dry-run', '--no-ci-check'])
 
 
 def test_cut_from_needs_a_commit():

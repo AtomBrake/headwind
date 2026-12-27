@@ -2,10 +2,10 @@
 
 [← Headwind](../README.md)
 
-All 78 screens below use the same generated demo data. Open a group to see its screens.
+All 100 screens below use the same generated demo data. Open a group to see its screens.
 
 <details>
-<summary><b>Activities</b> (17 screens)</summary>
+<summary><b>Activities</b> (18 screens)</summary>
 
 **Dashboard: your goals, totals for every sport, gear that needs attention, and a sport filter.**
 
@@ -34,6 +34,10 @@ All 78 screens below use the same generated demo data. Open a group to see its s
 **A pool swim: pace for each 100 m, typed in by hand or from a watch.**
 
 <img src="screenshots/swim-detail.jpg" alt="A pool swim: pace for each 100 m, typed in by hand or from a watch." width="800">
+
+**Gallery: the photos and videos of all your activities, by month.**
+
+<img src="screenshots/gallery.jpg" alt="Gallery: the photos and videos of all your activities, by month." width="800">
 
 **Create a segment: move the start and finish markers along the activity, then give it a name.**
 
@@ -99,6 +103,85 @@ All 78 screens below use the same generated demo data. Open a group to see its s
 **Challenges: race linked friends between set dates, on totals, segments or a long trail.**
 
 <img src="screenshots/challenges.jpg" alt="Challenges: race linked friends between set dates, on totals, segments or a long trail." width="800">
+
+</details>
+
+<details>
+<summary><b>Training</b> (7 screens)</summary>
+
+**Training: your plan with its progress, your form, and the calendar with workouts and activities.**
+
+<img src="screenshots/training.jpg" alt="Training: your plan with its progress, your form, and the calendar with workouts and activities." width="800">
+
+**Make a plan: your goal in your own words, the hours, days and sports, and the event.**
+
+<img src="screenshots/training-plan-new.jpg" alt="Make a plan: your goal in your own words, the hours, days and sports, and the event." width="800">
+
+**A plan for an event: what Headwind found in the route, before anything goes to the AI.**
+
+<img src="screenshots/training-event.jpg" alt="A plan for an event: what Headwind found in the route, before anything goes to the AI." width="800">
+
+**A plan: its progress, the predicted time, the target for the FTP, and the climbs of the event.**
+
+<img src="screenshots/training-plan.jpg" alt="A plan: its progress, the predicted time, the target for the FTP, and the climbs of the event." width="800">
+
+**The weeks of a plan: the workouts that are done, and those that are planned.**
+
+<img src="screenshots/training-plan-weeks.jpg" alt="The weeks of a plan: the workouts that are done, and those that are planned." width="800">
+
+**A planned ride: its steps, with a target for the power of each one.**
+
+<img src="screenshots/training-workout.jpg" alt="A planned ride: its steps, with a target for the power of each one." width="800">
+
+**Fitness and zones: fitness, fatigue and form over time, and the power curve.**
+
+<img src="screenshots/training-fitness.jpg" alt="Fitness and zones: fitness, fatigue and form over time, and the power curve." width="800">
+
+</details>
+
+<details>
+<summary><b>The Workout builder</b> (5 screens)</summary>
+
+**The questions: your goals, type of exercises, equipment, experience, days and minutes.**
+
+<img src="screenshots/workout-builder.jpg" alt="The questions: your goals, type of exercises, equipment, experience, days and minutes." width="800">
+
+**The first 7 days, before you save them.**
+
+<img src="screenshots/workout-builder-week.jpg" alt="The first 7 days, before you save them." width="800">
+
+**Your routine: its goals, the workouts that you did, and the next 7 days.**
+
+<img src="screenshots/workout-builder-routine.jpg" alt="Your routine: its goals, the workouts that you did, and the next 7 days." width="800">
+
+**How to do the exercises: a picture that moves and a description of each one.**
+
+<img src="screenshots/workout-builder-exercises.jpg" alt="How to do the exercises: a picture that moves and a description of each one." width="800">
+
+**Optional: the AI selects the exercises, and you see the draft first.**
+
+<img src="screenshots/workout-builder-ai.jpg" alt="Optional: the AI selects the exercises, and you see the draft first." width="800">
+
+</details>
+
+<details>
+<summary><b>Zwift</b> (4 screens)</summary>
+
+**Zwift: the routes by world, with your best time and the number of laps.**
+
+<img src="screenshots/zwift.jpg" alt="Zwift: the routes by world, with your best time and the number of laps." width="800">
+
+**A Zwift route: your best time, all your times, and the map of its world.**
+
+<img src="screenshots/zwift-route.jpg" alt="A Zwift route: your best time, all your times, and the map of its world." width="800">
+
+**The segments of Zwift: climbs, sprints and timed laps.**
+
+<img src="screenshots/zwift-segments.jpg" alt="The segments of Zwift: climbs, sprints and timed laps." width="800">
+
+**A Zwift ride on the map of Watopia, with its charts.**
+
+<img src="screenshots/zwift-ride.jpg" alt="A Zwift ride on the map of Watopia, with its charts." width="800">
 
 </details>
 
@@ -298,8 +381,8 @@ All 78 screens below use the same generated demo data. Open a group to see its s
 </details>
 
 <details>
-<summary><b>On your phone (the nutrition tracker installs as a PWA)</b> (12 screens)</summary>
+<summary><b>On your phone (the nutrition tracker installs as a PWA)</b> (17 screens)</summary>
 
-<p><img src="screenshots/m-dashboard.jpg" alt="Dashboard." width="200" title="Dashboard."> <img src="screenshots/m-activities.jpg" alt="Activities." width="200" title="Activities."> <img src="screenshots/m-ride-detail.jpg" alt="A ride." width="200" title="A ride."> <img src="screenshots/m-heatmap.jpg" alt="Heatmap." width="200" title="Heatmap."> <img src="screenshots/m-segment-leaderboard.jpg" alt="Segment leaderboard." width="200" title="Segment leaderboard."> <img src="screenshots/m-recovery.jpg" alt="Recovery." width="200" title="Recovery."> <img src="screenshots/m-nutrition-day.jpg" alt="Diary." width="200" title="Diary."> <img src="screenshots/m-nutrition-add-food.jpg" alt="Add food: recent first." width="200" title="Add food: recent first."> <img src="screenshots/m-nutrition-meal-portion.jpg" alt="Meal portion scaling." width="200" title="Meal portion scaling."> <img src="screenshots/m-nutrition-food-detail.jpg" alt="Change of weight, with new macros." width="200" title="Change of weight, with new macros."> <img src="screenshots/m-weight-trend.jpg" alt="Weight trend." width="200" title="Weight trend."> <img src="screenshots/m-settings.jpg" alt="Settings." width="200" title="Settings."></p>
+<p><img src="screenshots/m-dashboard.jpg" alt="Dashboard." width="200" title="Dashboard."> <img src="screenshots/m-activities.jpg" alt="Activities." width="200" title="Activities."> <img src="screenshots/m-ride-detail.jpg" alt="A ride." width="200" title="A ride."> <img src="screenshots/m-heatmap.jpg" alt="Heatmap." width="200" title="Heatmap."> <img src="screenshots/m-segment-leaderboard.jpg" alt="Segment leaderboard." width="200" title="Segment leaderboard."> <img src="screenshots/m-recovery.jpg" alt="Recovery." width="200" title="Recovery."> <img src="screenshots/m-nutrition-day.jpg" alt="Diary." width="200" title="Diary."> <img src="screenshots/m-nutrition-add-food.jpg" alt="Add food: recent first." width="200" title="Add food: recent first."> <img src="screenshots/m-nutrition-meal-portion.jpg" alt="Meal portion scaling." width="200" title="Meal portion scaling."> <img src="screenshots/m-nutrition-food-detail.jpg" alt="Change of weight, with new macros." width="200" title="Change of weight, with new macros."> <img src="screenshots/m-weight-trend.jpg" alt="Weight trend." width="200" title="Weight trend."> <img src="screenshots/m-settings.jpg" alt="Settings." width="200" title="Settings."> <img src="screenshots/m-training.jpg" alt="Training." width="200" title="Training."> <img src="screenshots/m-workout-builder.jpg" alt="Workout builder." width="200" title="Workout builder."> <img src="screenshots/m-workout.jpg" alt="How to do the exercises." width="200" title="How to do the exercises."> <img src="screenshots/m-gallery.jpg" alt="Gallery." width="200" title="Gallery."> <img src="screenshots/m-zwift-route.jpg" alt="A Zwift route." width="200" title="A Zwift route."></p>
 
 </details>
