@@ -936,7 +936,7 @@ def create_app():
         app.register_blueprint(demo_bp)
     from services import jobs
     jobs.bind(app)                             # a page wakes the worker's loops through the database (jobs.Wake)
-    from services import activity_export, athlete_move, auto_analyse, backup, training_load, training_plan, troubleshooting_copy  # noqa: F401  (services with job handlers, beside the routes': the worker runs what they queue)
+    from services import activity_export, athlete_move, auto_analyse, backup, training_load, training_plan, troubleshooting_copy, workout_ai  # noqa: F401  (services with job handlers, beside the routes': the worker runs what they queue)
 
     return app
 

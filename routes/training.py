@@ -9,7 +9,7 @@ from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template
 
 from database import get_db
 from services import (event_page, event_route, exercises, jobs, periods, plan_progress, planned_routes, sports, training_auto, training_load, training_plan, tz, units, whose,
-                      workout_builder)
+                      workout_ai, workout_builder)
 from services import streams as activity_streams
 
 bp = Blueprint('training', __name__, url_prefix='/training')
@@ -33,9 +33,9 @@ def _figures(db, rid):
     return rows, th, training_load.form_series(rows)
 
 
-def _writing(db, rid):
-    """(job id, None) while the AI writes a plan for this athlete, (None, error) after a try that failed and nothing since, else (None, None)."""
-    row = db.execute('SELECT id FROM Job WHERE kind=? ORDER BY id DESC LIMIT 1', [training_plan.JOB]).fetchone()
+def _writing(db, rid, kind=training_plan.JOB, failed='Headwind could not make the plan. The log has the cause.'):
+    """(job id, None) while the AI writes a plan (or the workouts of a routine) for this athlete, (None, error) after a try that failed and nothing since, else (None, None)."""
+    row = db.execute('SELECT id FROM Job WHERE kind=? ORDER BY id DESC LIMIT 1', [kind]).fetchone()
     job = jobs.get(db, row['id']) if row else None
     if not job or job['args'].get('riderId') != rid:
         return None, None
@@ -43,7 +43,7 @@ def _writing(db, rid):
         return job['id'], None
     if (job['finishedAt'] or '') < (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec='seconds'):
         return None, None                                   # yesterday's failure is no news
-    return None, (job['progress'] or {}).get('error') or (job['error'] and 'Headwind could not make the plan. The log has the cause.')
+    return None, (job['progress'] or {}).get('error') or (job['error'] and failed)
 
 
 def _back(error=None, **args):
@@ -253,13 +253,20 @@ def builder():
     db, rid = get_db(), _me()
     r = workout_builder.active(db, rid)
     if not r:
-        return _builder_form(db, workout_builder.DEFAULTS)
+        return _builder_form(db, workout_builder.DEFAULTS, error=request.args.get('error'))
     today = tz.today()
     rows = [w for w in training_plan.workouts(db, rid, today.isoformat(), (today + timedelta(days=6)).isoformat()) if w['routineId'] == r['id']]
     since = max(r['startDate'], (today - timedelta(days=27)).isoformat())
     past = [w for w in training_plan.workouts(db, rid, since, today.isoformat()) if w['routineId'] == r['id'] and w['status'] != 'today']
     return render_template('training_routine.html', summary=workout_builder.summary(r['options']), workouts=_for_page(rows), error=request.args.get('error'),
-                           due=len(past), done=sum(w['status'] in ('done', 'partly') for w in past), pull=workout_builder.nothing_to_pull(r['options']))
+                           **_ai_state(db, rid), due=len(past), done=sum(w['status'] in ('done', 'partly') for w in past), pull=workout_builder.nothing_to_pull(r['options']))
+
+
+def _ai_state(db, rid):
+    """What the builder pages say about the AI: whether it works now (ai_job) or waits with a draft (ai_draft), and why it cannot be used (no_ai)."""
+    from services.ai import get_chat, missing_key_message
+    return {'ai_job': _writing(db, rid, workout_ai.JOB)[0], 'ai_draft': workout_ai.draft(db, rid) is not None,
+            'no_ai': missing_key_message('to let the AI make your workouts') if get_chat() is None else None}
 
 
 def _for_page(rows):
@@ -268,17 +275,18 @@ def _for_page(rows):
     return rows
 
 
-def _builder_form(db, options, workouts=None, error=None):
+def _builder_form(db, options, workouts=None, error=None, words=''):
     active = workout_builder.active(db, _me())
     page = render_template('training_builder.html', o=options, active=active, workouts=_for_page(workouts or []), error=error, b=workout_builder,
+                           words=words, max_words=workout_ai.MAX_WORDS, **_ai_state(db, _me()),
                            equipment=exercises.EQUIPMENT, protect=exercises.PROTECT, day_names=periods.DAY_NAMES,
                            pull=bool(workouts) and workout_builder.nothing_to_pull(options))
-    return page, 400 if error else 200
+    return page, 400 if error and request.method == 'POST' else 200
 
 
 @bp.route('/builder/edit', methods=['GET', 'POST'])
 def builder_edit():
-    """The questions. POST `do`: show the first week (and save nothing), save the routine, or keep only its first workout."""
+    """The questions, for the fixed rules. POST `do`: show the first week (and save nothing), save the routine, or keep only its first workout."""
     db, rid = get_db(), _me()
     if request.method == 'GET':
         r = workout_builder.active(db, rid)
@@ -287,8 +295,7 @@ def builder_edit():
     try:
         options = workout_builder.clean(f)
     except ValueError as e:
-        typed = {k: f.getlist(k) for k in ('goals', 'equipment', 'protect')} | {k: f.get(k) for k in ('style', 'level', 'minutes')}
-        return _builder_form(db, {**typed, 'days': [int(d) for d in f.getlist('days') if d in tuple('0123456')]}, error=str(e))
+        return _builder_form(db, _typed(f), error=str(e))
     if f.get('do') == 'save':
         workout_builder.save(db, rid, options)
         db.commit()
@@ -300,6 +307,62 @@ def builder_edit():
         db.commit()
         return redirect(url_for('training.workout', wid=wid))
     return _builder_form(db, options, shown)
+
+
+def _typed(f):
+    """The answers as they are in the form, to show them again."""
+    typed = {k: f.getlist(k) for k in ('goals', 'equipment', 'protect')} | {k: f.get(k) for k in ('style', 'level', 'minutes')}
+    return {**typed, 'days': [int(d) for d in f.getlist('days') if d in tuple('0123456')]}
+
+
+@bp.route('/builder/ai', methods=['GET', 'POST'])
+def builder_ai():
+    """The workouts that the AI made, as a draft. POST asks the AI: for new workouts if the form has the answers (`answers`), and if not, for the
+    change to the draft or the routine that `words` describes."""
+    from services.ai import get_chat, missing_key_message
+    db, rid, f = get_db(), _me(), request.form
+    job, error = _writing(db, rid, workout_ai.JOB, 'Headwind could not make the workouts. The log has the cause.')
+    if request.method == 'POST' and not job:
+        words, options = ' '.join((f.get('words') or '').split())[:workout_ai.MAX_WORDS], None
+        try:
+            if 'answers' in f:
+                options = workout_builder.clean(f)
+            elif not words:
+                raise ValueError('Write the change that you want.')
+            if get_chat() is None:
+                raise ValueError(missing_key_message('to let the AI make your workouts'))
+            if workout_ai.queue(db, rid, words, options) is None:
+                raise ValueError('The AI makes different workouts now. Try again in some minutes.')
+        except ValueError as e:
+            if 'answers' in f:
+                return _builder_form(db, _typed(f), error=str(e), words=words)
+            return redirect(url_for('training.builder_ai' if workout_ai.draft(db, rid) else 'training.builder', error=str(e)))
+        db.commit()
+    if request.method == 'POST':
+        return redirect(url_for('training.builder_ai'))
+    draft, active = workout_ai.draft(db, rid), workout_builder.active(db, rid)
+    if not (job or draft):
+        asked = (jobs.last(db, workout_ai.JOB) or {'args': {}})['args'] if error else {}
+        if asked.get('options'):                            # it failed: the answers and the words, to try again
+            return _builder_form(db, asked['options'], error=error, words=asked['words'])
+        return redirect(url_for('training.builder', error=request.args.get('error') or error))
+    return render_template('training_builder_ai.html', job=job, error=request.args.get('error') or error, active=active, max_words=workout_ai.MAX_WORDS,
+                           ai=draft['options']['ai'] if draft else None, summary=workout_builder.summary(draft['options']) if draft else None,
+                           workouts=_for_page(workout_builder.preview(db, rid, draft['options'])) if draft else [])
+
+
+@bp.route('/builder/ai/<any(use, discard, rules):what>', methods=['POST'])
+def builder_ai_done(what):
+    """use the draft of the AI, discard it, or let the rules select the exercises of the routine again."""
+    db, rid = get_db(), _me()
+    if what == 'use' and workout_ai.use(db, rid):
+        flash('Your workouts are on the calendar.', 'success')
+    elif what == 'discard':
+        workout_ai.discard(db, rid)
+    elif what == 'rules':
+        workout_builder.without_ai(db, rid)
+    db.commit()
+    return redirect(url_for('training.builder'))
 
 
 @bp.route('/builder/end', methods=['POST'])
