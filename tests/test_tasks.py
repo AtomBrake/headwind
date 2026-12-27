@@ -1,5 +1,7 @@
 """The Tasks page: start-up repairs are logged and announced once, background jobs show their state, and "Sync now" / "Try now" wake them.
 Full app, throwaway DB."""
+import re
+
 import pytest
 from flask import Flask
 
@@ -47,7 +49,13 @@ def client(tmp_path, monkeypatch):
 def test_a_startup_repair_is_announced_once_and_listed(client):
     html = client.get('/dashboard').get_data(as_text=True)
     assert 'Headwind ran 1 start-up repair on your data' in html and 'nav-badge' in html
+    assert 'href="/settings/status#startup"' in html                                 # the notice opens the card itself
+    for url in ('/settings/', '/settings/backup'):                                   # the number on Settings leads to the page it is about
+        page = client.get(url).get_data(as_text=True)
+        assert re.search(r'Status and logs <span class="nav-badge"[^>]*>1 new</span>', page), url
     html = client.get('/settings/status').get_data(as_text=True)
+    assert re.search(r'Start times of imported activities</strong> <span class="nav-badge">New</span>', html)
+    assert '<span class="nav-badge">New</span>' not in client.get('/settings/status').get_data(as_text=True)
     assert 'Start times of imported activities' in html and '1 activity moved from UTC to the local time where it began' in html
     html = client.get('/dashboard').get_data(as_text=True)
     assert 'start-up repair' not in html and 'nav-badge' not in html                 # seen: the notice is gone
