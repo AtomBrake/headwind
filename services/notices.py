@@ -323,7 +323,7 @@ def _startup(facts):
     from services import demo
     n = facts['startupUnseen']
     if n and not demo.enabled():
-        return notice(f"Headwind ran {n} start-up repair{'' if n == 1 else 's'} on your data after the update.", url_for('tasks.index'),
+        return notice(f"Headwind ran {n} start-up repair{'' if n == 1 else 's'} on your data after the update.", url_for('tasks.index', _anchor='startup'),
                       'See what changed', count=n, hint='Settings → Status and logs shows what each one did.')
 
 
