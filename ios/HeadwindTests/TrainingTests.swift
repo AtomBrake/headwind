@@ -82,6 +82,79 @@ struct TrainingTests {
         #expect(byDistance.upcoming().count == 1)                                       // then a distance: no time is known
     }
 
+    // Strength and calisthenics, set by set (training_exercises.json: the reply of api 37)
+
+    private func push() throws -> PlannedWorkout {
+        let url = try #require(Bundle(for: Here.self).url(forResource: "training_exercises", withExtension: "json"))
+        return try JSONDecoder.headwind.decode(PlannedWorkout.self, from: Data(contentsOf: url))
+    }
+
+    @Test func aSetShowsItsNumberItsUsualTimeAndWhatIsNext() throws {
+        var run = WorkoutRun(workout: try push())
+        _ = run.update(elapsed: 40, distance: 0)
+        _ = run.update(elapsed: 52, distance: 0)
+        #expect(run.step?.label == "Press-up" && run.step?.round == "Set 1 of 2" && run.leftText(Units(system: "metric")) == "10 repetitions")
+        #expect(run.usualLeft == 28 && run.next?.label == "Rest" && run.afterRest?.words == "Plank, 30 s, set 1 of 2" && run.exercise?.id == "press_up")
+        #expect(run.totalLeft == 385 - 52 && run.totalLeftText == "about 5:33 left" && run.skipWords == "Done")
+        #expect(run.update(elapsed: 300, distance: 0) == nil && run.left == .byHand && run.usualLeft == 0)              // it does not end by itself
+        _ = run.skip()
+        #expect(run.exercise?.id == "plank" && run.left == .time(40))                                                   // the exercise to come
+        let old = WorkoutRun(workout: try #require(page().workouts.first { $0.title == "Legs" }))
+        #expect(old.totalLeft == nil && old.progress == nil && old.usualLeft == nil && old.exercise == nil)             // an older server
+    }
+
+    @Test func withTheTimerTheRepetitionsEndByThemselves() throws {
+        var run = WorkoutRun(workout: try push(), handsFree: true)
+        _ = run.update(elapsed: 40, distance: 0)
+        #expect(run.left == .time(40) && run.upcoming().count == 9)
+        run.extend()
+        #expect(run.left == .time(100))
+        #expect(run.update(elapsed: 446, distance: 0) == .finished)
+    }
+
+    @Test func backStartsTheStepAgainAndThenTheOneBeforeIt() throws {
+        var run = WorkoutRun(workout: try push())
+        #expect(run.back() != nil && run.index == 0)
+        _ = run.update(elapsed: 40, distance: 0)
+        _ = run.update(elapsed: 60, distance: 0)
+        _ = run.back()
+        #expect(run.index == 1 && run.startedAt == 60)
+        _ = run.back()
+        #expect(run.index == 0 && run.left == .time(40))
+        while !run.isFinished { _ = run.skip() }
+        #expect(run.back() == run.workout.steps.last.map(WorkoutRun.Event.step))
+    }
+
+    @Test func theLastThreeSecondsAndTheMiddleOfASideAreTold() throws {
+        var run = WorkoutRun(workout: try push()), told: [Int: WorkoutRun.Cue] = [:]
+        for s in 1...40 {
+            let before = run
+            _ = run.update(elapsed: Double(s), distance: 0)
+            told[s] = run.cue(since: before)
+        }
+        #expect(told == [20: .halfway, 37: .tick, 38: .tick, 39: .tick])            // the change of step has its own sound
+    }
+
+    @Test func theTimerForRepetitionsStaysSelected() throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        WorkoutGuide(defaults: defaults).handsFree = true
+        let guide = WorkoutGuide(defaults: defaults), id = UUID()
+        guide.choose(try push())
+        guide.begin(recording: id, sport: .strength)
+        #expect(guide.handsFree && guide.run?.handsFree == true)
+        guide.end(recording: id)
+    }
+
+    @Test func theFigureOfAnExerciseMovesFromFrameToFrameAndBack() {
+        let arm = { (y: Double) in [[120, 40], [120, 80, 100, y]] }
+        var figure = ExercisePicture(width: 240, height: 220, frameMs: 1000, still: [.init(part: "place", width: 4, points: [0, 200, 240, 200])],
+                                     lines: [.init(part: "body", width: 30), .init(part: "body", width: 8)], frames: [arm(100), arm(140)])
+        #expect((0...4).map { figure.at(ms: Double($0) * 500).last?.points[3] } == [100, 120, 140, 120, 100])
+        #expect(figure.at(ms: 0).first?.part == "place")
+        figure.frames = [arm(100)]
+        #expect(figure.at(ms: 700).last?.points[3] == 100)                          // a hold has one frame
+    }
+
     private let power = PlannedWorkout.Target(metric: "power", text: "190–210 W", low: 190, high: 210, unit: "W")
     private let heart = PlannedWorkout.Target(metric: "hr", text: "150–160 bpm", low: 150, high: 160, unit: "bpm")
 

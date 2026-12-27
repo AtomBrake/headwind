@@ -630,7 +630,20 @@ Each badge has a link to the activity that got it. Indoor rides and runs count f
 - **With a training plan.** You can have a routine and a plan at the same time. Headwind tries to put no leg exercises on the day before a hard run, ride, or other hard or long workout.
 - **Your own changes stay.** Headwind does not change a workout that you edited, moved, skipped or did. A workout that you delete does not come back, unless you change the answers of your routine.
 
-The workouts are also in the **Training** tab of the iPhone and Android apps, where you can record them set by set. To change the routine, use the web page.
+The workouts are also in the **Training** tab of the iPhone and Android apps, where you can [follow them with timers](#follow-a-workout). To change the routine, use the web page.
+
+#### Follow a workout
+
+Start a workout in the **Training** tab of the phone, or select it below **Workout** on the Apple Watch. For a timed sport, such as strength, HIIT, yoga or an indoor ride, the steps then fill the screen:
+
+- the time of the workout, and how much is left. "About" shows that some steps have no fixed time.
+- the current exercise with a countdown, the number of the set, and the target
+- the next exercise, and what comes after a rest
+- how to do the exercise. In a rest, this is the next exercise.
+
+A set with repetitions has no fixed time, so it shows the usual time and waits until you select **Done**. If **Timer for repetitions** is on, the next step starts after that time. You select this before you start, on the phone and on the Watch separately.
+
+A sound on the phone, or a tap on the Watch, tells you the last three seconds of a step, the next step, and when to change sides. The button with the arrow starts the step again, or goes back if the step started just now. **Pause** stops all the timers. The screen of the phone stays on during these workouts.
 
 **Plans from the AI.** This needs an AI provider in **Settings → AI**.
 
@@ -1344,7 +1357,7 @@ A route that you select on the phone goes to the Watch with its sport. The phone
 - **Weight trend.** Tap the Weight card. It shows the same as the Weight page on the web: a chart for a week, a month, 3 or 6 months, a year or all time. The chart has each weigh-in against the trend, the goal line, and the change in the period and in a week. It tells you what your last weigh-in means. A list shows the weigh-ins.
 - **Segments.** Tap a segment on an activity for its own screen. It shows its line on a map, distance, climb and difficulty, your PR, a chart of your times, the leaderboard and your efforts. Each effort opens its activity.
 - **Widgets** for the Home Screen and Lock Screen of the iPhone show the calories and water of today, and the totals of the week by sport. Without a connection, they keep the last figures and show their time.
-- **Training.** The Training tab has your form, the suggestions and the planned workouts of two weeks. Start a workout there or on the Watch. During the recording, the app shows each step, its target and what is left. It tells you when the step changes, and when you are out of the target. Headwind then knows which workout the activity was.
+- **Training.** The Training tab has your form, the suggestions and the planned workouts of two weeks. Start a workout there or on the Watch. During the recording, the app shows each step, its target and what is left of the step and of the workout. It tells you when the step changes, and when you are out of the target. See [Follow a workout](#follow-a-workout). Headwind then knows which workout the activity was.
 - **Complications** for the face of the Apple Watch open the app to record, and show the calories that are left today and your time this week. They work without the phone.
 - **Light or dark.** The iPhone app follows the phone, or you select **Light** or **Dark** in its Settings.
 
