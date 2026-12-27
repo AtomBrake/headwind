@@ -255,6 +255,13 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] **Changes without a question.** Today, Headwind only suggests a change, and the athlete accepts it. Add a setting for automatic changes, with a notification if the session of today changed. Also increase the load when the athlete adapts well, and let the AI make the remaining plan again after a week of illness.
   - [ ] **More about progress:** the card on the dashboard, a predicted finish time for an event (`SportEffort`), the FTP against its target, and a calorie goal that agrees with a weight target (`services/goal_model.py`).
   - [ ] **A log for strength:** nothing saves sets, reps or weights of an activity. Add exercises to an activity on the web, the iPhone and the Watch. Then a lift goal follows the best set, and the AI plans the progression from the lifted weights.
+  - [ ] **Strength sessions in the plans.** Build this together with **A log for strength**, with one list of exercises for the two. A step can already have repetitions, sets, a weight and a rest (`_clean_step` in `services/training_plan.py`). But the prompt of the AI (`_SYSTEM`) does not ask for named exercises, so a strength session can be one step with only a time.
+    - [ ] Add a list of exercises on the server: name, muscles, necessary equipment, and whether the legs do the work. The form for a workout (`static/js/training_edit.js`) has only a free text for the name of a step. Let the athlete select from the list there.
+    - [ ] Recommend exercises, sets, repetitions and rest that agree with the goal and the other sports of the plan, for example for a runner, a cyclist or a lift goal. Give this to the AI in the prompt, and refuse a strength session without exercises (`_check`).
+    - [ ] Ask for the available equipment and the strength sessions each week when the athlete makes a plan (`templates/training_build.html`, `clean_options`).
+    - [ ] Use the weights from the log for the next session. Without a log, give an effort from 1 to 10 and no weight.
+    - [ ] Correct the suggestions for these sessions. `easier` replaces all the steps with one steady step, which is not correct for exercises. Decrease the sets or the weight.
+    - [ ] Show the sets in the apps while the athlete records. `_step` in `services/phone_training.py` sends the sets, the weight and the rest only as text, and only `reps` as a number.
   - [ ] A week view of the calendar, and the export of a workout as a FIT workout file or `.zwo` for Garmin and Zwift.
   - [ ] The Wear OS app, when it is available (**Android** below).
 
