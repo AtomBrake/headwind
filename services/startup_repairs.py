@@ -447,6 +447,18 @@ def _lead_in(db, why):
                         "moving time now includes the time before the track.")
 
 
+def _uplift_trace(db, why):
+    from services import tasks as _tasks
+    from services.uplift import repair_trace as _repair_trace
+    res = _repair_trace(db)
+    if res.get('fixed'):
+        n = len(res['fixed'])
+        _tasks.record(db, 'startup:uplift_trace', 'Moving times of uplift days',
+                      f"{n:,} uplift day{' has' if n == 1 else 's have'} new figures. The moving time now comes from the track without the lifts. If "
+                      "the device paused on the lifts, the climb and the calories are also correct now.")
+        db.commit()
+
+
 def _gpx_totals(db, why):
     from services.gpx_totals import repair as _gpx_totals
     res = _gpx_totals(db)
@@ -668,6 +680,7 @@ REPAIRS = (
     Repair('Climbs', _track_climb, 'trackClimbDone'),
     Repair('Top speeds', _sensor_top_speed, 'sensorTopSpeedDone'),
     Repair('Top speeds', _average_top_speed, 'averageTopSpeedDone'),
+    Repair('Uplift days', _uplift_trace, 'upliftTraceDone'),      # after the repairs of the figures as recorded, which it starts from
     Repair('Duplicates', _dup_tracks, 'dupTracksDone'),
     Repair('Top heart rate and top power', _tops_filled, 'topsFilledDone'),
     Repair('Your activities', _notice),
