@@ -643,11 +643,12 @@ Each badge has a link to the activity that got it. Indoor rides and runs count f
 
 The workouts are also in the **Training** tab of the iPhone and Android apps, where you can record them set by set. To change the routine, use the web page.
 
-**Plans from the AI.** This needs an AI provider in **Settings → AI**.
+**Plans from the AI.** This needs an AI provider in **Settings → AI**. Select **Make a plan** on the dashboard or on the Training page. The **Today** screen of the iPhone and Android apps also has this button, which opens the web page.
 
 - Write your goals in your own words. Select the sports, the days, the hours each week and the number of weeks.
 - Headwind sends these, and a summary of your training, to your AI provider. The summary has your hours and load of the last six weeks, your thresholds, your best run times and your body weight. If you have a routine from the Workout builder, it also has its days and minutes.
 - The AI writes the first four weeks in detail, and an outline of the other weeks. **Write the next weeks** continues the plan, and uses the results of your last workouts.
+- While the AI writes, the page shows a moving bar and the time since the start. You can leave the page. The top of each page then shows when the plan is ready, or if it failed.
 - The plan is a draft until you select **Use this plan**. You can ask for changes in words. You can have one active plan.
 - If you select **Strength** as a sport, the AI uses the exercises that Headwind knows. If you have a routine from the Workout builder, the AI gets only the exercises that agree with its equipment and the parts of your body that you protect.
 - Headwind examines each plan. If a plan is not correct, Headwind asks the AI again one time. It never saves a defective plan.
@@ -674,7 +675,7 @@ The page **Your event** then shows what Headwind found. Nothing went to the AI y
   - An event with more than one sport, such as a triathlon, gets no prediction.
 - **Your FTP or threshold run pace against its target.** The bar shows how much of the way from the start of the plan is done.
 - The AI gets the distance and the targets from your words. To add or correct them, open the plan and select **Distance and target time** or **Targets**.
-- The card on the dashboard also has your next workouts. It shows if you have an active plan, or a workout in the next 7 days.
+- The card on the dashboard also has your next workouts. Without an active plan, it has the buttons **Make a plan** and **Workout builder**. If you do not want the card, set **Training** to off in **Settings → Features and sports**.
 
 **Suggestions.** Headwind can suggest a change at the top of the calendar. It does this for a difficult workout of today, if your readiness is low, your fatigue is high, or you did hard training yesterday or today that was not in the plan. It also does this for an important workout that you missed. A strength workout keeps its exercises, with approximately half of the sets. Each suggestion shows its reason. If you adapt well to your plan, Headwind suggests more load. Nothing changes until you accept it, and the page of the workout has **Undo the change**. These suggestions use fixed rules, and send nothing to an AI.
 

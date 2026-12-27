@@ -11,7 +11,7 @@
 {% endblock %}
 {% block content %}
 {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
-{% if job %}{{ plan_job(job, 'The AI makes your workouts.') }}{% endif %}
+{% if job %}{{ plan_job(job, 'The AI makes your workouts.', after='') }}{% endif %}
 {% if ai %}
 <div class="card mb-4">
   <div class="card-title">Draft</div>

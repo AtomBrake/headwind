@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% from '_activity_row.html' import activity_row %}
 {% from '_goals.html' import goal_progress %}
-{% from '_training.html' import plan_progress, workout_status %}
+{% from '_training.html' import plan_progress, plan_start, workout_status %}
 {% from '_notice_line.html' import notice_line with context %}
 
 {% block title %}Dashboard{% endblock %}
@@ -159,7 +159,7 @@
 </div>
 {% endif %}
 
-<!-- The active training plan and the next workouts (services/plan_progress.card) -->
+<!-- The active training plan, or the way to make one, and the next workouts (services/plan_progress.card) -->
 {% if training %}
 <div class="card chart-card" id="trainingCard">
   <div class="recovery-panel-head">
@@ -172,7 +172,7 @@
   {% if training.plan %}
   <h3 class="m-0 mb-2 text-lg"><a href="{{ url_for('training.plan', pid=training.plan.id) }}">{{ training.plan.name }}</a></h3>
   {{ plan_progress(training.plan, training.progress) }}
-  {% endif %}
+  {% elif training.start %}{{ plan_start(training.start) }}{% endif %}
 </div>
 {% endif %}
 

@@ -960,6 +960,16 @@ def queue(db, rider_id, **args):
     return jobs.enqueue(db, JOB, {'riderId': rider_id, **args})
 
 
+def _telling(db, job_id, chat, first='The AI reads your goals and writes the workouts.'):
+    """chat, which also tells the page that waits what the AI does (progress step, in words)."""
+    steps = iter((first, 'The first answer was not correct. The AI corrects it now.'))
+
+    def run(*args, **kw):
+        jobs.progress(db, job_id, step=next(steps, 'The AI writes the workouts.'))
+        return chat(*args, **kw)
+    return run
+
+
 @jobs.handler(JOB)
 def _run(job):
     from database import get_db
@@ -971,8 +981,9 @@ def _run(job):
             chat = get_chat()
             if chat is None:
                 raise ValueError(missing_key_message('to get a training plan'))
+            jobs.progress(db, job['id'], step='Headwind prepares a summary of your training.')
             training_load.fill(db, args['riderId'])
-            pid = {'draft': _draft, 'revise': _revise, 'extend': _extend, 'rebuild': _rebuild}[args['what']](db, chat, args)
+            pid = {'draft': _draft, 'revise': _revise, 'extend': _extend, 'rebuild': _rebuild}[args['what']](db, _telling(db, job['id'], chat), args)
             t.result = 'The AI wrote the workouts.'
         jobs.progress(db, job['id'], plan=pid)
     except (ValueError, AIError, AIDeclined) as e:         # words for the page; anything else is a bug, and the worker logs it

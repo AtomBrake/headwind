@@ -63,8 +63,16 @@ data class PlannedWorkout(
 @Serializable
 data class TrainingPage(
     val pending: Boolean = false, val today: String, val form: Form? = null, val plan: Plan? = null,
+    /** Null with a plan. From api 38. */
+    val start: Start? = null,
     val suggestions: List<Suggestion> = emptyList(), val weeks: List<Week> = emptyList(),
 ) {
+    /** The way to a plan when there is none (plan_progress.start), with state new, writing, draft or failed. */
+    @Serializable data class Start(val state: String, val title: String, val text: String, val actions: List<Action> = emptyList()) {
+        /** [url] is a path of the web. */
+        @Serializable data class Action(val label: String, val url: String)
+    }
+
     @Serializable data class Form(val fitness: Double, val fatigue: Double, val form: Double, val words: String)
     @Serializable data class Plan(
         val id: Int, val name: String, val daysLeft: Int, val due: Int, val done: Int,
@@ -99,6 +107,13 @@ data class TrainingPage(
     )
 
     val workouts: List<PlannedWorkout> get() = weeks.flatMap { it.workouts }
+
+    /** The workouts of today, else of the first day after it that has one, without the skipped ones. */
+    val coming: List<PlannedWorkout> get() {
+        val next = workouts.filter { it.day >= today && !it.skipped }
+        val first = next.minOfOrNull { it.day }
+        return next.filter { it.day == first }
+    }
 
     fun workout(id: Int): PlannedWorkout? = workouts.firstOrNull { it.id == id }
 }
