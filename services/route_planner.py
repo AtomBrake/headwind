@@ -155,12 +155,15 @@ def _read(feature, bike, where):
     rows = rows[1:]
     ends = [(int(r[col['Latitude']]), int(r[col['Longitude']])) for r in rows]
     spans, j, start = [], 0, 0
+
+    def ends_at(row, i):                                # a row ends at the point it names
+        return row < len(rows) and abs(round(pts[i][0] * 1e6) - ends[row][0]) <= 1 and abs(round(pts[i][1] * 1e6) - ends[row][1]) <= 1
     for i in range(1, len(pts)):
+        while j < len(rows) - 1 and ends_at(j, start):  # a row without a length: a leg that starts where two ways meet has one
+            j += 1
         if j >= len(rows):
             break
-        last = i == len(pts) - 1
-        at = (round(pts[i][0] * 1e6), round(pts[i][1] * 1e6))
-        if last or (abs(at[0] - ends[j][0]) <= 1 and abs(at[1] - ends[j][1]) <= 1):       # a row ends at the point it names
+        if i == len(pts) - 1 or ends_at(j, i):
             t = path_rules.tags(rows[j][col['WayTags']])
             what = [path_rules.status(t, bike, where), path_rules.kind(t), path_rules.paved(t)]
             if spans and spans[-1][2:] == what:

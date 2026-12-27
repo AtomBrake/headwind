@@ -65,7 +65,7 @@ The sequence is: the dev branch and the channels, the new name, then the first s
   - Done 2026-12-14, on GitHub: the repo is no longer a fork of lordmaa/headwind. It has a description, 20 topics, and the demo as its homepage. The `upstream` remote is removed from the main clone. The test of the move from upstream reads the tags of upstream with `gh api`, and not from a remote.
 
   For the move from 0.8–0.9 of upstream, refer to **Test moving from upstream's newest release** below. Still to do:
-  - [ ] **Retake them before each release** (the screenshots), and look at each one before you commit: `python3 scripts/screenshots.py --build ~/headwind-demo-build/full --python <a venv with requirements.txt>`. Add a shot to `SHOTS` for each new page.
+  - [ ] **Retake them before each release** (the screenshots), and look at each one before you commit: step 4 of **Before every release** in `docs/RELEASING.md`. `scripts/release.py` refuses a release without it. Add a shot to `SHOTS` for each new page.
 - [ ] **Keep the README and the docs up to date with the features. Recurring: do not delete this entry.**
   - When you add, change or remove a feature, change the README or the applicable page in `docs/` in the same commit. The **Documentation** section of the README lists the pages. Write what the feature does, where to find it, and the settings that it needs.
   - Keep the README short: what Headwind is, the quick tour, a quick installation, and links. The details go into `docs/`.
@@ -102,6 +102,8 @@ The sequence is: the dev branch and the channels, the new name, then the first s
 ## P2, soon
 
 ### Activities and stats
+
+- [ ] **On a phone, the map buttons cover the filters of the Heatmap.** `#mapOverlay` (`templates/heatmap.html`) is at the top right and is almost as wide as a phone. The zoom and map type buttons are at the top left (`static/js/heatmap.js`), above the filters. They cover "All Time", "30 Days" and the start date, as `docs/screenshots/m-heatmap.jpg` shows. Put the buttons below the filters on a narrow screen, or let the athlete fold the filters.
 
 - [ ] **Show the same point on all the charts of an activity in the iPhone and Android apps** (asked 2026-12-26). The web has this (`static/js/chart_link.js`). In the apps, the charts of an activity do not react to touch: `SeriesChart` in `ios/Headwind/Activities/ActivityDetailView.swift`, and `ActivitySeriesChart` in `ActivityDetailScreen.kt` in `android/`.
   - [ ] When you drag on a chart, show the values at that point on all the charts, and a dot on the map. The page must still scroll.
@@ -367,6 +369,8 @@ The web part of this section is complete: training load, fitness and zones, plan
 
 ### Activities and stats
 
+- [ ] **Buttons with the full width have their text at the left.** `.btn` is a flex box without `justify-content`, and only `.btn-block` (`static/css/style.css`) puts the text in the centre. These buttons set only the width: **Sign in** (`templates/login.html`), **Continue** in the setup (`.submit-btn`, `templates/setup.html`) and the segment buttons (`templates/activity.html`). Use `.btn-block`, or its rule, for each of them.
+
 - [ ] **Same route: what is left.** `services/matched.py` and the Same route card of the activity page are done.
   - [ ] The rank uses only the moving time. A route that matches at ±12% could use the speed. A "fair" comparison could include the wind (`weatherWindRel` shows but is not used).
   - [ ] Pedal rides and e-bike rides of one commute stay apart, as segment PRs do. Offer to show the two in one chart, with a mark for each.
@@ -395,7 +399,6 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] **A profile for each sport.** The sport changes only the time. A gravel ride has the same route as a road ride or a mountain bike ride. A run has the same route as a walk. A road run could prefer parks and paths along rivers, and a trail run could prefer unpaved paths. Kayaks and open water stay drawn by hand.
   - [ ] **The planner in the demo.** The demo has no BRouter, so its sidebar does not show the planner (`templates/base.html`, `services/demo.py`).
   - [ ] **Two downloads of the same map at the same time.** `_download` in `services/route_planner.py` always writes to `<square>.part`. If two Headwinds share the map files, one download can fail. Give each download its own file name.
-  - [ ] Add the planner to `scripts/screenshots.py`, which must then start BRouter. `docs/screenshots/route-planner.jpg` was made by hand.
 
 - [ ] **Trails from Trailforks as segments** (Tom, 2026-12-27). It is for each sport that uses trails: mountain bike rides, trail runs and hikes.
   - **What Trailforks permits** (read 2026-12-27, trailforks.com/about/api and /about/data, and its help page on downloads; examine them again before you build):

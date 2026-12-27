@@ -22,7 +22,7 @@ from pathlib import Path
 
 WORKFLOWS = Path(__file__).resolve().parent.parent / '.github' / 'workflows'
 RUNS = 30   # each costs a small fetch, until one matches
-DOCUMENTS_TESTED = ['docs/BACKUPS.md']   # a test reads it (tests/test_backup_script.py)
+DOCUMENTS_TESTED = ['docs/BACKUPS.md', 'docs/SCREENSHOTS.md']   # a test reads them (tests/test_backup_script.py, tests/test_screenshots.py)
 # groups of pathspecs, as git can't take back a file that an exclusion covers
 TESTS = [[':(glob)**', ':(exclude,glob)**/*.md'], DOCUMENTS_TESTED]
 
