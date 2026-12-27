@@ -41,10 +41,15 @@ Headwind sends data to an AI provider only if you set one in **Settings → AI**
   - the name, date, figures, description, notes and weather of the activity
   - the names, dates and figures of your other recent activities, and the names and times of the segments
   - your sleep, resting heart rate, HRV, steps and other recovery data of the days before it, while **Recovery** is on.
-- **A training plan** sends your goal, the options, and a summary: your hours and load of the last six weeks, your thresholds, your best run times and your body weight. If you have a routine from the Workout builder, it also sends its days and minutes. When the AI continues a plan or writes it again after a break, Headwind also sends the outline of the plan, and the planned workouts with what you did. If you turn on **Write the plan again after a break** on the Training page, Headwind sends this without a question after a break. This is off at first.
+- **A training plan** sends your goal, the options, and a summary: your hours and load of the last six weeks, your thresholds, your best run times and your body weight. If you have a routine from the Workout builder, it also sends its days and minutes. If you select **Strength**, it sends the exercises that agree with that routine. When the AI continues a plan or writes it again after a break, Headwind also sends the outline of the plan, and the planned workouts with what you did. If you turn on **Write the plan again after a break** on the Training page, Headwind sends this without a question after a break. This is off at first.
 - **A training plan for an event** also sends the event as you see it on the page **Your event**: its name, date, sport, figures, climbs, and your text about the terrain. The AI gets this again each time that it changes or continues the plan. Headwind asks you before it sends each of these, and sends them one time, for the first draft:
   - **The line of the route:** a maximum of 200 points with their location and height. Points in your privacy zones are not in it.
   - **The text of the website.** You can read and change it first.
+- **The Workout builder** sends nothing, unless you select **Ask the AI**. It then sends:
+  - your answers (goals, experience, days and minutes), your words, and the exercises that agree with your equipment and the parts of your body that you protect
+  - the names of the last workouts of your routine, if you did them, and if they were too easy or too hard
+  - how often you did each other sport in the last six weeks, and the weekdays of your hard planned workouts
+  - your week of exercises, if you ask for a change.
 - **Food** sends the photos, screenshots and text that you submit.
 
 Headwind does not send the tracks of your activities, maps or coordinates to the provider. The only exception is the line of an event route, if you permit it. But the name of an activity or a segment, your notes and a photo can show a place or a person.

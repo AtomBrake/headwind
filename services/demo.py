@@ -122,6 +122,7 @@ SAFE_READS = {
     'settings.index', 'settings.page',
     'zwift.index', 'zwift.route', 'zwift.segment', 'zwift.segments',
     'training.index', 'training.fitness', 'training.workout', 'training.new_workout', 'training.edit_workout', 'training.build', 'training.plan', 'training.builder', 'training.builder_edit',
+    'training.builder_ai',            # the AI itself stays off: asking it is a write
 }
 WRITE_METHODS = ('POST', 'PUT', 'PATCH', 'DELETE')
 _STATIC = ('static', 'avatar_files', 'root_icon')

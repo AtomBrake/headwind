@@ -44,12 +44,18 @@
 </details>
 {% endmacro %}
 
+{# On the Workout builder pages: the AI works, or its workouts wait for an answer. #}
+{% macro builder_ai_note(job, draft) %}
+{% if job %}<div class="flash flash-warning">The AI makes your workouts now. <a href="{{ url_for('training.builder_ai') }}">Open the page</a></div>
+{% elif draft %}<div class="flash flash-warning">The AI made workouts for you. They are not on the calendar yet. <a href="{{ url_for('training.builder_ai') }}">Look at them</a></div>{% endif %}
+{% endmacro %}
+
 {% macro workout_status(w) %}
 <span class="workout-status is-{{ w.status }}">{{ {'done': 'Done', 'partly': 'Partly done', 'missed': 'Missed', 'skipped': 'Skipped', 'today': 'Today', 'planned': 'Planned'}[w.status] }}</span>
 {% endmacro %}
 
-{% macro plan_job(job) %}
-<div class="card mb-4" id="planJob" data-job="{{ job }}" role="status"><strong>The AI writes your plan.</strong>
+{% macro plan_job(job, title='The AI writes your plan.') %}
+<div class="card mb-4" id="planJob" data-job="{{ job }}" role="status"><strong>{{ title }}</strong>
   <p class="hint m-0 mt-1">This can take some minutes. You can leave this page, and the work continues.</p></div>
 {% endmacro %}
 

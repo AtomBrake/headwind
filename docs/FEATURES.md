@@ -613,7 +613,7 @@ Each badge has a link to the activity that got it. Indoor rides and runs count f
 
 **The calendar.** Drag a workout to move it. On a phone, open the workout and select **Edit**. Headwind compares a workout with an activity of the same type of sport on the same day. If you did 80% of the time or distance, the workout is done. Less is partly done. **Skip** tells Headwind that you will not do it.
 
-**The Workout builder.** It makes strength, calisthenics and flexibility workouts from your answers, with fixed rules. It does not use an AI. Open **Training → Workout builder** and give these:
+**The Workout builder.** It makes strength, calisthenics and flexibility workouts from your answers, with fixed rules. It does not need an AI, but an AI can select the exercises if you want. Open **Training → Workout builder** and give these:
 
 - your goals: strength, muscle, flexibility, fitness, or support for your other sports. You can select more than one.
 - the type of exercises, and your equipment. Without equipment, the workouts use the floor, a wall, a stair and a chair.
@@ -631,6 +631,17 @@ Each badge has a link to the activity that got it. Indoor rides and runs count f
 - **With a training plan.** You can have a routine and a plan at the same time. Headwind tries to put no leg exercises on the day before a hard run, ride, or other hard or long workout.
 - **Your own changes stay.** Headwind does not change a workout that you edited, moved, skipped or did. A workout that you delete does not come back, unless you change the answers of your routine.
 
+**Let the AI select the exercises.** This is optional, and needs an AI provider in **Settings → AI**. The fixed rules stay available.
+
+- **For a new routine,** answer the questions and open **Let the AI select the exercises**. Write what you want, for example "I want to do my first pull-up". Then select **Ask the AI**.
+- **For the routine that you have,** write the change below **Change the workouts with the AI**. The AI then changes your week and keeps the rest.
+- **You see the workouts first.** They are a draft until you select **Add to the calendar** or **Use these workouts**. You can ask for more changes, or discard them.
+- **Only exercises that Headwind knows.** Headwind refuses an exercise that needs equipment that you do not have, or that loads a part of your body that you protect. If the answer is not correct, Headwind asks the AI again one time.
+- **Headwind does the rest.** It makes the workouts agree with your time, and changes them from week to week, as for the fixed rules. **How was it?** and **Replace** also work. Thus the AI is necessary only one time, and not each week.
+- **Use the fixed rules again** on the Workout builder page removes the exercises of the AI. If you change your answers and save them, the fixed rules also select the exercises again.
+
+[What the AI provider gets](PRIVACY-AND-SECURITY.md#what-the-ai-provider-gets) lists the data that Headwind sends.
+
 The workouts are also in the **Training** tab of the iPhone and Android apps, where you can record them set by set. To change the routine, use the web page.
 
 **Plans from the AI.** This needs an AI provider in **Settings → AI**.
@@ -639,6 +650,7 @@ The workouts are also in the **Training** tab of the iPhone and Android apps, wh
 - Headwind sends these, and a summary of your training, to your AI provider. The summary has your hours and load of the last six weeks, your thresholds, your best run times and your body weight. If you have a routine from the Workout builder, it also has its days and minutes.
 - The AI writes the first four weeks in detail, and an outline of the other weeks. **Write the next weeks** continues the plan, and uses the results of your last workouts.
 - The plan is a draft until you select **Use this plan**. You can ask for changes in words. You can have one active plan.
+- If you select **Strength** as a sport, the AI uses the exercises that Headwind knows. If you have a routine from the Workout builder, the AI gets only the exercises that agree with its equipment and the parts of your body that you protect.
 - Headwind examines each plan. If a plan is not correct, Headwind asks the AI again one time. It never saves a defective plan.
 
 **A plan for an event.** The event can be of any sport. Below **Is it for an event?**, give one or more of these:

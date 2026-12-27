@@ -892,6 +892,8 @@ def _check(got, options, first, last, end, outline):
             raise ValueError(f'Workout {i}: {e}') from None
         if w['sport'] not in options['sports']:
             raise ValueError(f"Workout {i}: the sport {w['sport']} is not permitted.")
+        if w['sport'] == 'Strength' and not exercises.guide(w['steps']):
+            raise ValueError(f"Workout {i}: a strength workout must have steps with the names of exercises from the list.")
         d = date.fromisoformat(w['day'])
         if not first <= d <= last:
             raise ValueError(f"Workout {i}: {w['day']} is not from {first} to {last}.")
@@ -925,29 +927,31 @@ def _is_date(s):
         return False
 
 
-def _ask(chat, prompt, check):
+def _ask(chat, prompt, check, system=_SYSTEM, what='a plan'):
     """The checked answer. One that's refused goes back once with what's wrong; a second is an error for the page."""
     messages = [{'role': 'user', 'content': prompt}]
     for attempt in range(2):
-        text = chat(messages, system=_SYSTEM, max_tokens=16000, temperature=0.4, json=True)
+        text = chat(messages, system=system, max_tokens=16000, temperature=0.4, json=True)
         try:
             return check(_object(text))
         except ValueError as e:
-            log.warning('Training plan: the AI gave an answer that is refused (try %d): %s', attempt + 1, e)
+            log.warning('The AI gave %s that Headwind refuses (try %d): %s', what, attempt + 1, e)
             if attempt:
-                raise ValueError(f'The AI gave a plan that Headwind cannot use: {e} Try again, or use a different model.') from None
+                raise ValueError(f'The AI gave {what} that Headwind cannot use: {e} Try again, or use a different model.') from None
             messages += [{'role': 'assistant', 'content': text or '(empty)'}, {'role': 'user', 'content': f'This is not correct: {e} Send the full JSON object again, corrected.'}]
 
 
-def _wants(goal, options, first, last, end):
+def _wants(db, rider_id, goal, options, first, last, end):
     names = ', '.join(f"{s} ({sports.label(s)})" for s in options['sports'])
     days = ', '.join(('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')[d] for d in options['days'])
+    from services import workout_builder
+    lifts = f'\n\n{workout_builder.exercise_list(db, rider_id)}' if 'Strength' in options['sports'] else ''
     ev = options.get('event')
     if ev and ev['date']:
         days += f" (and {ev['date']}, for the event only)"
     return (f'The goal, in the words of the athlete: """{goal}"""\n\nPermitted sports: {names}.\nPermitted weekdays: {days}.\n'
             f"Time each week: approximately {options['hours']:g} hours at most.\nThe plan is from {first} to {end}. Today is {tz.today()}, a {tz.today():%A}.\n"
-            f'Write the workouts from {first} to {last}.' + (f'\n\n{event_route.prompt(ev)}' if ev else ''))
+            f'Write the workouts from {first} to {last}.' + (f'\n\n{event_route.prompt(ev)}' if ev else '') + lifts)
 
 
 def queue(db, rider_id, **args):
@@ -1006,7 +1010,7 @@ def _draft(db, chat, args):
     """A new draft. line (True) and page (its text) are what the athlete permitted about the event, for this request only: neither is kept."""
     rid, options, first = args['riderId'], args['options'], tz.today() + timedelta(days=1)
     last, end = _dates(options, first)
-    prompt = f"{_history(db, rid)}\n\n{_wants(args['goal'], options, first, last, end)}"
+    prompt = f"{_history(db, rid)}\n\n{_wants(db, rid, args['goal'], options, first, last, end)}"
     if options.get('event'):
         _, track = event_route.track_of(db, rid, options['event']['route_id']) if args.get('line') else (None, None)
         prompt += '\n\n' + event_route.sources(event_route.line(db, rid, track) if track else None, args.get('page'))
@@ -1030,7 +1034,7 @@ def _revise(db, chat, args):
     options, first = p['options'], max(date.fromisoformat(p['startDate']), tz.today())
     last, end = _dates(options, date.fromisoformat(p['startDate']))
     rows = workouts(db, rid, p['startDate'], p['endDate'], plan_id=p['id'])
-    prompt = (f"{_history(db, rid)}\n\n{_wants(p['goalText'], options, first, last, end)}\n\nYour last plan: "
+    prompt = (f"{_history(db, rid)}\n\n{_wants(db, rid, p['goalText'], options, first, last, end)}\n\nYour last plan: "
               f"{json.dumps({'name': p['name'], 'goals': p['goals'], 'weeks': p['weeks']})}\nIts workouts: {_as_asked(rows)}\n\n"
               f"The athlete asks for this change: \"\"\"{args['words']}\"\"\"\nSend the full plan again with this change, and keep the rest as it is.")
     got = _ask(chat, prompt, lambda g: _check_draft(g, options, first, last, end))
@@ -1056,7 +1060,7 @@ def _extend(db, chat, args):
     if first > end:
         raise ValueError('The plan already has all its workouts.')
     last = min(end, first + timedelta(days=7 * BLOCK_WEEKS - 1))
-    prompt = (f"{_history(db, rid)}\n\n{_wants(p['goalText'], p['options'], first, last, end)}\n\nThe outline of the plan: {json.dumps(p['weeks'])}\n"
+    prompt = (f"{_history(db, rid)}\n\n{_wants(db, rid, p['goalText'], p['options'], first, last, end)}\n\nThe outline of the plan: {json.dumps(p['weeks'])}\n"
               f'How the last workouts went:\n{_went(rows)}\n\nContinue the plan from there, for what the athlete really did. Send "workouts" only.')
     items = _ask(chat, prompt, lambda g: _check(g, p['options'], first, last, end, False))[4]
     for w in items:
@@ -1099,7 +1103,7 @@ def _rebuild(db, chat, args):
             if date.fromisoformat(w['day']) < first + timedelta(days=EASY_DAYS) and estimate(w['steps'], w['sport'])['hard']:
                 raise ValueError(f"Workout {i}: {w['day']} is in the first {EASY_DAYS} days after the break, which must be easy.")
         return out
-    prompt = (f"{_history(db, rid)}\n\n{_wants(p['goalText'], p['options'], first, last, end)}\n\nThe outline of the plan until now: {json.dumps(p['weeks'])}\n"
+    prompt = (f"{_history(db, rid)}\n\n{_wants(db, rid, p['goalText'], p['options'], first, last, end)}\n\nThe outline of the plan until now: {json.dumps(p['weeks'])}\n"
               f"How the last workouts went:\n{_went(past)}\n\nThe athlete did no training from {args['since']} to {args['until']}, possibly because of "
               f'illness. Write the remaining part of the plan again. Start with easy, short sessions: no hard session in the first {EASY_DAYS} days, and '
               'approximately half of the usual load in the first week. Then increase the load slowly. Do not try to do the missed work again. '
