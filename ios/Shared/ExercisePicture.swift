@@ -28,6 +28,13 @@ struct ExercisePicture: Codable, Sendable, Equatable {
 
     var moves: Bool { frames.count > 1 && frameMs > 0 }
 
+    /// The empty area above the figure, in all its frames: a plank uses only the bottom of the picture.
+    var top: Double {
+        let fixed = still.map { ($0.width, $0.points) }, moving = frames.flatMap { zip(lines, $0).map { ($0.width, $1) } }
+        let highest = (fixed + moving).flatMap { width, points in stride(from: 1, to: points.count, by: 2).map { points[$0] - width / 2 } }.min() ?? 0
+        return min(max(0, highest - 8), height / 2)
+    }
+
     /// All of it at this moment, in the sequence to draw.
     func at(ms: Double) -> [Still] {
         guard !frames.isEmpty else { return still }
@@ -92,14 +99,16 @@ struct ExerciseFigure: View {
     @State private var start = Date.now
 
     var body: some View {
+        let top = picture.top
         TimelineView(.animation(minimumInterval: 1 / 30, paused: still || !picture.moves)) { context in
             Canvas { canvas, size in
-                let scale = min(size.width / picture.width, size.height / picture.height)
+                let scale = min(size.width / picture.width, size.height / (picture.height - top))
                 canvas.scaleBy(x: scale, y: scale)
+                canvas.translateBy(x: 0, y: -top)
                 for line in picture.at(ms: still ? 0 : max(0, context.date.timeIntervalSince(start) * 1000)) { draw(line, in: canvas) }
             }
         }
-        .aspectRatio(picture.width / picture.height, contentMode: .fit)
+        .aspectRatio(picture.width / (picture.height - top), contentMode: .fit)
         .accessibilityElement()
         .accessibilityLabel("Picture of the exercise \(name)")
         .accessibilityIdentifier("exercise-picture")

@@ -156,6 +156,7 @@ struct TrainingTests {
                                      lines: [.init(part: "body", width: 30), .init(part: "body", width: 8)], frames: [arm(100), arm(140)])
         #expect((0...4).map { figure.at(ms: Double($0) * 500).last?.points[3] } == [100, 120, 140, 120, 100])
         #expect(figure.at(ms: 0).first?.part == "place")
+        #expect(figure.top == 17)                                                 // the head starts 25 below the top, with 8 to spare
         figure.frames = [arm(100)]
         #expect(figure.at(ms: 700).last?.points[3] == 100)                          // a hold has one frame
     }

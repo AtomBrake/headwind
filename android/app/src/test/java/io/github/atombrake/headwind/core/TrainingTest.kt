@@ -184,6 +184,7 @@ class TrainingTest {
         )
         assertEquals(listOf(100.0, 120.0, 140.0, 120.0, 100.0), (0..4).map { figure.at(it * 500.0).last().points[3] })
         assertEquals("place", figure.at(0.0).first().part)
+        assertEquals("the head starts 25 below the top, with 8 to spare", 17.0, figure.top, 0.0)
         assertEquals("a hold has one frame", 100.0, figure.copy(frames = listOf(arm(100.0))).at(700.0).last().points[3], 0.0)
     }
 

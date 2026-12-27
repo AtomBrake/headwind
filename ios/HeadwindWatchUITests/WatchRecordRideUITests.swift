@@ -100,6 +100,7 @@ final class WatchRecordRideUITests: XCTestCase {
         waitUntilItRuns(app, sport: "Strength", showing: step)
         XCTAssertEqual(app.staticTexts["watch-step-left"].label, "10 repetitions")
         XCTAssertTrue(app.staticTexts["watch-workout-total-left"].exists, "No time for all the workout")
+        XCTAssertTrue(app.buttons["watch-step-skip"].isHittable, "Done is not on the first screen")
         snapshot(app, "strength-set")
         press("watch-step-skip", in: app)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "identifier == 'watch-step' AND label == 'Rest'")).firstMatch.waitForExistence(timeout: 5))

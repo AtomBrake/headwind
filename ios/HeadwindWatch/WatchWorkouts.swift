@@ -115,7 +115,7 @@ struct WorkoutStepPage: View {
                     if let progress = run.progress { ProgressView(value: min(1, max(0, progress))).accessibilityLabel("Progress of the workout") }
                     Text(step.label).font(.headline).foregroundStyle(Color.accentColor).lineLimit(2).minimumScaleFactor(0.8).accessibilityIdentifier("watch-step")
                     Text(run.leftText(phone.units))
-                        .font(.system(size: run.isTimed ? 44 : 30, weight: .semibold, design: .rounded)).monospacedDigit().minimumScaleFactor(0.5).lineLimit(2)
+                        .font(.system(size: run.isTimed ? 44 : 30, weight: .semibold, design: .rounded)).monospacedDigit().minimumScaleFactor(0.5).lineLimit(1)
                         .foregroundStyle(workout.state == .paused ? .yellow : .primary)
                         .accessibilityIdentifier("watch-step-left")
                     if let small = small(run, step) { Text(small).font(.footnote).monospacedDigit().foregroundStyle(.secondary) }
@@ -139,6 +139,10 @@ struct WorkoutStepPage: View {
             }
         }
         .scenePadding(.horizontal)
+        // Always on the screen, on a small Watch and with a target too: it is the button to press after each set.
+        .safeAreaInset(edge: .bottom, spacing: 2) {
+            if let run = guide.run, run.step != nil { skipButton(run, guide).font(.footnote).controlSize(.small).scenePadding(.horizontal).background(.black) }
+        }
     }
 
     /// "Set 2 of 3 · usual time 0:24".
@@ -149,13 +153,10 @@ struct WorkoutStepPage: View {
     }
 
     private func buttons(_ run: WorkoutRun, _ guide: WorkoutGuide) -> some View {
-        VStack(spacing: 4) {
-            skipButton(run, guide)
-            HStack {
-                Button { guide.back() } label: { Image(systemName: "backward.end.fill") }
-                    .accessibilityLabel("Start this step again, or go back").accessibilityIdentifier("watch-step-back")
-                if run.isTimed { Button("+1 min") { guide.extend() }.accessibilityIdentifier("watch-step-extend") }
-            }
+        HStack {
+            Button { guide.back() } label: { Image(systemName: "backward.end.fill") }
+                .accessibilityLabel("Start this step again, or go back").accessibilityIdentifier("watch-step-back")
+            if run.isTimed { Button("+1 min") { guide.extend() }.accessibilityIdentifier("watch-step-extend") }
         }
         .font(.footnote)
     }
