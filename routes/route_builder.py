@@ -4,7 +4,7 @@ import logging
 
 from flask import Blueprint, Response, abort, jsonify, redirect, render_template, request, url_for
 from database import get_db, query_db
-from services import planned_routes, route_planner, route_time, sports
+from services import planned_routes, route_planner, route_time, segment_access, segment_route, segments, sports, tracks
 from services import whose
 
 log = logging.getLogger(__name__)
@@ -60,20 +60,44 @@ def index():
     )
     default_lat = center['lat'] if center and center['lat'] else 54.0
     default_lng = center['lng'] if center and center['lng'] else -2.0
-    # ?route=N: shown on opening. ?edit=N: opened to change (Edit on a route's page)
+    # ?route=N: shown on opening. ?edit=N: opened to change (Edit on a route's page). ?segment=N: selected (Plan a route on a segment's page)
+    seg = query_db('SELECT id, sport FROM Segment WHERE id=?', [request.args.get('segment', type=int)], one=True)
+    segment = {'id': seg['id'], 'by': 'foot' if segments.seg_sport(seg) == 'foot' else 'bike'} if seg else None
     return render_template('route_builder.html', default_lat=default_lat, default_lng=default_lng, open_route=request.args.get('route', type=int),
                            edit_route=request.args.get('edit', type=int), routing=bool(route_planner.address()),
-                           sports={by: [(s, sports.label(s)) for s in names] for by, names in SPORTS.items()}, usual=USUAL)
+                           sports={by: [(s, sports.label(s)) for s in names] for by, names in SPORTS.items()}, usual=USUAL,
+                           segment=segment, max_segments=segment_route.MAX_SEGMENTS)
 
 
 # ── The route through the waypoints (services/route_planner.py) ──
 
+def _segments(ids):
+    """{id: {id, name, distM, gainM, family, line}} of these segments. line: [[lat, lng], ...] from start to finish, or None when Headwind has
+    none (segments.recover_polyline)."""
+    from routes.segments import load_segment
+    out = {}
+    for sid in dict.fromkeys(ids):
+        seg, shape = load_segment(get_db(), sid)
+        if seg:
+            out[sid] = {'id': sid, 'name': seg['name'], 'distM': seg['distanceM'], 'gainM': seg['elevationGainM'], 'family': segments.seg_sport(seg),
+                        'line': shape['shape']}
+    return out
+
+
+def _on_segments(wps, opts):
+    """The segments that the waypoints name, with how to get to each and away from it (services/segment_access.py)."""
+    segs = _segments([w['seg'] for w in wps if 'seg' in w])
+    segment_access.add(get_db(), whose.rider_id(), segs, (wps[0]['lat'], wps[0]['lng']), **opts)
+    return segs
+
+
 def _planned(data):
     """(waypoints, options, plan) from what the page sent; plan is None when every line is straight. Raises ValueError or PlannerError."""
     wps, opts = route_planner.waypoints(data.get('waypoints')), route_planner.options(data)
-    if not route_planner.address() or all(w.get('straight') for w in wps[1:]):
+    segs = _on_segments(wps, opts)
+    if not segs and (not route_planner.address() or all(w.get('straight') for w in wps[1:])):
         return wps, opts, None
-    return wps, opts, route_planner.plan(wps, **opts)
+    return wps, opts, route_planner.plan(wps, **opts, segs=segs)
 
 
 def _refused(e):
@@ -91,17 +115,74 @@ def _sport(data, opts):
 
 @bp.route('/plan', methods=['POST'])
 def plan_route():
-    """{waypoints: [{lat, lng, straight?}], by ('foot', 'bike'), surface ('road', 'offroad'), sportType} -> the route as route_planner.plan gives it,
+    """{waypoints: [{lat, lng, straight?, seg?}], by ('foot', 'bike'), surface ('road', 'offroad'), sportType} -> the route as route_planner.plan gives it,
     without its track, and secs, the time it would take the athlete. 409 {needsMap: [square]} when BRouter needs a map first."""
     data = request.get_json(silent=True) or {}
     try:
         wps, opts = route_planner.waypoints(data.get('waypoints')), route_planner.options(data)
-        got = route_planner.plan(wps, **opts)
+        got = route_planner.plan(wps, **opts, segs=_on_segments(wps, opts))
     except (ValueError, route_planner.PlannerError) as e:
         return _refused(e)
     got.pop('track')
     got['secs'] = route_time.estimate(get_db(), whose.rider_id(), _sport(data, opts), got['distM'], got['gainM'])
     return jsonify(got)
+
+
+# ── Segments in a route (services/segment_route.py) ──
+
+@bp.route('/segments')
+def segment_list():
+    """[{id, name, distM, gainM, family, line}] of the segments to select from, by name: the ones for ?by=foot or bike, or with neither (a planner
+    without BRouter) all of them. line: simplified, for the map; None when Headwind has none yet."""
+    fam = {'foot': 'foot', 'bike': 'ride'}.get(request.args.get('by'))
+    rows = query_db("SELECT id, name, sport, distanceM, elevationGainM, polyline FROM Segment WHERE COALESCE(challengeOnly, 0) = 0 "
+                    'ORDER BY name COLLATE NOCASE, id')
+    out = []
+    for r in rows:
+        if fam and segments.seg_sport(r) != fam:
+            continue
+        line = segments.clean_polyline(r['polyline']) if r['polyline'] else None
+        out.append({'id': r['id'], 'name': r['name'], 'distM': r['distanceM'], 'gainM': r['elevationGainM'], 'family': segments.seg_sport(r),
+                    'line': [[round(p[0], 5), round(p[1], 5)] for p in tracks.simplify(line, 4)] if line else None})
+    return jsonify(out)
+
+
+@bp.route('/segments/route', methods=['POST'])
+def route_segments():
+    """A route through segments: {start: {lat, lng}, segments: [id, ...], order ('mine': as they are sent, or 'best'), back (true: finish at the
+    start), by, surface, sportType} -> {waypoints, segments (the ids in the order of the route), inside ({id: the id of the segment that it is
+    part of}, which the route does as part of that one), sure, links, asked (segment_route.best)}. 409 {needsMap} as plan_route."""
+    data = request.get_json(silent=True) or {}
+    try:
+        opts = route_planner.options(data)
+        start = segments.valid_coord(*((data.get('start') or {}).get(k) for k in ('lat', 'lng')))
+        if not start:
+            raise ValueError('First click the map where the route starts')
+        ids = data.get('segments')
+        if not isinstance(ids, list) or not ids or not all(isinstance(i, int) for i in ids):
+            raise ValueError('Select a minimum of one segment')
+        ids = list(dict.fromkeys(ids))
+        if len(ids) > segment_route.MAX_SEGMENTS:
+            raise ValueError(f'A route can have a maximum of {segment_route.MAX_SEGMENTS} segments')
+        segs = _segments(ids)
+        for i in ids:
+            if i not in segs:
+                raise ValueError('One of these segments is no longer in Headwind. Load this page again')
+            if not segs[i]['line']:
+                raise ValueError(f"Headwind has no line for the segment {segs[i]['name']}, thus it cannot be in a route")
+        part = segment_route.inside([segs[i]['line'] for i in ids])
+        inside = {ids[i]: ids[j] for i, j in part.items()}
+        ids, back = [i for i in ids if i not in inside], bool(data.get('back'))
+        segs = {i: segs[i] for i in ids}
+        segment_access.add(get_db(), whose.rider_id(), segs, start, **opts)
+        lines = {i: route_planner.whole_line(segs[i]) for i in ids}
+        got = {'sure': True, 'links': None, 'asked': None}
+        if data.get('order') == 'best' and len(ids) > 1:
+            got = segment_route.best(tuple(start), [lines[i] for i in ids], back, **opts, sport=_sport(data, opts))
+            ids = [ids[k] for k in got.pop('order')]
+    except (ValueError, route_planner.PlannerError) as e:
+        return _refused(e)
+    return jsonify(waypoints=segment_route.waypoints(start, [(i, lines[i]) for i in ids], back), segments=ids, inside=inside, **got)
 
 
 @bp.route('/map')
@@ -182,7 +263,7 @@ def _to_save(data):
     if got and not got['ok']:
         raise ValueError(next(x['error'] for x in got['legs'] if x['error']))
     asked = data.get('by') or data.get('sportType')
-    return {'waypoints': wps, 'track': got['track'] if got else None, 'sport': _sport(data, opts) if asked else None, 'plan': opts if got else None}
+    return {'waypoints': wps, 'track': got['track'] if got else None, 'sport': _sport(data, opts) if asked else None, 'plan': opts if got and route_planner.address() else None}
 
 
 def _saved(route_id):

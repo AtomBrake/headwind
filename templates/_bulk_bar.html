@@ -17,6 +17,7 @@
   <select name="commute" aria-label="Set commute"><option value="">Commute…</option><option value="1">Commute</option><option value="0">Not a commute</option></select>
   <select name="uplift" aria-label="Count as uplift days"><option value="">Uplift…</option><option value="1">Uplift day</option><option value="0">Not an uplift day</option></select>
   <button type="button" class="btn btn-secondary" data-bulk="rename">Rename</button>
+  <button type="button" class="btn btn-secondary" data-bulk="recording" title="For activities recorded by two devices: use the recording that Headwind set aside" hidden>Use the other recording</button>{# shown once static/js/bulk.js knows there are any #}
   {% set kind_answers = af.answers if af is defined and af else [] %}
   {% for kind, id, label, confirm in kind_answers %}{# the answers of the kind of check the list is filtered to (routes/checks.answer_many) #}
   <button type="button" class="btn btn-secondary" data-bulk="answer" data-check="{{ kind }}" data-answer="{{ id }}" data-confirm-many="{{ confirm }}">{{ label }}</button>

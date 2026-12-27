@@ -451,3 +451,19 @@ def test_a_route_from_before_the_planner_worked_still_opens(client, app):
         db.commit()
     got = client.get(f'/planner/routes/{rid}').get_json()
     assert got['plan'] is None and len(got['waypoints']) == 2
+
+
+def test_brouter_busy_with_another_route_is_asked_again(client, brouter, monkeypatch):
+    """It stops a search older than two seconds for a newer one, which doesn't mean that there is no way."""
+    real, killed = brouter.get, []
+
+    def get(url, **kw):
+        if brouter.profiles and len(killed) < 2:
+            killed.append(url)
+            return Reply(400, 'operation killed by thread-priority-watchdog after 2 seconds')
+        return real(url, **kw)
+    monkeypatch.setattr(route_planner.requests, 'get', get)
+    assert client.post('/planner/plan', json={'waypoints': WPS[:2], **BIKE}).get_json()['ok'] and len(killed) == 2
+    route_planner._legs.clear()
+    monkeypatch.setattr(route_planner.requests, 'get', lambda url, **kw: Reply(400, 'operation killed by thread-priority-watchdog after 2 seconds'))
+    assert 'busy' in client.post('/planner/plan', json={'waypoints': WPS[:2], **BIKE}).get_json()['legs'][0]['error']

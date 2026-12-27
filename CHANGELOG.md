@@ -41,6 +41,10 @@
 - **A moving picture of each exercise.** The page of a workout and the Workout builder now show how to do all 132 exercises, adjacent to the description. Tap a picture to stop it.
   - Headwind draws the pictures itself. They need no internet connection, and they use the colours of your theme.
   - Apps can get them from the new `GET /api/v1/exercises` (API 38).
+- **Change many activities to their other recording.** Before, you could do this only on the page of each activity. On the Activities page, use **Select**, and then **Use the other recording**. It works for all sports, for example for rides with incorrect power in one of the recordings.
+  - Headwind calculates the best times and the segment times again. It does more than 10 activities in the background.
+  - Headwind keeps the current recordings, so you can change back in the same way.
+  - An activity with no other recording, or with more than one, does not change. The message tells you how many.
 - **The form for a workout suggests the names of exercises.** The page of the workout then shows how to do them.
 - **Training plans for the route of your event.** When you make a plan, you can give the GPX file of the event or a saved route, the date, and the address of its website. It works for all sports with a route.
   - Headwind finds the distance, the climb, the descent and the largest climbs in the route. You can correct them and describe the terrain and the surface.
@@ -48,11 +52,19 @@
   - The AI plans for the climbs, the descents and the surface. The page of the plan shows the event, and what the AI found about it.
   - Your server reads only public websites, and nothing in your home network.
 
+- **Plan a route through your segments.** On the **Route planner** page, open **Go through segments**, click where the route starts, and select a maximum of 12 segments. It works for rides, and for runs, walks and hikes.
+  - Do the segments in your own order, or let Headwind find the order with the least distance and climb. The page shows how much shorter that is.
+  - Finish back at the start, or at the end of the last segment.
+  - The route goes through each segment in its own direction. You can change the route between the segments, and save it as any other route.
+  - If a segment does not start or finish on a right of way, Headwind uses your own activities to join it to one. The page shows these parts in a different colour. Make sure that you may go there.
+  - **Plan a route** is also in the **⋯** menu on the page of a segment.
+
 ### Changed
 - **Clearer instructions for the route planner.** [docs/INSTALL.md](docs/INSTALL.md#route-planner) now shows the lines to add to your Compose file, with a link to the full example. It also tells you how two or more Headwinds on the same machine can use one BRouter.
 
 ### Fixed
 - **The heatmap opens quickly while Headwind corrects your activities after an update.** Before, the page could wait for some minutes, because it made the tracks that the corrections had removed. It now shows the tracks that are ready, and tells you how many activities Headwind still examines. The **Activities** page and the dashboard had the same fault if you have Zwift activities.
+- **The route planner no longer says that there is no way between two waypoints when BRouter is busy.** BRouter stops a slow search when a second request arrives. Headwind now asks again.
 - **The text about the import folder no longer says that Coros and Hammerhead can save their files to a folder.** We found no such function in them. The Import page and `docs/FEATURES.md` now name Wahoo, TrainerRoad and Zwift, with the setting that each one needs.
 
 ## [1.0.0-beta.5] - 2026-12-27
