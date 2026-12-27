@@ -330,7 +330,9 @@ shot('run-detail')(go(lambda k: f'/activities/{k.run}', '#map'))
 def _(pg, k):
     _ride_map(pg, k)
     pg.js('enterSegmentMode()')
-    pg.scroll_to('#map', RIDE_MAP_ABOVE)
+    pg.js("""(() => { const [start, end] = ['segStartSlider', 'segEndSlider'].map(id => document.getElementById(id)), last = +end.max;
+                 start.value = Math.round(last * 0.08); end.value = Math.round(last * 0.3); updateSegmentFromSliders(); })()""", 1500)
+    pg.scroll_to('#segPanel', 560)                                       # the markers on the map, and the panel below it
 
 
 def _heatmap(pg, k):
@@ -349,15 +351,45 @@ def _(pg, k):
     _heatmap(pg, k)
 
 
-@shot('route-planner')
-def _(pg, k):                       # from Edale station over Hollins Cross to Castleton and Hope, on a mountain bike
+def _planner(pg):
     pg.go('/planner/')
     if not pg.p.evaluate('PAGE.routing'):
         raise RuntimeError('BRouter does not run: demo/brouter.sh start')
+
+
+@shot('route-planner')
+def _(pg, k):                       # from Edale station over Hollins Cross to Castleton and Hope, on a mountain bike
+    _planner(pg)
     pg.js("""setOptions('bike', 'offroad'); map.setView([53.352, -1.775], 13);
              placeWaypoints([{lat: 53.3649, lng: -1.8165}, {lat: 53.3427, lng: -1.7768}, {lat: 53.3570, lng: -1.7386}])""", 4000)
     if pg.p.evaluate("legs.some(l => !l)"):
         raise RuntimeError('BRouter did not find the route')
+
+
+@shot('route-segments')
+def _(pg, k):                       # a ride from Castleton, in the best order
+    _planner(pg)
+    pg.js("""setOptions('bike', 'road'); map.setView([53.345, -1.765], 13); placeWaypoints([{lat: 53.3427, lng: -1.7768}]);
+             document.getElementById('segBox').open = true""", 1500)
+    pg.js("""['Climb out of Hathersage', 'Mam Nick', 'Climb out of Castleton'].forEach(n => chooseSegment(Object.values(segs).find(s => s.name === n).id));
+             setOrder('best'); routeSegments()""", 1000)
+    done = "!document.getElementById('segResult').hidden && legs.length > 3 && legs.every(l => l)"
+    for _ in range(100):
+        if pg.p.evaluate(done):
+            break
+        pg.p.wait_for_timeout(500)
+    else:
+        raise RuntimeError('No route: ' + pg.p.inner_text('#segError'))
+    pg.settle(1500)
+
+
+@shot('activities-select')
+def _(pg, k):
+    pg.go('/activities?q=Zwift')
+    pg.click('[data-pick-toggle]', 1000)
+    for row in pg.p.query_selector_all('[data-pick]')[:2]:
+        row.click()
+    pg.settle(400)
 
 
 @shot('gear-bike-assign')
@@ -541,15 +573,18 @@ def take(demo, empty, only=None):
                     if where != 'out':
                         first = Page(ctx.new_page(), empty if where == 'empty' else demo)
                         first.login()
-                        first.wait_for_work()
+                        if where == 'demo':                # the empty one shows its wizard on every page
+                            first.wait_for_work()
                         first.go('/settings/status')        # seen: the start-up repairs' notice and the Settings badge go from every page
                         first.p.close()
                     contexts[key] = ctx
                 ctx = contexts[key]
                 if where == 'demo' and 'dashboard' not in name and not tidy:
-                    first = Page(ctx.new_page(), demo)
+                    wide = browser.new_context(**DESKTOP)               # a phone does not show Not now
+                    first = Page(wide.new_page(), demo)
+                    first.login()
                     first.put_notices_away()
-                    first.p.close()
+                    wide.close()
                     tidy = True
                 page = ctx.new_page()
                 errors = []

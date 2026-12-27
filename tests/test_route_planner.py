@@ -59,6 +59,16 @@ def test_the_area_of_a_place(lat, lng, where):
     assert path_rules.area(lat, lng) == where
 
 
+def test_a_leg_that_starts_where_two_ways_meet_has_the_tags_of_its_own_ways():
+    """BRouter then begins with a row that ends at the start, for a way that the leg doesn't use."""
+    line = [(-1.80, 53.30), (-1.79, 53.30), (-1.78, 53.31), (-1.77, 53.31)]
+    rows = [['Longitude', 'Latitude', 'WayTags']] + [[str(round(x * 1e6)), str(round(y * 1e6)), t] for (x, y), t in (
+        (line[0], 'highway=track surface=dirt'), (line[1], 'highway=unclassified surface=asphalt'), (line[1], 'highway=path'),
+        (line[3], 'highway=track surface=dirt'))]
+    got = route_planner._read({'geometry': {'coordinates': [[x, y, 100] for x, y in line]}, 'properties': {'messages': rows}}, True, 'ew')
+    assert got['spans'] == [[0, 1, YES, 'road', True], [1, 3, UNCLEAR, 'path', False]]
+
+
 # ---------- the profile says the same ----------
 
 class Brf:

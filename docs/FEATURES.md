@@ -392,7 +392,7 @@ This page has all activities of all years in one table, with 25, 50, 100 or 250 
 - **Sort.** Click a heading to sort the full list by it. Click it again for the opposite sequence.
 - **Search.**
 - **Sport filter.** There is a chip for each family. Its checkbox selects or clears all of its sports. Its ▾ lists the sports in the family, and your changes apply when the menu closes. **Only runs**, **Only water sports** and equivalent items show only that family.
-- **Select** bar. You can change many activities at the same time: delete, change the type, set the gear, mark as commutes or uplift days, rename, use the other recording, or download as GPX or TCX files. A slow change to more than 10 activities runs in the background. Its progress shows at the top of each page.
+- **Select** bar. You can change many activities at the same time: delete, change the type, set the gear, mark as commutes or uplift days, rename, use the other recording, or download as GPX or TCX files. A slow change to more than 10 activities runs in the background. Its progress shows at the top of each page. [See a picture](screenshots/activities-select.jpg).
 - **More filters** selects activities by these conditions:
   - With or without measured power, heart rate, cadence or a GPS track. Measured power comes from a device, such as a power meter, a smart trainer or a watch. An average power that Strava estimates does not count.
   - Indoors or outdoors, or by Zwift world.
@@ -1027,6 +1027,8 @@ On the **Route planner** page, click the map to add waypoints. Headwind joins th
 
 ### Plan a route through segments
 On the **Route planner** page, open **Go through segments**. It works for rides, and for runs, walks and hikes. **By bike** shows the segments for rides, and **On foot** shows the segments on foot.
+
+<img src="screenshots/route-segments.jpg" alt="A route through three segments, with their order, the map and the elevation profile" width="900">
 
 1. Click the map where the route starts.
 2. Select a maximum of 12 segments, on the map or in the list. You can also select **⋯** and then **Plan a route** on the page of a segment.

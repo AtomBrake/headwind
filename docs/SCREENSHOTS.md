@@ -2,10 +2,10 @@
 
 [← Headwind](../README.md)
 
-All 100 screens below use the same generated demo data. Open a group to see its screens.
+All 102 screens below use the same generated demo data. Open a group to see its screens.
 
 <details>
-<summary><b>Activities</b> (18 screens)</summary>
+<summary><b>Activities</b> (19 screens)</summary>
 
 **Dashboard: your goals, totals for every sport, gear that needs attention, and a sport filter.**
 
@@ -14,6 +14,10 @@ All 100 screens below use the same generated demo data. Open a group to see its 
 **Activities: every sport in one list, by year and month, with search and filters.**
 
 <img src="screenshots/activities.jpg" alt="Activities: every sport in one list, by year and month, with search and filters." width="800">
+
+**Select many activities to change them at the same time, for example to use the other recording.**
+
+<img src="screenshots/activities-select.jpg" alt="Select many activities to change them at the same time, for example to use the other recording." width="800">
 
 **A ride: satellite map with direction arrows, and elevation, heart rate, speed, power and cadence charts against distance or time.**
 
@@ -82,7 +86,7 @@ All 100 screens below use the same generated demo data. Open a group to see its 
 </details>
 
 <details>
-<summary><b>Routes, goals and challenges</b> (5 screens)</summary>
+<summary><b>Routes, goals and challenges</b> (6 screens)</summary>
 
 **Routes: every saved route on one map, and a table to search and sort.**
 
@@ -95,6 +99,10 @@ All 100 screens below use the same generated demo data. Open a group to see its 
 **The route planner: click the map to draw a route on real roads and paths.**
 
 <img src="screenshots/route-planner.jpg" alt="The route planner: click the map to draw a route on real roads and paths." width="800">
+
+**A route through segments: the segments that you select, in the best order.**
+
+<img src="screenshots/route-segments.jpg" alt="A route through segments: the segments that you select, in the best order." width="800">
 
 **Goals: distance, climb, time or number of activities for each week, month or year, for the sports that you select.**
 

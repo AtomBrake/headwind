@@ -1,5 +1,5 @@
-"""What a demo build does not have and the pictures of the docs need: photos, Zwift activities, a training plan and a routine from the Workout
-builder. scripts/screenshots.py puts it into its own copy of the build. It is not in the public demo.
+"""What a demo build does not have and the pictures of the docs need: photos, Zwift activities (two with a second
+recording), a training plan and a routine from the Workout builder. scripts/screenshots.py puts it into its own copy of the build. It is not in the public demo.
 
 All of it is made here. The photos are the CC0 ones of the demo (demo/demo_photos.py), the Zwift tracks follow the routes that come with Headwind
 (services/zwift_data), and the plan is written below: no AI is asked. No coordinate of a real activity is in it.
@@ -24,6 +24,8 @@ ROUTINE = {'goals': ['strength', 'flexibility', 'sport'], 'style': 'mix', 'equip
 ZWIFT = ((3, 'volcano-flat', 3, True, 9.4), (10, 'tempus-fugit', 1, True, 10.1), (17, 'volcano-flat', 2, True, 9.1), (24, 'greater-london-flat', 2, True, 9.2),
          (31, 'park-perimeter-loop', 2, True, 8.4), (38, 'volcano-flat', 2, True, 8.8), (45, 'champs-elysees', 4, True, 9.0), (52, 'castle-crit', 6, True, 8.9),
          (59, 'glasgow-crit-circuit', 7, True, 8.7), (66, 'tempus-fugit', 1, True, 9.6), (13, 'flat-route', 1, False, 2.9), (34, 'flat-route', 1, False, 2.8))
+
+TWICE = (3, 10)                             # days ago, of the rides that have two recordings
 
 
 def photos(db, db_path, cache):
@@ -87,6 +89,9 @@ def _zwift(db, rider):
         sport = 'VirtualRide' if ride else 'VirtualRun'
         uploads.receive(db, rider, gpx=gpx(points, f'Zwift - {route.name} in {world}', sport), filename=f'zwift-{ago}.gpx', sport=sport,
                         name=f'Zwift - {route.name} in {world}')
+        if ago in TWICE:                        # the watch recorded it also, without the power: Headwind sets this recording aside
+            uploads.receive(db, rider, gpx=gpx([(*p[:6], None) for p in points[4:]], 'Indoor ride', sport), filename=f'watch-{ago}.gpx', sport=sport,
+                            name='Indoor ride')
 
 
 # ---------------------------------------------------------------- the plan
