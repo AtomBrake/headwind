@@ -71,7 +71,7 @@ FEATURES = (
     Feature('friends',     'Friends',          "The activities of friends, the feed that they read from your Headwind, and the automatic sync.", None),
     Feature('live',        'Live tracking',    'Live tracking links that you send while you record, and the contacts who get them.', None),
     Feature('roughness',   'Roughness',        'The road roughness map from the phone.', None),
-    Feature('planner',     'Route planner',    'A page to plan a route on the map.', None),
+    Feature('planner',     'Route planner',    'A page to plan a route on the map. To open it, select Plan a route on the Routes page.', None),
 )
 BY_KEY = {f.key: f for f in FEATURES}
 NAMES = tuple(BY_KEY)
@@ -233,11 +233,6 @@ def riders_without(name, db=None):
 
 def any_on(names, rider_id=None):
     return any(on(n, rider_id) for n in names)
-
-
-def health_heading(rider_id=None):
-    """Whether the sidebar's Health heading shows: Health on and one of the pages under it (Nutrition, Steps, Weight) on."""
-    return any_on(('nutrition', 'steps', 'weight'), rider_id)
 
 
 class Checker:

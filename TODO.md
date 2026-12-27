@@ -397,7 +397,7 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] **The designation of rights of way.** The map files of brouter.de do not have the `designation` tag (its `lookups.dat` does not list it). Thus a public footpath or bridleway that has only this tag shows as "the map does not say". Make our own map files with this tag, for example each month in GitHub Actions, or compare the route with the open data of the councils.
   - [ ] **The planner in the iPhone and Android apps**, on the same server functions behind `/api/v1`. The apps can follow a planned route now, but they cannot make one.
   - [ ] **A profile for each sport.** The sport changes only the time. A gravel ride has the same route as a road ride or a mountain bike ride. A run has the same route as a walk. A road run could prefer parks and paths along rivers, and a trail run could prefer unpaved paths. Kayaks and open water stay drawn by hand.
-  - [ ] **The planner in the demo.** The demo has no BRouter, so its sidebar does not show the planner (`templates/base.html`, `services/demo.py`).
+  - [ ] **The planner in the demo.** The demo has no BRouter, so its Routes page does not show **Plan a route** (`templates/routes.html`, `templates/base.html`, `services/demo.py`).
   - [ ] **Two downloads of the same map at the same time.** `_download` in `services/route_planner.py` always writes to `<square>.part`. If two Headwinds share the map files, one download can fail. Give each download its own file name.
 
 - [ ] **Trails from Trailforks as segments** (Tom, 2026-12-27). It is for each sport that uses trails: mountain bike rides, trail runs and hikes.
