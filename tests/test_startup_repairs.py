@@ -336,3 +336,69 @@ def test_a_ride_a_duplicate_repair_brings_back_gets_our_name_for_its_sport_at_on
     with app.app_context():
         startup_repairs.run(database.get_db())
     assert _one(app, "SELECT sportType FROM Activity WHERE id='imp_0'") == 'VirtualRide'
+
+
+# ---------- the map summaries (services/tracks.py) that the repairs drop as they change streams ----------
+
+def _drop_summaries(app):
+    from services import tracks
+    with app.app_context():
+        db = database.get_db()
+        tracks.fill(db)
+        db.execute("DELETE FROM ActivityTrack WHERE activityId IN ('imp_1', 'imp_2')")
+        db.commit()
+
+
+def test_the_heatmap_does_not_wait_for_the_repairs(app, client):
+    """It took 147 s on a large database: each batch of summaries that the page made had to wait for the repairs, which write all the time."""
+    _drop_summaries(app)
+    _due(app, 'leadInDone')
+    with app.app_context():
+        startup_repairs.queue(database.get_db())
+    holder = sqlite3.connect(config.Config.DATABASE, factory=startup_repairs.InTurns)
+    try:
+        holder.hold(True)                                                       # a repair in the middle of a batch
+        start = time.monotonic()
+        assert client.get('/heatmap').status_code == 200
+        d = client.get('/heatmap/data').get_json()
+        assert client.get('/activities').status_code == 200                     # its list of Zwift worlds reads the summaries too
+        assert time.monotonic() - start < 5
+    finally:
+        holder.hold(False)
+        holder.close()
+    assert d['ids'] == ['imp_0'] and d['left'] == 2                             # what is ready, and how many are not
+    assert jobs.run_queued(app) >= 1
+    d = client.get('/heatmap/data').get_json()
+    assert sorted(d['ids']) == ['imp_0', 'imp_1', 'imp_2'] and d['left'] == 0
+
+
+def test_the_heatmap_opens_while_something_else_writes(app, client, monkeypatch):
+    from services import tracks
+    _drop_summaries(app)
+    monkeypatch.setattr(tracks, 'PAGE_WAIT_S', 0.3)
+    holder = sqlite3.connect(config.Config.DATABASE)
+    try:
+        holder.execute('BEGIN IMMEDIATE')
+        start = time.monotonic()
+        d = client.get('/heatmap/data').get_json()
+        assert time.monotonic() - start < 5
+    finally:
+        holder.rollback()
+        holder.close()
+    assert d['ids'] == ['imp_0'] and d['left'] == 2
+    assert client.get('/heatmap/data').get_json()['left'] == 0
+
+
+def test_a_page_stops_making_summaries_after_its_time(app, monkeypatch):
+    from services import tracks
+    _drop_summaries(app)
+    monkeypatch.setattr(batches.of, '__defaults__', (1,))
+    monkeypatch.setattr(tracks, '_BATCH', 1)
+    monkeypatch.setattr(tracks, 'PAGE_WAIT_S', 0.2)
+    real = tracks._rows
+    monkeypatch.setattr(tracks, '_rows', lambda *a: time.sleep(0.25) or real(*a))
+    with app.app_context():
+        db = database.get_db()
+        assert tracks.fill_for_page(db) == 1                                    # one batch, then the time is over
+        assert db.execute('PRAGMA busy_timeout').fetchone()[0] == 60000         # as database.connect set it
+        assert tracks.fill_for_page(db) == 0

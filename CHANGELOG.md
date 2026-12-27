@@ -42,6 +42,7 @@
   - Your server reads only public websites, and nothing in your home network.
 
 ### Fixed
+- **The heatmap opens quickly while Headwind corrects your activities after an update.** Before, the page could wait for some minutes, because it made the tracks that the corrections had removed. It now shows the tracks that are ready, and tells you how many activities Headwind still examines. The **Activities** page and the dashboard had the same fault if you have Zwift activities.
 - **The text about the import folder no longer says that Coros and Hammerhead can save their files to a folder.** We found no such function in them. The Import page and `docs/FEATURES.md` now name Wahoo, TrainerRoad and Zwift, with the setting that each one needs.
 
 ## [1.0.0-beta.5] - 2026-12-27
