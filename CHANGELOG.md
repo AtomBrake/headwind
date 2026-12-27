@@ -16,6 +16,9 @@
   - If you have a training plan, the leg exercises stay away from the day before a hard run, ride or other hard workout. If you write a new plan with the AI, it gets the days and the time of these workouts.
   - The iPhone, Apple Watch and Android apps show the workouts in the **Training** tab, and take you through each set. They do not need an update for this.
   - Database step 80 adds the table `TrainingRoutine`, and `PlannedWorkout.routineId` and `PlannedWorkout.feel`.
+- **A moving picture of each exercise.** The page of a workout and the Workout builder now show how to do all 132 exercises, adjacent to the description. Tap a picture to stop it.
+  - Headwind draws the pictures itself. They need no internet connection, and they use the colours of your theme.
+  - Apps can get them from the new `GET /api/v1/exercises` (API 38).
 - **The form for a workout suggests the names of exercises.** The page of the workout then shows how to do them.
 - **Training plans for the route of your event.** When you make a plan, you can give the GPX file of the event or a saved route, the date, and the address of its website. It works for all sports with a route.
   - Headwind finds the distance, the climb, the descent and the largest climbs in the route. You can correct them and describe the terrain and the surface.

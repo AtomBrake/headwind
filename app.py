@@ -522,6 +522,11 @@ def create_app():
     units_filter('elev_val', lambda m: _units.elev(m))
     units_filter('speed_val', lambda mps: _units.speed(mps))
 
+    @app.template_global()
+    def exercise_svg(exercise_id):
+        from services import exercise_pictures
+        return exercise_pictures.svg(exercise_id)
+
     @app.template_filter('fmt_duration')
     def fmt_duration(secs):
         secs = int(secs or 0)
