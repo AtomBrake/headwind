@@ -23,9 +23,11 @@ internal class MemoryPrefs(private val kept: MutableMap<String, Any?> = mutableM
     override fun contains(key: String) = key in kept
     override fun getString(key: String, other: String?) = kept[key] as String? ?: other
     override fun getInt(key: String, other: Int) = kept[key] as Int? ?: other
+    override fun getBoolean(key: String, other: Boolean) = kept[key] as Boolean? ?: other
     override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor by unused() {
         override fun putString(key: String, value: String?) = apply { kept[key] = value }
         override fun putInt(key: String, value: Int) = apply { kept[key] = value }
+        override fun putBoolean(key: String, value: Boolean) = apply { kept[key] = value }
         override fun remove(key: String) = apply { kept -= key }
         override fun apply() = Unit
     }

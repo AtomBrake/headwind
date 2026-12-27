@@ -15,9 +15,9 @@ Every other event, a trail run, a hilly run, and a run or swim with no best time
 and climb (services/route_time): a moving time, which says nothing about a race effort. An event with more than one sport, or with a sport for
 which route_time has no pace, gets no prediction."""
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
-from services import features, route_time, sport_records, sports, tz, units
+from services import features, jobs, route_time, sport_records, sports, tz, units
 
 WINDOW_DAYS = 90
 RIEGEL = {'run': 1.07, 'swim': 1.03}
@@ -191,11 +191,100 @@ def lines(db, rider_id, p, g, th):
     return [x for x in out if x]
 
 
+# ── The way to a first plan ─────────────────────────────────────────────────
+
+def _latest(db, rider_id, kind=None):
+    """The last job in which the AI writes a plan (or of this kind), if it is this athlete's, else None."""
+    from services import training_plan
+    job = jobs.last(db, kind or training_plan.JOB)
+    return job if job and job['args'].get('riderId') == rider_id else None
+
+
+def _failed(job, what='the plan'):
+    """Why a finished job made no plan, in words, or None."""
+    return (job['progress'] or {}).get('error') or (job['error'] and f'Headwind could not make {what}. The log has the cause.')
+
+
+def _recent(job):
+    return (job['finishedAt'] or '') >= (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec='seconds')
+
+
+def waiting(job):
+    """A queued or running job (jobs.get) for the macro plan_job: {id, secs since the start, step: what it does now, in words}."""
+    secs = (datetime.now(timezone.utc) - datetime.fromisoformat(job['createdAt'])).total_seconds()
+    return {'id': job['id'], 'secs': max(0, round(secs)), 'step': (job['progress'] or {}).get('step') or 'Headwind starts the work.'}
+
+
+def writing(db, rider_id, kind=None, what='the plan'):
+    """(job, None) while the AI writes a plan (kind: or does a different job, such as workout_ai.JOB) for this athlete, (None, error) after a try that
+    failed and nothing since, else (None, None). job is waiting()."""
+    job = _latest(db, rider_id, kind)
+    if job and job['state'] in ('queued', 'running'):
+        return waiting(job), None
+    return None, _failed(job, what) if job and _recent(job) else None         # yesterday's failure is no news
+
+
+def asked(db, rider_id):
+    """{goal, options} of the last new plan that the AI could not make, so that the athlete does not have to write it again, or None."""
+    job = _latest(db, rider_id)
+    if job and job['state'] in ('done', 'failed') and job['args'].get('what') == 'draft' and _recent(job) and _failed(job):
+        return {k: job['args'][k] for k in ('goal', 'options')}
+    return None
+
+
+def pill(db, rider_id):
+    """The AI's work on a plan for the top of every page (routes/tasks.background), and how it ended until the athlete saw it (seen), or None."""
+    job = _latest(db, rider_id)
+    if not job or not features.on('training', rider_id):
+        return None
+    item, said = {'id': f"plan:{job['id']}", 'pct': None}, job['progress'] or {}
+    if job['state'] in ('queued', 'running'):
+        return {**item, 'state': 'running', 'url': '/training', 'text': 'The AI writes your plan…'}
+    if said.get('seen') or not _recent(job) or job['args'].get('auto'):         # a plan that Headwind had written again by itself is in the news
+        return None
+    if _failed(job):
+        return {**item, 'state': 'failed', 'text': 'The AI could not write your plan',
+                'url': '/training/plan' if job['args'].get('what') == 'draft' else f"/training/plan/{job['args'].get('plan')}"}
+    return {**item, 'state': 'done', 'url': f"/training/plan/{said['plan']}", 'text': '✓ Your plan is ready'} if said.get('plan') else None
+
+
+def seen(db, rider_id):
+    """The athlete saw how the last job ended. Commits."""
+    job = _latest(db, rider_id)
+    if job and job['state'] in ('done', 'failed') and not (job['progress'] or {}).get('seen'):
+        jobs.progress(db, job['id'], seen=True)
+
+
+def start(db, rider_id):
+    """What to show an athlete who has no active plan, on the dashboard, the Training page and in the apps: {state ('new', 'writing', 'draft' or
+    'failed'), title, text, actions [{label, url}]}, with the main action first. url is a path of the web, because plans are made there only."""
+    from services import training_plan, workout_builder
+    from services.ai import get_chat
+    job, failed = writing(db, rider_id)
+    if job:
+        return {'state': 'writing', 'title': 'The AI writes your plan', 'text': 'This can take some minutes.',
+                'actions': [{'label': 'See the progress', 'url': '/training'}]}
+    draft = next(iter(training_plan.plans(db, rider_id, 'draft')), None)
+    if draft:
+        return {'state': 'draft', 'title': 'Your training plan is ready to read', 'text': f"“{draft['name']}” is a draft. It goes on your calendar when you use it.",
+                'actions': [{'label': 'Read the plan', 'url': f"/training/plan/{draft['id']}"}]}
+    make = {'label': 'Make a plan', 'url': '/training/plan'}
+    if failed:
+        return {'state': 'failed', 'title': 'You have no training plan yet', 'text': failed, 'actions': [make]}
+    text = 'Write your goals in your own words, for one sport or more, and the AI writes a plan for you.'
+    if get_chat() is None:
+        text += ' This needs an AI provider, which you set in Settings.'
+    if workout_builder.active(db, rider_id):
+        return {'state': 'new', 'title': 'Make a training plan', 'text': text, 'actions': [make]}
+    return {'state': 'new', 'title': 'Make a training plan', 'text': f'{text} The Workout builder makes strength, calisthenics and flexibility workouts without an AI.',
+            'actions': [make, {'label': 'Workout builder', 'url': '/training/builder'}]}
+
+
 # ── The card on the dashboard ───────────────────────────────────────────────
 
 def card(db, rider_id):
-    """{plan, progress, next, today, week}: the active plan, and the next workouts (those of today, else the first day that has one in a week),
-    for the dashboard. None without a plan and without a workout to come, or with Training off."""
+    """{plan, progress, next, is_today, start}: the active plan, and the next workouts (those of today, else the first day that has one in a week),
+    for the dashboard. Without an active plan, start has the way to one (start()). None with Training off."""
     from services import training_load, training_plan
     if rider_id is None or not features.on('training', rider_id):
         return None
@@ -204,11 +293,9 @@ def card(db, rider_id):
     active = next(iter(training_plan.plans(db, rider_id, 'active')), None)
     if not active and not db.execute('SELECT 1 FROM PlannedWorkout WHERE riderId=? AND planId IS NULL AND skipped=0 AND day BETWEEN ? AND ? LIMIT 1',
                                      [rider_id, today.isoformat(), until]).fetchone():
-        return None                                         # most dashboards: two small queries
+        return {'plan': None, 'progress': None, 'next': [], 'is_today': False, 'start': start(db, rider_id)}      # without the training figures
     th = training_load.rated(db, rider_id)[1] if training_load.ready(db, rider_id) else None
     coming = [w for w in training_plan.workouts(db, rider_id, today.isoformat(), until, th) if not w['skipped']]
     first = [w for w in coming if w['day'] == coming[0]['day']] if coming else []
-    if not active and not first:
-        return None
     return {'plan': active, 'progress': training_plan.progress(db, rider_id, active, th) if active else None, 'next': first,
-            'is_today': bool(first) and first[0]['day'] == today.isoformat()}
+            'is_today': bool(first) and first[0]['day'] == today.isoformat(), 'start': None if active else start(db, rider_id)}

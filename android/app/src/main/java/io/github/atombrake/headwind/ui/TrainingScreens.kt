@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -35,6 +37,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -50,6 +53,7 @@ import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -59,12 +63,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.atombrake.headwind.core.ActivityDates
 import io.github.atombrake.headwind.core.PlannedWorkout
+import io.github.atombrake.headwind.core.RideRecorder
 import io.github.atombrake.headwind.core.Sport
 import io.github.atombrake.headwind.core.TargetCheck
 import io.github.atombrake.headwind.core.TrainingPage
 import io.github.atombrake.headwind.core.Units
+import io.github.atombrake.headwind.core.WorkoutRun
+import kotlin.math.ceil
 
 internal enum class TrainingSection(val key: String, val label: String) { Training("training", "Training"), Overview("overview", "Overview") }
 
@@ -115,9 +123,10 @@ private fun TrainingScreen(onOpen: (Int) -> Unit) {
         else CardPage(training::load, Modifier.testTag("training-screen")) {
             if (training.error != null) Small("No connection. This is the last copy.")
             page.suggestions.forEach { SuggestionCard(it) }
+            page.start?.let { CardContent("Plan") { TrainingStart(it) } }
             FormCard(page)
             page.weeks.filter { it.workouts.isNotEmpty() }.forEach { WeekCard(it, page.today, onOpen) }
-            if (page.workouts.isEmpty()) EmptyPanel("No planned workouts", "Make a workout or a plan on the Training page of the web. It then shows here.")
+            if (page.workouts.isEmpty() && page.start == null) EmptyPanel("No planned workouts", "Make a workout or a plan on the Training page of the web. It then shows here.")
         }
     }
 }
@@ -298,7 +307,7 @@ private fun WorkoutButtons(workout: PlannedWorkout) {
 internal fun ChosenWorkoutRow(sport: Sport) {
     val workouts = headwindApp().workouts
     val workout = workouts.chosen ?: return
-    Surface(Modifier.fillMaxWidth().testTag("workout-chosen"), shape = RoundedCornerShape(12.dp), tonalElevation = 3.dp, shadowElevation = 1.dp) {
+    Surface(Modifier.fillMaxWidth().testTag("workout-chosen"), shape = RoundedCornerShape(12.dp), tonalElevation = 3.dp, shadowElevation = 1.dp) { Column {
         Row(Modifier.padding(start = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
@@ -309,17 +318,31 @@ internal fun ChosenWorkoutRow(sport: Sport) {
                 Icon(Icons.Filled.Cancel, contentDescription = "Record without the workout", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-    }
+        if (workout.steps.any { it.reps != null && it.aboutSecs != null }) Row(
+            Modifier.fillMaxWidth().toggleable(workouts.handsFree, role = Role.Switch, onValueChange = workouts::goOnByItself).testTag("workout-hands-free").padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Timer for repetitions", style = MaterialTheme.typography.bodyMedium)
+                Small("The next step starts after the usual time of a set. If this is off, select Done after each set.")
+            }
+            Switch(checked = workouts.handsFree, onCheckedChange = null)
+        }
+    } }
 }
 
-/** During a recording: the step, what is left of it, its target and the next step. */
+/** Whether the recording is a timed one that follows a workout: the steps then fill the screen, and it stays on. */
 @Composable
-internal fun WorkoutCard(units: Units) {
+internal fun followsWorkout(recorder: RideRecorder): Boolean =
+    recorder.isRecording && !recorder.sport.usesGps && headwindApp().workouts.run?.isFinished == false
+
+/** During a recording: the step, what is left of it and of the workout, its target and the next step. [large]: to read from the floor. */
+@Composable
+internal fun WorkoutCard(units: Units, large: Boolean = false) {
     val workouts = headwindApp().workouts
     val run = workouts.run ?: return
-    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), tonalElevation = 3.dp, shadowElevation = 2.dp) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(if (large) 16.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val step = run.step
             if (step == null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -329,23 +352,75 @@ internal fun WorkoutCard(units: Units) {
                 Small("The recording continues until you finish it.")
                 return@Column
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(step.label, Modifier.weight(1f).testTag("workout-step"), style = MaterialTheme.typography.titleMedium)
-                Text("${run.index + 1} of ${run.workout.steps.size}", style = MaterialTheme.typography.bodySmall, color = quiet)
+            WholeWorkout(run)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(step.label, Modifier.weight(1f).testTag("workout-step"), style = if (large) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium)
+                step.round?.let { Text(it, Modifier.testTag("workout-round"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(run.leftText(units), Modifier.weight(1f).testTag("workout-left"), fontWeight = FontWeight.SemiBold,
-                    style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"))
-                step.target?.let { Text(it.text, Modifier.testTag("workout-target"), style = MaterialTheme.typography.titleSmall, color = workouts.side.colour()) }
-            }
+            StepLeft(run, step, units, large)
             step.target?.let { target -> workouts.reading?.value(target.metric)?.let { TargetGauge(target, it, workouts.side) } }
-            run.next?.let { Small("Next: ${it.label}, ${it.text}", tag = "workout-next") }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (step.secs != null) OutlinedButton(onClick = workouts::extend, Modifier.testTag("workout-extend")) { Text("+1 min") }
-                OutlinedButton(onClick = workouts::skip, Modifier.testTag("workout-skip-step")) { Text(if (run.next == null) "End the workout" else "Next step") }
+            NextStep(run, large)
+            StepButtons(run, step, large)
+            if (large) run.exercise?.let {
+                HorizontalDivider()
+                ExerciseHelp(it)
             }
         }
     }
+}
+
+/** The time of all the workout, what is left of it, and how many steps are done. */
+@Composable
+private fun WholeWorkout(run: WorkoutRun) {
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+    Row(Modifier.fillMaxWidth()) {
+        Text(Units.clock(run.elapsed), Modifier.weight(1f).testTag("workout-elapsed"), style = style, color = quiet)
+        Text("Step ${run.index + 1} of ${run.workout.steps.size}", style = style, color = quiet)
+        Text(run.totalLeft?.let { "${if (run.isEstimate) "about " else ""}${Units.clock(ceil(it))} left" }.orEmpty(), Modifier.weight(1f).testTag("workout-total-left"),
+            style = style, color = quiet, textAlign = TextAlign.End)
+    }
+    run.progress?.let { LinearProgressIndicator(progress = { it.toFloat() }, Modifier.fillMaxWidth().semantics { contentDescription = "Progress of the workout" }) }
+}
+
+@Composable
+private fun StepLeft(run: WorkoutRun, step: PlannedWorkout.Step, units: Units, large: Boolean) {
+    val timed = run.left is WorkoutRun.Left.Time
+    val size = if (!large) MaterialTheme.typography.headlineLarge else if (timed) MaterialTheme.typography.displayLarge.copy(fontSize = 88.sp, lineHeight = 92.sp) else MaterialTheme.typography.displaySmall
+    @Composable fun left(modifier: Modifier) = Text(run.leftText(units), modifier.testTag("workout-left"), fontWeight = FontWeight.SemiBold,
+        style = size.copy(fontFeatureSettings = "tnum"), textAlign = if (large) TextAlign.Center else null)
+    @Composable fun target() = step.target?.let { Text(it.text, Modifier.testTag("workout-target"), style = MaterialTheme.typography.titleSmall, color = headwindApp().workouts.side.colour()) }
+    if (large) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        left(Modifier.fillMaxWidth())
+        if (timed && step.reps != null) Text(step.amount.orEmpty(), style = MaterialTheme.typography.titleLarge)
+        target()
+    } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        left(Modifier.weight(1f))
+        target()
+    }
+    run.usualLeft?.let { Small(if (it > 0) "Usual time: ${Units.clock(ceil(it))} left" else "Select Done when you finish the set.", tag = "workout-usual") }
+}
+
+@Composable
+private fun NextStep(run: WorkoutRun, large: Boolean) {
+    val next = run.next ?: return
+    fun words(s: PlannedWorkout.Step) = listOfNotNull(s.label, s.amount ?: s.text, s.round?.takeIf { it.startsWith("Set") }?.lowercase()).joinToString(", ")
+    val style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodySmall
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    Text("Next: ${words(next)}", Modifier.testTag("workout-next"), style = style, color = quiet)
+    run.afterRest?.let { Text("Then: ${words(it)}", Modifier.testTag("workout-then"), style = style, color = quiet) }
+}
+
+@Composable
+private fun StepButtons(run: WorkoutRun, step: PlannedWorkout.Step, large: Boolean) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val workouts = headwindApp().workouts
+    val byHand = run.left == WorkoutRun.Left.ByHand
+    val tall = if (large) Modifier.heightIn(min = 56.dp) else Modifier
+    OutlinedButton(onClick = workouts::back, tall.testTag("workout-back-step")) { Icon(Icons.Filled.SkipPrevious, contentDescription = "Start this step again, or go back") }
+    if (run.left is WorkoutRun.Left.Time) OutlinedButton(onClick = workouts::extend, tall.testTag("workout-extend")) { Text("+1 min") }
+    val words = if (run.next == null) "End the workout" else if (byHand && step.reps != null) "Done" else "Next step"
+    if (byHand) Button(onClick = workouts::skip, tall.weight(1f).testTag("workout-skip-step")) { Text(words) }
+    else OutlinedButton(onClick = workouts::skip, tall.weight(1f).testTag("workout-skip-step")) { Text(words) }
 }
 
 @Composable

@@ -193,6 +193,8 @@ def _mqtt_heartbeat(app):
                 get_db().commit()
                 from services.mqtt import push_update
                 push_update(background=True)
+                from services import ha_statistics
+                ha_statistics.clear_gone(get_db())            # what goals and challenges that have gone left in Home Assistant, if Settings says so
                 from services import live
                 live.announce()                               # the live-ride entities exist from the start (idle), so the Live card can be shown before a first ride
                 from services.homeassistant import import_rider, sync_if_due, sync_weather_if_due
@@ -519,6 +521,11 @@ def create_app():
     units_filter('dist_val', lambda m: _units.dist(m))
     units_filter('elev_val', lambda m: _units.elev(m))
     units_filter('speed_val', lambda mps: _units.speed(mps))
+
+    @app.template_global()
+    def exercise_svg(exercise_id):
+        from services import exercise_pictures
+        return exercise_pictures.svg(exercise_id)
 
     @app.template_filter('fmt_duration')
     def fmt_duration(secs):
@@ -929,7 +936,7 @@ def create_app():
         app.register_blueprint(demo_bp)
     from services import jobs
     jobs.bind(app)                             # a page wakes the worker's loops through the database (jobs.Wake)
-    from services import activity_export, athlete_move, auto_analyse, backup, training_load, training_plan, troubleshooting_copy  # noqa: F401  (services with job handlers, beside the routes': the worker runs what they queue)
+    from services import activity_export, athlete_move, auto_analyse, backup, training_load, training_plan, troubleshooting_copy, workout_ai  # noqa: F401  (services with job handlers, beside the routes': the worker runs what they queue)
 
     return app
 

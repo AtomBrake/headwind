@@ -5,13 +5,42 @@
 ## [Unreleased]
 
 ### Added
-- **A Workout builder, for strength, calisthenics and flexibility.** It is on the **Training** page. Tell Headwind your goals, your equipment, your experience, your days and your time. It then makes the workouts and puts them on your calendar. It uses fixed rules, so it needs no AI and sends no data.
+- **Delete the old statistics of goals and challenges in Home Assistant.** When a goal or a challenge goes, Home Assistant keeps its long-term statistics and shows an error for each one. **Settings → Home Assistant → Old statistics** lists them, and deletes the ones that you select.
+  - **Delete them automatically when a goal or a challenge goes** does this for you. It is off until you select it, because you cannot undo it.
+  - It needs the URL and a token of Home Assistant on the same page. The token must be from an administrator account.
+  - Database step 81 adds `Settings.haClearStats`.
+- **An AI can select the exercises of the Workout builder.** This is optional: the fixed rules stay, and they need no AI. It needs an AI provider in **Settings → AI**, and can cost money.
+  - Write what you want in your own words, for example "I want to do my first pull-up". You can also ask the AI to change the routine that you have.
+  - You see the workouts before they go on the calendar, and you can ask for changes.
+  - The AI uses only the exercises that Headwind knows and that agree with your equipment and the parts of your body that you protect. The progress from week to week, **How was it?** and **Replace** work as before.
+  - The iPhone, Apple Watch and Android apps show these workouts without an update.
+- **The strength workouts of a training plan have real exercises.** If you select **Strength** as a sport, the AI gets the exercises that Headwind knows. Headwind refuses a strength workout without exercises.
+- **Make a training plan from the home screen.** The **Training** card on the dashboard now shows also if you have no plan. It has the buttons **Make a plan** and **Workout builder**. It works for all sports.
+  - The card also tells you when the AI writes your plan, when a draft is ready to read, and when the AI could not make it.
+  - The Training page has the same card at the top, because the button **Make a plan** was easy to miss.
+  - The **Today** screen of the iPhone and Android apps has a Training card, with your next workouts and your plan, or the buttons to make one. The buttons are also in the **Training** tab, and open the web page of your server.
+  - Update the server before the apps: `GET /api/v1/training` now has `start` (API 38).
+- **See that the AI works on your training plan.** Before, the page had only a sentence, and it was not clear if the AI still worked.
+  - The page shows a moving bar, the time since the start, and what the AI does now. When the plan is ready, the page opens it.
+  - If you leave the page, the top of each page shows that the AI works, and then that your plan is ready or that it failed.
+  - If the AI cannot write a new plan, the form keeps your goal and your answers, and shows the cause.
+- **Follow a workout on your iPhone, Apple Watch or Android phone, with timers.** Start a workout in the **Training** tab or on the Watch. It works best for strength, calisthenics and flexibility, but indoor rides and other timed sports get the same large screen.
+  - The screen shows the time of the workout, how much is left, the current exercise with a countdown, and the next exercise. For exercises, it also shows the number of the set and how to do the exercise. In a rest, it shows how to do the next one.
+  - A set with repetitions waits until you select **Done**. If you prefer a countdown there also, set **Timer for repetitions** to on before you start. The next step then starts after the usual time of a set.
+  - A sound, or a tap on the Watch, tells you the last three seconds and when to change sides. The screen of the phone stays on.
+  - You can start a step again or go back to the one before it. On a Watch with watchOS 11, a double tap of your fingers also selects **Done**.
+  - Outdoor sports keep the map, and now also show the time that is left and which repeat it is.
+  - Update the server first: `GET /api/v1/training` now gives each set as its own step, and `exercises` (API 37). The recording in the older apps also has the rests between these sets then.
+- **A Workout builder, for strength, calisthenics and flexibility.** It is on the **Training** page. Tell Headwind your goals, your equipment, your experience, your days and your time. It then makes the workouts and puts them on your calendar. It uses fixed rules, so it needs no AI.
   - It works with your body weight only, with weights, or with the two together. You can train each day: the muscles change from day to day, and some days are for mobility.
   - Each workout has a warm-up, exercises with sets, repetitions and rests, and stretches. The page of the workout tells you how to do each exercise. You can replace an exercise that you do not want.
   - Three weeks get more difficult slowly, and the fourth is easier. After a workout, tell Headwind if it was too easy or too hard, and the next ones change.
   - If you have a training plan, the leg exercises stay away from the day before a hard run, ride or other hard workout. If you write a new plan with the AI, it gets the days and the time of these workouts.
   - The iPhone, Apple Watch and Android apps show the workouts in the **Training** tab, and take you through each set. They do not need an update for this.
   - Database step 80 adds the table `TrainingRoutine`, and `PlannedWorkout.routineId` and `PlannedWorkout.feel`.
+- **A moving picture of each exercise.** The page of a workout and the Workout builder now show how to do all 132 exercises, adjacent to the description. Tap a picture to stop it.
+  - Headwind draws the pictures itself. They need no internet connection, and they use the colours of your theme.
+  - Apps can get them from the new `GET /api/v1/exercises` (API 38).
 - **The form for a workout suggests the names of exercises.** The page of the workout then shows how to do them.
 - **Training plans for the route of your event.** When you make a plan, you can give the GPX file of the event or a saved route, the date, and the address of its website. It works for all sports with a route.
   - Headwind finds the distance, the climb, the descent and the largest climbs in the route. You can correct them and describe the terrain and the surface.
@@ -23,6 +52,7 @@
 - **Clearer instructions for the route planner.** [docs/INSTALL.md](docs/INSTALL.md#route-planner) now shows the lines to add to your Compose file, with a link to the full example. It also tells you how two or more Headwinds on the same machine can use one BRouter.
 
 ### Fixed
+- **The heatmap opens quickly while Headwind corrects your activities after an update.** Before, the page could wait for some minutes, because it made the tracks that the corrections had removed. It now shows the tracks that are ready, and tells you how many activities Headwind still examines. The **Activities** page and the dashboard had the same fault if you have Zwift activities.
 - **The text about the import folder no longer says that Coros and Hammerhead can save their files to a folder.** We found no such function in them. The Import page and `docs/FEATURES.md` now name Wahoo, TrainerRoad and Zwift, with the setting that each one needs.
 
 ## [1.0.0-beta.5] - 2026-12-27

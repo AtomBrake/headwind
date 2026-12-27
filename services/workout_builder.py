@@ -1,6 +1,9 @@
 """The workout builder: strength, calisthenics and flexibility workouts from the athlete's goals, time, days and equipment (the Workout builder
 page, routes/training.py). Fixed rules and the list in services/exercises.py write them, thus it needs no AI, costs nothing and sends nothing.
 
+If the athlete asks for it, the AI selects the exercises of a week (services/workout_ai.py). options['ai'] then has that week (its design), and the
+rules here still do the rest (_designed): the time, the progress from week to week, the easy week, and an exercise that the athlete replaced.
+
 A routine (TrainingRoutine) is the answers of the athlete, and an athlete has one at most that is active. Its workouts are ordinary
 PlannedWorkout rows with a routineId, on the calendar beside those of a training plan, thus the apps show and record them as any other. refresh()
 keeps the next AHEAD days on the calendar, and writes the coming ones again when something changed. One that the athlete edited, moved, skipped
@@ -63,7 +66,7 @@ def ensure_schema(db):
         id        INTEGER PRIMARY KEY AUTOINCREMENT,
         riderId   INTEGER NOT NULL REFERENCES Rider(id),
         options   TEXT NOT NULL,             -- JSON (clean), with avoid ([exercise id]) and levelFrom (the day the level was selected)
-        state     TEXT NOT NULL,             -- active | ended
+        state     TEXT NOT NULL,             -- active | ended | draft (from the AI, on no calendar yet)
         startDate TEXT NOT NULL,             -- the first day of its first block
         madeTo    TEXT NOT NULL,             -- the last day that got a workout: one missing before it was deleted by the athlete
         createdAt TEXT NOT NULL DEFAULT (datetime('now'))
@@ -128,7 +131,11 @@ def _work(e, options, steps, week):
     share += 0.35 if 'muscle' in options['goals'] else 0.5 if 'fitness' in options['goals'] and 'strength' not in options['goals'] else 0
     if not e.weighted:
         share += 0.5 * (steps[e.pattern] % 2) + 0.4 * max(0, steps[e.pattern] // 2 - e.rung)
-    n = e.low + (e.high - e.low) * min(share, 1)
+    return _set(e, options, e.low + (e.high - e.low) * min(share, 1), week)
+
+
+def _set(e, options, n, week):
+    """The step of one set with n repetitions, or n seconds."""
     low, high = EFFORT[options['level']]
     if week % BLOCK == BLOCK - 1:
         low, high = low - 1, high - 1
@@ -160,13 +167,13 @@ def _held(ids, options, secs, kind, turn=0):
     return out
 
 
-def _blocks(picked, sets, rest, together):
-    """The exercises as repeats, `together` of them in turns, thus one muscle rests while the other works."""
+def _blocks(picked, sets, rest, together, even=False):
+    """The exercises as repeats, `together` of them in turns, thus one muscle rests while the other works. One alone gets a longer rest, unless even."""
     out = []
     for i in range(0, len(picked), together):
         group = picked[i:i + together]
-        pause = {'kind': 'recovery', 'name': 'Rest', 'secs': rest if len(group) > 1 else round(rest * 1.5)}
-        out.append({'repeat': sets, 'steps': [s for w in group for s in (w, dict(pause))]})
+        pause = [{'kind': 'recovery', 'name': 'Rest', 'secs': rest if even or len(group) > 1 else round(rest * 1.5)}] if rest else []
+        out.append({'repeat': sets, 'steps': [s for w in group for s in (w, *map(dict, pause))]})
     return out
 
 
@@ -202,7 +209,12 @@ def workout(options, focus, steps, week, turn, nth=0):
                 sets -= 1
             main = _blocks(picked[:n], sets, rest, n if circuit else 2)
             break
-    why = f'{purpose}. '
+    return _finish(options, title, purpose, 'HIIT' if circuit else 'Strength', warm, main, cool, week)
+
+
+def _finish(options, title, purpose, sport, warm, main, cool, week):
+    """The workout from its parts, with what the athlete must know as `why`."""
+    why, easy = f'{purpose}. ', week % BLOCK == BLOCK - 1
     if main:
         spare = {'new': '3 or 4', 'some': '2 to 4', 'experienced': '1 to 3'}[options['level']]
         why += f"This is week {week % BLOCK + 1} of {BLOCK}{', the easy one' if easy else ''}. "
@@ -211,7 +223,89 @@ def workout(options, focus, steps, week, turn, nth=0):
             why += ' Select a weight that agrees with this.'
     else:
         why += 'Breathe slowly, and stop before it hurts.'
-    return {'sport': 'HIIT' if circuit else 'Strength', 'title': title, 'why': why, 'steps': training_plan.clean_steps(warm + main + cool)}
+    return {'sport': sport, 'title': title, 'why': why, 'steps': training_plan.clean_steps(warm + main + cool)}
+
+
+# ── A workout that the AI designed ──────────────────────────────────────────
+
+def _today_as(x, options, steps, base, used):
+    """(exercise, amount) for one exercise of a design, now. base: the steps when the AI made it. An athlete who is two steps further gets the next
+    exercise of the ladder, and one step is more repetitions. None if nothing can replace an exercise that the athlete does not want."""
+    e = exercises.BY_ID.get(x['id'])
+    if e is None:
+        return None
+    if not exercises.possible(e, options['equipment'], options['protect'], options.get('avoid', ())):
+        e = _pick(e.pattern, options, steps, used, 0, 0)
+        return (e, e.low) if e else None
+    more, amount = steps[e.pattern] - base.get(e.pattern, steps[e.pattern]), x['amount']
+    if e.weighted:                                           # the athlete selects the weight, thus the exercise stays
+        return e, amount
+    rungs = int(more / 2)
+    if rungs:
+        can = [o for o in exercises.of(e.pattern, options['equipment'], options['protect'], options.get('avoid', ()))
+               if not o.weighted and o.id not in used and (0 < o.rung - e.rung <= rungs or rungs <= o.rung - e.rung < 0)]
+        if can:
+            new = max(can, key=lambda o: abs(o.rung - e.rung))
+            more -= 2 * (new.rung - e.rung)
+            e, amount = new, new.low
+    return e, min(max(amount + 0.4 * (e.high - e.low) * more, e.low / 2), e.high * 2)
+
+
+def _designed(options, d, steps, week):
+    """The workout of a day that the AI designed (workout_ai.check). The sets, and at last the exercises, agree with the time of the athlete."""
+    total, base, easy = options['minutes'] * 60, options['ai']['steps'], week % BLOCK == BLOCK - 1
+    warm_s = min(300, max(60, total * 0.12))
+    warm = _held(d['warmup'], options, warm_s, 'warmup') or _held(WARM_UPS['full'], options, warm_s, 'warmup')
+    blocks, used = [], {x['id'] for b in d['blocks'] for x in b['exercises']}
+    for b in d['blocks']:
+        work = []
+        for x in b['exercises']:
+            if got := _today_as(x, options, steps, base, used):
+                e, amount = got
+                used.add(e.id)
+                share = 0 if easy else (week % BLOCK) / 6    # as _work: a little more in each week, then the first figure again
+                work.append(_set(e, options, amount + (e.high - e.low) * share, week))
+        if work:
+            blocks.append({'sets': b['sets'], 'most': min(b['sets'] + 2, 8), 'rest': b['rest'], 'work': work})
+
+    def main():
+        return [s for b in blocks for s in _blocks(b['work'], b['sets'], b['rest'], len(b['work']), even=True)]
+    share = 0.7 if d['kind'] == 'mobility' else 0.25 if 'flexibility' in options['goals'] else 0.1
+    room = (total - _secs(warm)) * (1 - share)
+    while blocks and _secs(main()) > room:
+        big = max(reversed(blocks), key=lambda b: b['sets'])
+        if big['sets'] > 2:
+            big['sets'] -= 1
+        elif sum(len(b['work']) for b in blocks) > 1:        # the last ones are the least important
+            blocks[-1]['work'].pop()
+            blocks = [b for b in blocks if b['work']]
+        elif big['sets'] > 1:
+            big['sets'] -= 1
+        else:
+            break
+    while blocks and _secs(main()) < 0.8 * room:
+        small = min((b for b in blocks if b['sets'] < b['most']), key=lambda b: b['sets'], default=None)
+        if small is None:
+            break
+        small['sets'] += 1
+        if _secs(main()) > room:
+            small['sets'] -= 1
+            break
+    left = total - _secs(warm) - (_secs(main()) if blocks else 0)
+    if easy:
+        for b in blocks:
+            b['sets'] = max(1, b['sets'] - 1)
+    cool = _held([*d['stretches'] * 2, *(i for i in STRETCHES['full'] if i not in d['stretches'])], options, max(60, left), 'cooldown')
+    return _finish(options, d['title'], d['why'].rstrip('.'), 'HIIT' if d['kind'] == 'circuit' else 'Strength', warm, main() if blocks else [], cool, week)
+
+
+_MUSCLES = {'squat': 'legs', 'hinge': 'legs', 'single': 'legs', 'push': 'push', 'press': 'push', 'pull': 'pull', 'row': 'pull'}
+
+
+def _design_loads(d):
+    """As LOADS, for a day that the AI designed."""
+    patterns = {exercises.BY_ID[x['id']].pattern for b in d['blocks'] for x in b['exercises'] if x['id'] in exercises.BY_ID}
+    return {_MUSCLES[p] for p in patterns if p in _MUSCLES}
 
 
 # ── The week ────────────────────────────────────────────────────────────────
@@ -240,27 +334,27 @@ def focuses(options):
     return out
 
 
-def _cost(days, order, hard):
-    """How badly the days of a week fit: leg work on the day before or on the day of hard work for the legs, and the same muscles two days after each
-    other."""
+def _cost(days, order, hard, loads=LOADS, close=3):
+    """How badly the days of a week fit: leg work on the day before or on the day of hard work for the legs, and (close) the same muscles two days
+    after each other."""
     cost = 0
     for i, (d, f) in enumerate(zip(days, order)):
-        if 'legs' in LOADS[f]:
+        if 'legs' in loads[f]:
             cost += 10 * (d + timedelta(days=1) in hard) + 5 * (d in hard)
         if i + 1 < len(days) and (days[i + 1] - d).days == 1:
-            cost += 3 * len(LOADS[f] & LOADS[order[i + 1]])
+            cost += close * len(loads[f] & loads[order[i + 1]])
     return cost
 
 
-def arrange(days, order, hard):
+def arrange(days, order, hard, loads=LOADS, close=3):
     """The focuses of a week on its days, thus the legs are fresh for the hard workouts of other sports. A day that still does not fit gets work for the
     upper body, or an easy one."""
-    if _cost(days, order, hard):
-        order = min(dict.fromkeys(permutations(order)), key=lambda o: _cost(days, o, hard))
+    if _cost(days, order, hard, loads, close):
+        order = min(dict.fromkeys(permutations(order)), key=lambda o: _cost(days, o, hard, loads, close))
     out = list(order)
     for i, d in enumerate(days):
-        if 'legs' in LOADS[out[i]] and d + timedelta(days=1) in hard:
-            near = {f for j in (i - 1, i + 1) if 0 <= j < len(days) and abs((days[j] - d).days) == 1 for f in LOADS[out[j]]}
+        if 'legs' in loads[out[i]] and d + timedelta(days=1) in hard:
+            near = {f for j in (i - 1, i + 1) if 0 <= j < len(days) and abs((days[j] - d).days) == 1 for f in loads[out[j]]}
             out[i] = 'mobility' if near & {'push', 'pull'} else 'upper'
     return out
 
@@ -268,16 +362,19 @@ def arrange(days, order, hard):
 def schedule(options, start, first, last, steps, hard=()):
     """{day: workout} from first to last. start is the first day of the routine: its blocks of four weeks count from the Monday of that week.
     From a Thursday on, the first days are extra ones, in week 1 with the week after them."""
-    order, out = focuses(options), {}
+    order, out, loads, close = focuses(options), {}, LOADS, 3
+    ai = {f'ai{i}': d for i, d in enumerate(options['ai']['days'])} if options.get('ai') else {}
+    if ai:                                                   # its days stay in their sequence, unless a hard day of another sport is in the way
+        order, loads, close = list(ai), {**LOADS, **{k: _design_loads(d) for k, d in ai.items()}}, 0
     monday = start - timedelta(days=start.weekday())
     week, late = (first - monday).days // 7, start.weekday() >= 3
     while (begin := monday + timedelta(days=7 * week)) <= last:
         days = [begin + timedelta(days=d) for d in options['days']]
         seen, nth = {}, max(0, week - late)
-        for i, (d, f) in enumerate(zip(days, arrange(days, order, set(hard)))):
+        for i, (d, f) in enumerate(zip(days, arrange(days, order, set(hard), loads, close))):
             seen[f] = seen.get(f, -1) + 1
             if first <= d <= last:
-                out[d.isoformat()] = workout(options, f, steps, nth, nth // BLOCK + seen[f], nth // BLOCK + i)
+                out[d.isoformat()] = _designed(options, ai[f], steps, nth) if f in ai else workout(options, f, steps, nth, nth // BLOCK + seen[f], nth // BLOCK + i)
         week += 1
     return out
 
@@ -335,13 +432,22 @@ def _carry(options, r):
 def save(db, rider_id, options):
     """Start a routine, or change the active one, and put its workouts on the calendar. Does not commit."""
     r, today = active(db, rider_id), tz.today()
-    text, start, made = json.dumps(_carry(options, r)), today.isoformat(), (today - timedelta(days=1)).isoformat()
+    options = _carry(options, r)
+    if options.get('ai'):                                    # the progress of the athlete counts from here
+        options['ai'] = {**options['ai'], 'steps': _steps(db, rider_id, options, r['id'] if r else None)}
+    text, start, made = json.dumps(options), today.isoformat(), (today - timedelta(days=1)).isoformat()
     if r:
         _clear(db, rider_id, r['id'])
         db.execute('UPDATE TrainingRoutine SET options=?, madeTo=? WHERE id=?', [text, made, r['id']])
     else:
         db.execute("INSERT INTO TrainingRoutine (riderId, options, state, startDate, madeTo) VALUES (?,?,'active',?,?)", [rider_id, text, start, made])
     refresh(db, rider_id, today=True)
+
+
+def without_ai(db, rider_id):
+    """Let the rules select the exercises again. Does not commit."""
+    if r := active(db, rider_id):
+        save(db, rider_id, {k: v for k, v in r['options'].items() if k != 'ai'})
 
 
 def _untouched(w):
@@ -415,7 +521,7 @@ def felt(db, rider_id, wid, feel):
 def summary(options):
     """The answers in words, for the page."""
     n, kit = len(options['days']), [exercises.EQUIPMENT[k] for k in options['equipment']]
-    return {'goals': ', '.join(GOALS[g][0] for g in options['goals']), 'time': f"{options['minutes']} minutes, " + ('each day' if n == 7 else f"{n} day{'' if n == 1 else 's'} each week"),
+    return {'ai': options.get('ai'), 'goals': ', '.join(GOALS[g][0] for g in options['goals']), 'time': f"{options['minutes']} minutes, " + ('each day' if n == 7 else f"{n} day{'' if n == 1 else 's'} each week"),
             'style': STYLES[options['style']], 'equipment': ', '.join(kit) or 'None', 'level': LEVELS[options['level']][0],
             'protect': ', '.join(exercises.PROTECT[p] for p in options['protect']), 'avoid': [exercises.BY_ID[i] for i in options.get('avoid', []) if i in exercises.BY_ID]}
 
@@ -428,6 +534,18 @@ def prompt(db, rider_id):
     names = [('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')[d] for d in r['options']['days']]
     return (f"The athlete also does strength and flexibility workouts of {r['options']['minutes']} minutes from a separate routine, on {', '.join(names)}. "
             'Headwind plans them around your hard sessions and they do not count in the permitted hours. Do not add strength sessions, unless the goal asks for a specific lift.')
+
+
+def exercise_list(db, rider_id):
+    """What the AI that writes a training plan gets for its strength workouts: the names that Headwind knows. An active routine says what equipment
+    the athlete has and which parts they protect. Without one, the exercises with equipment say what they need."""
+    r = active(db, rider_id)
+    o = r['options'] if r else {'equipment': list(exercises.EQUIPMENT), 'protect': []}
+    can = [e for e in exercises.BY_ID.values() if exercises.possible(e, o['equipment'], o['protect'], o.get('avoid', ()))]
+    names = '; '.join(e.name + (f" ({' + '.join(w.replace('|', ' or ') for w in e.needs)})" if e.needs and not r else '') for e in can)
+    return (f'Exercises for strength workouts, by their exact names: {names}.\n'
+            'In a workout of the sport Strength, make one step for each exercise, with its exact name from this list as "name" and with "reps" and "sets", or "secs" for a hold. '
+            + ('' if r else 'The text in brackets is the equipment. Use an exercise with equipment only if the goal says that the athlete has it, or trains in a gym.'))
 
 
 def nothing_to_pull(options):

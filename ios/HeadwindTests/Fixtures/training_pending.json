@@ -2,6 +2,21 @@
  "form": null,
  "pending": true,
  "plan": null,
+ "start": {
+  "actions": [
+   {
+    "label": "Make a plan",
+    "url": "/training/plan"
+   },
+   {
+    "label": "Workout builder",
+    "url": "/training/builder"
+   }
+  ],
+  "state": "new",
+  "text": "Write your goals in your own words, for one sport or more, and the AI writes a plan for you. The Workout builder makes strength, calisthenics and flexibility workouts without an AI.",
+  "title": "Make a training plan"
+ },
  "suggestions": [
   {
    "action": "move",

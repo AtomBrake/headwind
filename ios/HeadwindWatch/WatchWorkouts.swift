@@ -56,7 +56,10 @@ struct WatchWorkoutLink: View {
         }
         .disabled(workout.state == .starting)
         .accessibilityIdentifier("watch-workout-picker")
-        .task { await phone.workouts.refresh(with: phone.pairing) }
+        .task {
+            await phone.workouts.refresh(with: phone.pairing)
+            await phone.pictures.load(for: phone.workouts.today, with: phone.pairing)
+        }
     }
 }
 
@@ -66,6 +69,7 @@ private struct WatchWorkoutPicker: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        @Bindable var guide = workout.workouts
         List {
             Button("None") { pick(nil) }
             ForEach(phone.workouts.today) { w in
@@ -79,6 +83,9 @@ private struct WatchWorkoutPicker: View {
                 .disabled(w.recordAs == nil)
                 .accessibilityIdentifier("watch-workout-\(w.id)")
             }
+            if phone.workouts.today.contains(where: \.canTimeRepetitions) {
+                Toggle("Timer for repetitions", isOn: $guide.handsFree).accessibilityIdentifier("watch-hands-free")
+            }
         }
         .navigationTitle("Workout")
     }
@@ -89,7 +96,7 @@ private struct WatchWorkoutPicker: View {
     }
 }
 
-/// During a recording: the step, what is left of it, and where the athlete is against the target.
+/// During a recording: the step, what is left of it and of the workout, and where the athlete is against the target.
 struct WorkoutStepPage: View {
     @Environment(WorkoutManager.self) private var workout
     @Environment(PhoneLink.self) private var phone
@@ -100,14 +107,24 @@ struct WorkoutStepPage: View {
             if let run = guide.run, let step = run.step {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text(step.label).font(.headline).foregroundStyle(Color.accentColor).lineLimit(1).accessibilityIdentifier("watch-step")
+                        Text(Units.clock(seconds: run.elapsed)).accessibilityIdentifier("watch-workout-elapsed")
                         Spacer()
-                        Text("\(run.index + 1)/\(run.workout.steps.count)").font(.footnote).foregroundStyle(.secondary)
+                        Text(run.totalLeftText ?? "\(run.index + 1)/\(run.workout.steps.count)").accessibilityIdentifier("watch-workout-total-left")
                     }
-                    Text(run.leftText(phone.units))
-                        .font(.system(size: 36, weight: .semibold, design: .rounded)).monospacedDigit().minimumScaleFactor(0.5).lineLimit(2)
-                        .foregroundStyle(workout.state == .paused ? .yellow : .primary)
-                        .accessibilityIdentifier("watch-step-left")
+                    .font(.footnote).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                    if let progress = run.progress { ProgressView(value: min(1, max(0, progress))).accessibilityLabel("Progress of the workout") }
+                    Text(step.label).font(.headline).foregroundStyle(Color.accentColor).lineLimit(2).minimumScaleFactor(0.8).accessibilityIdentifier("watch-step")
+                    HStack {
+                        Text(run.leftText(phone.units))
+                            .font(.system(size: run.isTimed ? 44 : 24, weight: .semibold, design: .rounded)).monospacedDigit()
+                            .lineLimit(run.isTimed ? 1 : 2).minimumScaleFactor(0.5).fixedSize(horizontal: false, vertical: true)
+                            .foregroundStyle(workout.state == .paused ? .yellow : .primary)
+                            .accessibilityIdentifier("watch-step-left")
+                        Spacer(minLength: 4)
+                        skipButton(run, guide)
+                    }
+                    if let next = run.next { Text("Next: \(next.words)").font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("watch-step-next") }
+                    if let small = small(run, step) { Text(small).font(.footnote).monospacedDigit().foregroundStyle(.secondary) }
                     if let target = step.target {
                         Text(target.text).font(.footnote.weight(.semibold))
                         if let value = guide.reading?.value(for: target.metric) {
@@ -116,12 +133,9 @@ struct WorkoutStepPage: View {
                                 .foregroundStyle(guide.check.side == .inside ? .green : guide.check.side == nil ? .primary : .orange)
                         }
                     }
-                    if let next = run.next { Text("Next: \(next.label), \(next.text)").font(.footnote).foregroundStyle(.secondary) }
-                    HStack {
-                        if step.secs != nil { Button("+1 min") { guide.extend() }.accessibilityIdentifier("watch-step-extend") }
-                        Button(run.next == nil ? "End" : "Next") { guide.skip() }.accessibilityIdentifier("watch-step-skip")
-                    }
-                    .font(.footnote)
+                    if let then = run.afterRest { Text("Then: \(then.words)").font(.footnote).foregroundStyle(.secondary) }
+                    buttons(run, guide)
+                    if let exercise = run.exercise { help(exercise) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
@@ -130,6 +144,48 @@ struct WorkoutStepPage: View {
             }
         }
         .scenePadding(.horizontal)
+    }
+
+    /// "Set 2 of 3 · usual time 0:24".
+    private func small(_ run: WorkoutRun, _ step: PlannedWorkout.Step) -> String? {
+        let usual = run.usualLeft.map { $0 > 0 ? "usual time \(Units.clock(seconds: $0.rounded(.up)))" : "select ✓" }
+        let parts = [step.round, run.isTimed && step.reps != nil ? step.amount : nil, usual].compactMap(\.self)
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private func buttons(_ run: WorkoutRun, _ guide: WorkoutGuide) -> some View {
+        HStack {
+            Button { guide.back() } label: { Image(systemName: "backward.end.fill") }
+                .accessibilityLabel("Start this step again, or go back").accessibilityIdentifier("watch-step-back")
+            if run.isTimed { Button("+1 min") { guide.extend() }.accessibilityIdentifier("watch-step-extend") }
+        }
+        .font(.footnote)
+    }
+
+    /// Beside the countdown: it is the button to select after each set, so it is on the first screen of the smallest Watch too.
+    /// With watchOS 11, a double tap of two fingers does it too, without the other hand.
+    @ViewBuilder private func skipButton(_ run: WorkoutRun, _ guide: WorkoutGuide) -> some View {
+        let button = Button { guide.skip() } label: {
+            Image(systemName: run.isTimed ? "forward.end.fill" : "checkmark").font(.title3.weight(.semibold))
+                .frame(width: 46, height: 46)
+                .background(run.isTimed ? Color.gray.opacity(0.35) : Color.accentColor, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(run.skipWords)
+        .accessibilityIdentifier("watch-step-skip")
+        if #available(watchOS 11, *) { button.handGestureShortcut(.primaryAction, isEnabled: !run.isTimed) } else { button }
+    }
+
+    private func help(_ exercise: PlannedWorkout.Exercise) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Divider()
+            if let picture = phone.pictures.kept[exercise.id] { ExerciseFigure(picture: picture, name: exercise.name) }
+            Text(exercise.name).font(.footnote.weight(.semibold))
+            Text(exercise.how).font(.footnote)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("watch-exercise-help")
     }
 
     private func now(_ value: Double, _ target: PlannedWorkout.Target) -> String {

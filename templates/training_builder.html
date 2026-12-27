@@ -1,14 +1,15 @@
 {% extends 'base.html' %}
-{% from '_training.html' import training_nav, built_workout %}
+{% from '_training.html' import training_nav, built_workout, builder_ai_note %}
 {% block title %}Workout builder{% endblock %}
 {% block page_title %}{{ 'Change your workouts' if active else 'Workout builder' }}{% endblock %}
 {% block parent %}{% if active %}<a href="{{ url_for('training.builder') }}">Workout builder</a>{% else %}<a href="{{ url_for('training.index') }}">Training</a>{% endif %}{% endblock %}
 {% block content %}
 {% if not active %}{{ training_nav('training.builder') }}{% endif %}
 {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+{{ builder_ai_note(ai_job, ai_draft) }}
 {% macro box(name, value, label, on, type='checkbox', hint='') %}<label class="check"><input type="{{ type }}" name="{{ name }}" value="{{ value }}"{{ ' checked' if on }}> <span>{{ label }}{% if hint %}<span class="hint feature-hint">{{ hint }}</span>{% endif %}</span></label>{% endmacro %}
 <form class="card mb-4" id="builderForm" method="POST" action="{{ url_for('training.builder_edit') }}">
-  <p class="m-0 mb-4">Answer these questions, and Headwind makes your strength, calisthenics and flexibility workouts. It uses fixed rules and its own list of exercises. It does not use an AI and sends no data.</p>
+  <p class="m-0 mb-4">Answer these questions, and Headwind makes your strength, calisthenics and flexibility workouts. It uses fixed rules and its own list of exercises, and sends no data. If you want, an AI can select the exercises. Headwind sends data to the AI only if you select <strong>Ask the AI</strong>.</p>
   <fieldset class="mb-4"><legend>What are your goals?</legend>
     {% for k, g in b.GOALS.items() %}{{ box('goals', k, g[0], k in o.goals, hint=g[1]) }}{% endfor %}
   </fieldset>
@@ -33,6 +34,16 @@
     <div class="checks">{% for k, label in protect.items() %}{{ box('protect', k, label, k in o.protect) }}{% endfor %}</div>
     <p class="hint m-0 mt-2">Headwind then leaves out the exercises that load these parts most. This is not medical advice. If you have an injury or pain, speak to a doctor or a physiotherapist first.</p>
   </fieldset>
+  <details class="more-about mb-4" id="askAi"{{ ' open' if words }}><summary>Let the AI select the exercises</summary>
+    {% if no_ai %}<p class="hint m-0 mt-2">{{ no_ai }} The workouts from the fixed rules do not need this. <a href="/settings/ai">Open the AI settings</a></p>
+    {% else %}
+    <div class="form-group mt-2"><label for="aiWords">What do you want from the workouts?</label>
+      <textarea id="aiWords" name="words" rows="3" maxlength="{{ max_words }}" placeholder="For example: I want to do my first pull-up. I sit at a desk all day, so give me more for my hips and upper back.">{{ words }}</textarea></div>
+    <p class="hint">You can leave this empty. The AI uses only the exercises that Headwind knows and that agree with your answers. You see the workouts before they go on the calendar.</p>
+    <p class="hint mb-3">Headwind sends these to your AI provider: your answers, your words, how your last workouts of this routine went, how often you did each other sport in the last 6 weeks, and the weekdays of your hard planned workouts. This can cost money.</p>
+    <button class="btn btn-secondary" type="submit" name="answers" value="1" formaction="{{ url_for('training.builder_ai') }}"{{ ' disabled' if ai_job }}>Ask the AI</button>
+    {% endif %}
+  </details>
   <div class="form-actions"><button class="btn {{ 'btn-secondary' if workouts else 'btn-primary' }}" type="submit" name="do" value="show">Show the workouts</button>
     {% if active %}<a class="btn btn-secondary" href="{{ url_for('training.builder') }}">Cancel</a>{% endif %}</div>
 </form>
@@ -46,4 +57,4 @@
 </section>
 {% endif %}
 {% endblock %}
-{% block scripts %}{% if workouts %}<script src="{{ url_for('static', filename='js/training_builder.js') }}"></script>{% endif %}{% endblock %}
+{% block scripts %}{% if workouts %}<script src="{{ url_for('static', filename='js/training_builder.js') }}"></script><script src="{{ url_for('static', filename='js/exercise_pictures.js') }}"></script>{% endif %}{% endblock %}

@@ -4,7 +4,8 @@ import logging
 from flask import Blueprint, jsonify, render_template, request
 
 from database import get_db, query_db
-from services import homeassistant as ha, settings_pages, vault
+from services import ha_statistics, homeassistant as ha, settings_pages, vault
+from services.mqtt import sensor_rider
 
 log = logging.getLogger(__name__)
 
@@ -33,7 +34,7 @@ def index():
     weights = query_db("SELECT logDate, weightKg FROM WeightLog WHERE source='homeassistant' ORDER BY logDate DESC LIMIT 5")
     return render_template('settings/home_assistant.html', page=settings_pages.BY_SLUG['home-assistant'], s=s,
                            mqtt_prefix=_mqtt_prefix_form(s), url=(s['haUrl'] if s else '') or '',
-                           has_token=bool(s and s['haToken']), mappings=mappings,
+                           has_token=bool(s and s['haToken']), clear_stats=ha_statistics.automatic(get_db()), mappings=mappings,
                            minutes=(s['haSyncMinutes'] if s else None) or 15,
                            last_result=s['haLastResult'] if s else None, last_sync=s['haLastSync'] if s else None,
                            targets=ha.TARGETS, recent=recent, weights=weights,
@@ -103,3 +104,36 @@ def sync_now():
     except ha.HAError as e:
         log.warning('Home Assistant sync failed: %s', e)
         return jsonify({'error': str(e)}), 400
+
+
+@bp.route('/statistics', methods=['POST'])
+def statistics():
+    """The long-term statistics that old goals and challenges left in Home Assistant (services/ha_statistics)."""
+    try:
+        return jsonify({'ok': True, 'found': ha_statistics.leftovers(get_db(), sensor_rider())})
+    except ha.HAError as e:
+        log.warning('Looking for old Home Assistant statistics failed: %s', e)
+        return jsonify({'error': str(e)}), 400
+
+
+@bp.route('/statistics/delete', methods=['POST'])
+def delete_statistics():
+    ids = (request.get_json(silent=True) or {}).get('ids')
+    if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+        return jsonify({'error': 'Select the statistics to delete.'}), 400
+    db = get_db()
+    try:
+        done = ha_statistics.clear(db, sensor_rider(), ids)
+    except ha.HAError as e:
+        log.warning('Deleting old Home Assistant statistics failed: %s', e)
+        return jsonify({'error': str(e)}), 400
+    db.commit()
+    return jsonify({'ok': True, 'deleted': done})
+
+
+@bp.route('/statistics/automatic', methods=['POST'])
+def automatic_statistics():
+    db = get_db()
+    ha_statistics.set_automatic(db, bool((request.get_json(silent=True) or {}).get('on')))
+    db.commit()
+    return jsonify({'ok': True})

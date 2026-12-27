@@ -156,7 +156,7 @@ def _reset(db, rid):
     for table in athlete_data.INSTANCE:
         if table not in KEEP_TABLES and table not in ('Job', 'JobEvent'):
             _empty(db, table)
-    db.execute("DELETE FROM GoalNews WHERE kind='ha'")  # the Home Assistant entities published from here
+    db.execute("DELETE FROM GoalNews WHERE kind IN ('ha', 'ha_gone')")  # the Home Assistant entities published from here
     cols = db.execute('PRAGMA table_info(Settings)').fetchall()
     reset = [f'"{c[1]}" = {c[4] if c[4] is not None else "NULL"}' for c in cols if not _kept(c[1]) and c[1] != 'placeSearch']
     db.execute(f'UPDATE Settings SET {", ".join(reset)}')

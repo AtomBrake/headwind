@@ -1211,6 +1211,8 @@ def _progress_msgs(rid, force=False):
         msgs.append({'topic': _attr_topic(uid), 'payload': attrs, 'retain': True, 'qos': 1})
         sent[uid] = key
     gone = published - {x['uid'] for x in sensors}
+    from services import ha_statistics
+    left = ha_statistics.entity_ids(rid, gone)              # asked before the removal: Home Assistant forgets which id each had
     for uid in sorted(gone):
         config_topic, state_topic, _ = _discovery(uid, uid, None, None)
         for topic in (config_topic, state_topic, _attr_topic(uid)):
@@ -1224,6 +1226,7 @@ def _progress_msgs(rid, force=False):
             for uid in set(sent) - published:
                 goal_news.note(db, 'ha', uid, 1)
             goal_news.forget(db, 'ha', gone)
+            ha_statistics.note_gone(db, left, back=set(sent))
             db.commit()
         except Exception:
             log.warning('Remembering the goal and challenge entities failed', exc_info=True)
