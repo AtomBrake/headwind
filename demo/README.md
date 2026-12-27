@@ -81,7 +81,8 @@ A build takes some minutes. The script copies `pristine.db` as one file (no WAL,
 
 The screenshots and banners of the README also come from a build: `python3 scripts/screenshots.py --build <a build folder that passed its audit>
 --python <the venv's Python>`. The Python that runs it must have Playwright. The script serves a copy without demo mode and its banner, and
-writes `docs/screenshots/` and `docs/promo/`.
+writes `docs/screenshots/` and `docs/promo/`. For the picture of the route planner, do step 4 after the pictures and not before, because it needs BRouter. The pictures of Training, the Workout
+builder and Zwift use more generated data (`scripts/screenshot_data.py`), which the public demo does not have. [Before every release](../docs/RELEASING.md#before-every-release) has the full procedure.
 
 ## Run it (a machine on a home network, through a Cloudflare tunnel)
 1. In Cloudflare Zero Trust (Networks, Tunnels), create a tunnel. Give it a public hostname with the service `http://headwind-demo:5001`.

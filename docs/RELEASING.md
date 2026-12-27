@@ -82,11 +82,29 @@ is a stable release, and `:beta` until then. Never run `:dev` on data without a 
 `### Changed`, `### Fixed` or `### Security`. If the change adds a database step, tell this in the entry, and tell if an older version can still open the
 database. Write the entry in Simplified Technical English ([the rules](WRITING.md)). Never change the entries of a released version.
 
+**Just before a beta:** write a short overview as the first part of `## [Unreleased]`, below the heading `### TL;DR`. A user must see from it what is new, without the full list.
+
+- Write 3 to 8 bullets, each in one or two short sentences. Start with the new features, then the changes, then the important corrections.
+- Tell the user what they must do, for example to update the server before the apps.
+- Leave out database steps, API levels and small corrections. These stay in the entries below.
+
+```markdown
+## [Unreleased]
+
+### TL;DR
+- **New: a Workout builder.** It makes strength and flexibility workouts from your goals and your equipment.
+- **Changed:** the dashboard shows your training plan.
+
+### Added
+```
+
+`release.py cut` refuses if this part is not there or has no bullets. The overview is for new releases. Do not add it to a version that is already released. A fix on a `release/` branch does not need it.
+
 **When you make a release:** `release.py cut` changes the section heading to `## [<version>] - <date>`. If the section is missing or empty, it refuses. The text of the section becomes the
 notes of the GitHub Release (`scripts/github_release.py`).
 
 **The section of a stable release** is a summary of all betas since the last stable release, in groups. It has a link to the Release of each beta. If the
-database changed since the last stable release, it also has a `### Database` part. `release.py promote` writes the section from the sections of the betas and the number of steps. Thus the users of stable releases read
+database changed since the last stable release, it also has a `### Database` part. `release.py promote` writes the section from the sections of the betas and the number of steps. It puts the overviews of the betas together at the top. Thus the users of stable releases read
 one section for each upgrade.
 
 ## Before every release
@@ -105,9 +123,14 @@ one section for each upgrade.
    docker run -d --name headwind-dev -p 5099:5001 -v <a copy of a data folder>:/data ghcr.io/atombrake/headwind:dev
    ```
 3. Run the tests as CI does: `PYTHONWARNDEFAULTENCODING=1 python -m pytest tests -q -n auto` (not with `-p no:warnings`).
-4. Make sure that the README and the pages in `docs/` describe the changes in this release. Include each line of `## [Unreleased]` that a user would see. Make sure that the screenshots are up to date
-   (`scripts/screenshots.py`; look at each one before you commit).
-5. Make sure that `## [Unreleased]` in CHANGELOG.md has all the changes.
+4. Make sure that the README and the pages in `docs/` describe the changes in this release. Include each line of `## [Unreleased]` that a user would see. Each new page or feature needs a picture.
+   - Add a shot to `SHOTS` in `scripts/screenshots.py`, and put the picture in `docs/SCREENSHOTS.md` and in the page that describes the feature. If the demo has no data for it, add the data to `scripts/screenshot_data.py`.
+   - Run `demo/brouter.sh start`, because the route planner needs it. Then take all the pictures: `python3 scripts/screenshots.py --build <a demo build that passed its audit> --python <a Python with requirements.txt>`. Use only generated data.
+   - Look at each picture. If one is wrong, correct the cause and take it again with `--only <name>`.
+   - Run `python3 scripts/screenshots.py --checked`. It writes in `docs/screenshots/checked.json` which pages the pictures show. Commit this file with the pictures.
+
+   `release.py cut` refuses if this was not done after the last release, or if a file in `templates/` or `static/` changed after it. It lists these files. If a change is not visible in a picture, look at the pictures of that page and run `--checked` again. `--old-screenshots` ignores this check. Use it only if Tom says so.
+5. Make sure that `## [Unreleased]` in CHANGELOG.md has all the changes, and that it starts with the [overview](#changelogmd).
 6. Make sure that the routes of Zwift are up to date. `scripts/release.py` tells you in its dry run, for a beta and for a stable. Servers get new routes themselves each week, but a new server starts with the routes in the release. If zwift-data has a newer version:
    - For a beta: merge the open pull request with new routes, or run `python3 scripts/zwift_routes.py` and `tests/test_zwift_routes.py`, and push to `dev`. Then cut the beta.
    - For a stable: it has the same code as its beta. To include the new routes, cut a new beta first.
@@ -146,7 +169,7 @@ Do **Before every release** for that commit, and not for the head of `dev`. Its 
 
 The script does these steps in a temporary worktree:
 
-1. It commits `Release <version>` on top of `<commit>`. The section of the release has only the CHANGELOG entries of that commit.
+1. It commits `Release <version>` on top of `<commit>`. The section of the release has only the CHANGELOG entries of that commit. The overview comes from the CHANGELOG of `dev`, because you write it just before the release. Write it only about the entries of that commit. The pictures must agree with that commit.
 2. It merges the release into `dev`. The later entries stay below `## [Unreleased]`.
 3. It pushes `main`, `dev` and the tag together. If GitHub refuses one of them, none of them changes.
 

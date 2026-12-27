@@ -59,7 +59,7 @@ The sequence is: the dev branch and the channels, the new name, then the first s
   - Done 2026-12-14, on GitHub: the repo is no longer a fork of lordmaa/headwind. It has a description, 20 topics, and the demo as its homepage. The `upstream` remote is removed from the main clone. The test of the move from upstream reads the tags of upstream with `gh api`, and not from a remote.
 
   For the move from 0.8–0.9 of upstream, refer to **Test moving from upstream's newest release** below. Still to do:
-  - [ ] **Retake them before each release** (the screenshots), and look at each one before you commit: `python3 scripts/screenshots.py --build ~/headwind-demo-build/full --python <a venv with requirements.txt>`. Add a shot to `SHOTS` for each new page.
+  - [ ] **Retake them before each release** (the screenshots), and look at each one before you commit: step 4 of **Before every release** in `docs/RELEASING.md`. `scripts/release.py` refuses a release without it. Add a shot to `SHOTS` for each new page.
 - [ ] **Keep the README and the docs up to date with the features. Recurring: do not delete this entry.**
   - When you add, change or remove a feature, change the README or the applicable page in `docs/` in the same commit. The **Documentation** section of the README lists the pages. Write what the feature does, where to find it, and the settings that it needs.
   - Keep the README short: what Headwind is, the quick tour, a quick installation, and links. The details go into `docs/`.
@@ -390,7 +390,6 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] **The planner in the demo.** The demo has no BRouter, so its sidebar does not show the planner (`templates/base.html`, `services/demo.py`).
   - [ ] **Two requests to BRouter at the same time.** BRouter finds one route at a time (`MAXTHREADS` is 1 in its image). A new request stops an older one after 2 seconds. `_ask` in `services/route_planner.py` then says that there is no way between the waypoints, which is not true. `_lock` works in one process only, so two web workers or two Headwinds can cause this. Ask again when BRouter replies "operation killed".
   - [ ] **Two downloads of the same map at the same time.** `_download` in `services/route_planner.py` always writes to `<square>.part`. If two Headwinds share the map files, one download can fail. Give each download its own file name.
-  - [ ] Add the planner to `scripts/screenshots.py`, which must then start BRouter. `docs/screenshots/route-planner.jpg` was made by hand.
 
 ### iPhone and Watch
 

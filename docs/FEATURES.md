@@ -85,6 +85,22 @@ Analytics shows speed (or pace) over time, monthly distance, year-on-year data, 
 ### Training
 Training has a calendar for planned workouts, a builder for strength and calisthenics workouts, plans from the AI, your fitness and form, your power curve and your zones. See [Training in detail](#training-in-detail).
 
+<img src="screenshots/training.jpg" alt="The Training page: the plan with its progress, your form, and the calendar with workouts and activities" width="900">
+
+**The Workout builder** makes strength, calisthenics and flexibility workouts from your answers. A picture that moves shows how to do each exercise. See [The Workout builder](#the-workout-builder).
+
+<img src="screenshots/workout-builder-exercises.jpg" alt="A strength workout: a picture and a description of each exercise, with a button to replace it" width="900">
+
+### Zwift
+The Zwift page has all the routes and segments of Zwift, with your best times. A Zwift activity shows on the map of its own world. See [Zwift rides and runs](#zwift-rides-and-runs).
+
+<img src="screenshots/zwift-route.jpg" alt="A Zwift route: your best time, the laps, and the route on the map of its world" width="900">
+
+### Gallery
+The Gallery page has the photos and videos of all your activities, by month. See [Photos and videos](#photos-and-videos).
+
+<img src="screenshots/gallery.jpg" alt="The Gallery: photos by month, with the activity of each one" width="900">
+
 ### Nutrition
 The food diary is made for speed. It has a barcode scanner, recent foods for each meal, saved meals, hydration, macro rings, and calorie goals that include the calories that you burn in training.
 
@@ -410,6 +426,8 @@ You can add photos and videos to any activity. On its page, select **Add photos 
 
 **The Gallery page.** **Gallery** in the sidebar shows all your photos and videos together. The newest activity is first, in groups by month, and more load when you scroll. Each one has the name and the date of its activity, with a link to it. Click a photo or a video to see it large. The filters are the sport, the year, and photos or videos only. The photos of your friends are not on this page. In the iPhone and Android apps, **Gallery** is at the top of the **Activities** list.
 
+<img src="screenshots/m-gallery.jpg" alt="The Gallery on a phone" width="300">
+
 **On the map.** Headwind puts a photo on the map of the activity automatically, as a pin with its thumbnail. The pin opens the photo. Headwind finds the location in this sequence:
 
 1. The location in the photo, if it is less than 1 km from the track.
@@ -552,9 +570,13 @@ Headwind finds the Zwift world of a ride or run, and shows the activity on the m
 - Virtual runs and treadmill runs from Garmin arrive as indoor runs.
 - Indoor rides and runs do not count for the segments on the **Segments** page. Zwift has its own segments, which are on the Zwift page.
 
+<img src="screenshots/zwift-ride.jpg" alt="A Zwift ride on the map of Watopia, with its charts" width="900">
+
 **The Zwift page.** **Zwift** in the sidebar shows all the routes of Zwift by world, with your best time and the number of laps. Select rides or runs, one world, or only the routes with a time. Click a route to see its map and all your times. Click the best time or the last date to open that activity.
 
-- **Segments** at the top shows the climbs, sprints and timed laps of Zwift in the same way. The page of an activity shows the ones that you did. Friends do not see your times on them.
+<img src="screenshots/zwift.jpg" alt="The Zwift page: the routes with a time, by world" width="900">
+
+- **Segments** at the top shows the climbs, sprints and timed laps of Zwift in the same way. The page of an activity shows the ones that you did. Friends do not see your times on them. [See a picture](screenshots/zwift-segments.jpg).
 - The page of a route also shows its segments, the XP that Zwift gives for it, and links to Zwift Insider and Strava.
 - A time is for a full lap, from the start line to the finish line. It includes stops, but not the lead-in. One activity can have more than one lap, and laps of more than one route.
 - Headwind looks at new activities when you open the page. If there are many, it looks at them in the background.
@@ -610,18 +632,32 @@ Each badge has a link to the activity that got it. Indoor rides and runs count f
 
 **Power curve.** It shows your best average power for each time from 5 seconds to 2 hours, in the last 90 days and in all your rides. Below it, **The figures** has the same numbers in a table. Click a figure of the last 90 days, or the date of a best ride, to open that ride. E-bike rides do not count.
 
+<img src="screenshots/training-fitness.jpg" alt="Fitness and zones: fitness, fatigue and form over time, and the power curve" width="900">
+
 **Workouts.** A workout has steps: warm-up, work, recovery and cool-down, and repeats of these. Each step has a time, a distance or repetitions. A target is a percentage of your threshold or an effort from 1 to 10. Thus a workout stays correct when your FTP changes.
+
+<img src="screenshots/training-workout.jpg" alt="A planned ride: a warm-up, four repeats with a power target, and a cool-down" width="900">
 
 **The calendar.** Drag a workout to move it. On a phone, open the workout and select **Edit**. Headwind compares a workout with an activity of the same type of sport on the same day. If you did 80% of the time or distance, the workout is done. Less is partly done. **Skip** tells Headwind that you will not do it.
 
-**The Workout builder.** It makes strength, calisthenics and flexibility workouts from your answers, with fixed rules. It does not need an AI, but an AI can select the exercises if you want. Open **Training → Workout builder** and give these:
+#### The Workout builder
+
+The Workout builder makes strength, calisthenics and flexibility workouts from your answers, with fixed rules. It does not need an AI, but an AI can select the exercises if you want. Open **Training → Workout builder** and give these:
 
 - your goals: strength, muscle, flexibility, fitness, or support for your other sports. You can select more than one.
 - the type of exercises, and your equipment. Without equipment, the workouts use the floor, a wall, a stair and a chair.
 - your experience, your days, and the minutes for each workout
 - the parts of your body to protect. Headwind then leaves out the exercises that load them most. This is not medical advice.
 
+<img src="screenshots/workout-builder.jpg" alt="The questions of the Workout builder: goals, type of exercises, equipment, experience, days and minutes" width="900">
+
 **Show the workouts** shows the first 7 days and saves nothing. **Add to the calendar** starts your routine, and Headwind keeps the next four weeks on the calendar. **Add only the first workout** adds one workout and no routine.
+
+<img src="screenshots/workout-builder-week.jpg" alt="The first 7 days, before you save them" width="900">
+
+The Workout builder page then shows your routine, how many of its workouts you did, and the next 7 days.
+
+<img src="screenshots/workout-builder-routine.jpg" alt="Your routine: its goals, the workouts that you did, and the next 7 days" width="900">
 
 - **The week.** If you train on days after each other, each day has different muscles. If you train on five days or more, there are also days for mobility or a circuit. If you train on a maximum of three separate days, each workout is for the full body.
 - **The progress.** In the first three weeks, the repetitions and times increase. The fourth week has fewer sets. After four weeks of workouts that you did, the exercises become more difficult. For example, an incline press-up becomes a press-up, and later a decline press-up.
@@ -633,6 +669,8 @@ Each badge has a link to the activity that got it. Indoor rides and runs count f
 - **Your own changes stay.** Headwind does not change a workout that you edited, moved, skipped or did. A workout that you delete does not come back, unless you change the answers of your routine.
 
 **Let the AI select the exercises.** This is optional, and needs an AI provider in **Settings → AI**. The fixed rules stay available.
+
+<img src="screenshots/workout-builder-ai.jpg" alt="The draft of the AI: a summary, a field for changes, and the first 7 days" width="900">
 
 - **For a new routine,** answer the questions and open **Let the AI select the exercises**. Write what you want, for example "I want to do my first pull-up". Then select **Ask the AI**.
 - **For the routine that you have,** write the change below **Change the workouts with the AI**. The AI then changes your week and keeps the rest.
@@ -658,7 +696,11 @@ A set with repetitions has no fixed time, so it shows the usual time and waits u
 
 A sound on the phone, or a tap on the Watch, tells you the last three seconds of a step, the next step, and when to change sides. The button with the arrow starts the step again, or goes back if the step started just now. **Pause** stops all the timers. The screen of the phone stays on during these workouts.
 
-**Plans from the AI.** This needs an AI provider in **Settings → AI**. Select **Make a plan** on the dashboard or on the Training page. The **Today** screen of the iPhone and Android apps also has this button, which opens the web page.
+#### Plans from the AI
+
+This needs an AI provider in **Settings → AI**. Select **Make a plan** on the dashboard or on the Training page. The **Today** screen of the iPhone and Android apps also has this button, which opens the web page.
+
+<img src="screenshots/training-plan-new.jpg" alt="Make a plan: your goal in your own words, the hours, days and sports, and the event" width="900">
 
 - Write your goals in your own words. Select the sports, the days, the hours each week and the number of weeks.
 - Headwind sends these, and a summary of your training, to your AI provider. The summary has your hours and load of the last six weeks, your thresholds, your best run times and your body weight. If you have a routine from the Workout builder, it also has its days and minutes.
@@ -668,7 +710,11 @@ A sound on the phone, or a tap on the Watch, tells you the last three seconds of
 - If you select **Strength** as a sport, the AI uses the exercises that Headwind knows. If you have a routine from the Workout builder, the AI gets only the exercises that agree with its equipment and the parts of your body that you protect.
 - Headwind examines each plan. If a plan is not correct, Headwind asks the AI again one time. It never saves a defective plan.
 
-**A plan for an event.** The event can be of any sport. Below **Is it for an event?**, give one or more of these:
+<img src="screenshots/training-plan-weeks.jpg" alt="A plan, week by week, with the workouts that are done and those that are planned" width="900">
+
+#### A plan for an event
+
+The event can be of any sport. Below **Is it for an event?**, give one or more of these:
 
 - the date
 - the route, as a GPX file or as a route that you saved. Headwind saves the file on the Routes page.
@@ -676,13 +722,19 @@ A sound on the phone, or a tap on the Watch, tells you the last three seconds of
 
 The page **Your event** then shows what Headwind found. Nothing went to the AI yet.
 
+<img src="screenshots/training-event.jpg" alt="Your event: its date, sport, distance and climb, and the largest climbs of the route" width="900">
+
 - **From the route,** Headwind calculates the distance, the climb, the descent, and the place, length and grade of the largest climbs. If the file has a description or the surfaces, Headwind puts them in **Terrain and surface**. Correct what is wrong, and add what you know.
 - **From the website,** your server reads the text of one page. It cannot read a PDF file, or a page that only a script fills. You can then paste the text. For your security, it opens only public websites, and nothing in your home network.
 - **Headwind asks you what the AI can get.** The line of the route and the text of the website go to the AI only if you select them. Headwind asks this for each new plan. See [What the AI provider gets](PRIVACY-AND-SECURITY.md#what-the-ai-provider-gets).
 - **The AI prepares you for the climbs, the descents and the surface.** The page of the plan shows what the AI found about the terrain and the surface. This can be an estimate, so make sure that it is correct.
 - The plan continues until the event, and the event can be on a day on which you do not usually train. Its distance and climb also give your predicted time.
 
-**Progress towards your goals.** The Training page, the page of the plan and the **Training** card of the dashboard show how near you are to each goal of your active plan. The iPhone and Android apps show it in the **Training** tab.
+#### Progress towards your goals
+
+The Training page, the page of the plan and the **Training** card of the dashboard show how near you are to each goal of your active plan. The iPhone and Android apps show it in the **Training** tab.
+
+<img src="screenshots/training-plan.jpg" alt="The page of a plan: the progress, the predicted time, the FTP target, and the climbs of the event" width="900">
 
 - **A predicted time for an event.** The event needs one sport and a distance. The prediction is for your fitness of today, and not for the day of the event.
   - For a run or a swim, Headwind uses your best times of the last 90 days and the formula of Riegel. For the part of a run after the half marathon, it adds more time, because the formula is too optimistic there.
@@ -691,6 +743,8 @@ The page **Your event** then shows what Headwind found. Nothing went to the AI y
 - **Your FTP or threshold run pace against its target.** The bar shows how much of the way from the start of the plan is done.
 - The AI gets the distance and the targets from your words. To add or correct them, open the plan and select **Distance and target time** or **Targets**.
 - The card on the dashboard also has your next workouts. Without an active plan, it has the buttons **Make a plan** and **Workout builder**. If you do not want the card, set **Training** to off in **Settings → Features and sports**.
+
+#### Suggestions and changes to the plan
 
 **Suggestions.** Headwind can suggest a change at the top of the calendar. It does this for a difficult workout of today, if your readiness is low, your fatigue is high, or you did hard training yesterday or today that was not in the plan. It also does this for an important workout that you missed. A strength workout keeps its exercises, with approximately half of the sets. Each suggestion shows its reason. If you adapt well to your plan, Headwind suggests more load. Nothing changes until you accept it, and the page of the workout has **Undo the change**. These suggestions use fixed rules, and send nothing to an AI.
 
@@ -956,6 +1010,8 @@ Only activities of the same type as the route count: any ride for a ride, and wa
 
 ### Plan a route
 On the **Route planner** page, click the map to add waypoints. Headwind joins them along roads and paths. This needs a second container ([how to add it](INSTALL.md#route-planner)). Without it, the planner joins the waypoints with straight lines.
+
+<img src="screenshots/route-planner.jpg" alt="The route planner: a mountain bike route with its distance, climb and time, and the parts where you must check your access" width="900">
 
 - Select **On foot** or **By bike**, and **Road** or **Off road**.
   - **Road** prefers quiet roads and hard surfaces. On foot, it also uses pavements and footways.

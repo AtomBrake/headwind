@@ -51,7 +51,7 @@ To run it yourself, use `docker build -t headwind:smoke . && sh scripts/docker_s
 | When | What to run |
 |---|---|
 | A commit, or a merge into `dev` | The test files for the change, and the guard tests: `python -m pytest tests -q -m guard` |
-| A commit of documents only (`*.md`) | Nothing, except `tests/test_backup_script.py` for `docs/BACKUPS.md` |
+| A commit of documents only (`*.md`) | Nothing, except `tests/test_backup_script.py` for `docs/BACKUPS.md`, and `tests/test_screenshots.py` for `docs/SCREENSHOTS.md` |
 | A commit that has an effect on all the code | The full suite, immediately. Examples are a new database step or a different change to how `database.py` migrates or connects, start-up in `app.py`, `config.py`, `tests/conftest.py`, `tests/shared_setup.py`, `pytest.ini`, and the requirements. A small edit in one of these, such as one query, needs only the first row. |
 | Before each push | The full suite, one time, on the commit that you push: `PYTHONWARNDEFAULTENCODING=1 python -m pytest tests -q -n auto` |
 | A batch of finished branches | The full suite and the full sets of the apps, one time for the batch ([Merge finished branches in a batch](#merge-finished-branches-in-a-batch)) |
