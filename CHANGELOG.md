@@ -76,6 +76,7 @@
 - **The route planner no longer shows a road as a path with unclear access.** This occurred when a part of a route started exactly where two roads or paths meet, for example at the end of a segment. The page then used the access and the surface of the wrong one for the full part. It is correct in new routes. To correct a saved route, open it with **Edit** and save it again.
 - **The route planner no longer says that there is no way between two waypoints when BRouter is busy.** BRouter stops a slow search when a second request arrives. Headwind now asks again.
 - **The text about the import folder no longer says that Coros and Hammerhead can save their files to a folder.** We found no such function in them. The Import page and `docs/FEATURES.md` now name Wahoo, TrainerRoad and Zwift, with the setting that each one needs.
+- **You can change the type of a ride that has a second recording.** Before, a change from a ride to a different sport, for example a ski run, gave the error "this ride has a second recording". This also occurred if you had hidden the card about the other recording. Now the type changes, and Headwind keeps the other recording. It is also correct for **Select** on the Activities page and in the phone apps.
 - **Three small layout corrections.** On a phone, the table of an event's climbs shows all its columns. On the **Make a plan** page, there is space above the **Create plan** button. On the Apple Watch, the dots of the pages no longer cover the lowest line of a workout step.
 
 ## [1.0.0-beta.5] - 2026-12-27

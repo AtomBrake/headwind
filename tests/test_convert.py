@@ -81,8 +81,21 @@ def test_same_type_is_a_no_op_and_bad_input_is_a_clear_error(db):
             convert.change_sport(db, *args)
 
 
-def test_a_ride_with_a_parked_duplicate_must_be_settled_first(db):
+def test_a_ride_with_a_second_recording_changes_and_keeps_it(db):
     add_ride(db, 'garmin_1'); add_ride(db, 'imp_phone')
     duplicates.park(db, 'imp_phone', 'garmin_1', 'test'); db.commit()
-    with pytest.raises(ValueError, match='has a second recording'):
-        convert.change_sport(db, 'ride', 'garmin_1', 'Walk')
+    assert convert.change_sport(db, 'ride', 'garmin_1', 'Walk')['changed']; db.commit()
+    assert [d['id'] for d in duplicates.parked_for(db, 'garmin_1')] == ['imp_phone']
+    assert duplicates.parked_row(db, 'imp_phone')['streams'] == STREAMS                       # whole, to view or to change to
+    assert convert.change_sport(db, 'workout', 'garmin_1', 'Ride')['changed']                 # and back
+    assert duplicates.swap(db, 'imp_phone') == 'imp_phone'
+
+
+def test_a_piece_of_a_ride_stays_set_aside_after_the_sport_changes(db):
+    add_ride(db, 'garmin_1'); add_ride(db, 'imp_piece', miles=0.5, secs=600)
+    db.execute("UPDATE Activity SET startDate='2026-10-05T17:50:02', startDateLocal='2026-10-05T18:50:02', elapsedTime=600 WHERE id='imp_piece'")
+    db.execute("DELETE FROM ActivityStream WHERE activityId='imp_piece'")
+    duplicates.park(db, 'imp_piece', 'garmin_1', 'test')
+    assert duplicates.recheck_parked(db, 'garmin_1') == []                                    # a piece of the ride
+    convert.change_sport(db, 'ride', 'garmin_1', 'Ski')
+    assert duplicates.recheck_parked(db, 'garmin_1') == []                                    # and still one of the ski run
