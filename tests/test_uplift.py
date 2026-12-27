@@ -235,7 +235,10 @@ def test_new_figures_written_over_an_uplift_day_are_its_recorded_ones(app):
         uplift.refresh(db, 'park', ['movingTime'])
         r = _row(db, 'park')
         assert json.loads(r['upliftRaw'])['movingTime'] == recorded
-        assert r['movingTime'] == pytest.approx(was * 2, abs=2)
+        assert r['movingTime'] == was                                  # the track's, off the lifts, whatever was recorded
+        db.execute("UPDATE Activity SET movingTime=? WHERE id='park'", [was // 2])
+        uplift.refresh(db, 'park', ['movingTime'])
+        assert _row(db, 'park')['movingTime'] == was // 2              # but never more than was recorded
 
 
 def test_changing_it_to_a_walk_puts_the_figures_back_first(app):
@@ -456,3 +459,115 @@ def test_a_new_activity_is_looked_at_as_it_arrives(app):
         ingest.after_ride_added(db, 'park2')
         r = checks.row(db, 'park2', 'uplift')
         assert r['status'] == 'open' and [c['lift'] for c in r['detail']['climbs']] == [True, True, True]
+
+
+# ---------- a device that paused on the lifts ----------
+
+def _paused_day(db, aid='paused', moving=None, sport='MountainBikeRide'):
+    """The uplift day from a device that stopped its timer on each lift: one long step from the bottom to the top, slow enough to look like
+    moving, and none of it in the recorded moving time, climb or calories. Returns its lifts."""
+    s = build([QUEUE, *[('lift', 300, 1800, 1500, 0, 85, None), RUN, QUEUE] * 3])
+    t = s['time']['data']
+    lifts = [(300 + 2520 * k, 2100 + 2520 * k) for k in range(3)]
+    keep = [i for i, x in enumerate(t) if not any(a < x < b for a, b in lifts)]
+    s = {k: {'data': [v['data'][i] for i in keep]} for k, v in s.items()}
+    s['velocity_smooth'] = {'data': [4.0 if h == 150 else 0.0 for h in s['heartrate']['data']]}
+    dist, moving = s['distance']['data'][-1], moving or 3 * 420 + 60          # a minute of pushing round the queues that the track doesn't show
+    db.execute("INSERT INTO Activity (id, name, sportType, startDateLocal, distance, movingTime, elapsedTime, averageSpeed, maxSpeed, "
+               "totalElevationGain, calories, caloriesRaw, riderId) VALUES (?,?,?,?,?,?,?,?,4.0,30.0,900.0,900.0,1)",
+               [aid, aid, sport, '2026-08-02T10:00:00', dist, moving, t[-1], dist / moving])
+    _streams.save(db, aid, s)
+    return lifts
+
+
+@pytest.mark.parametrize('sport', ['MountainBikeRide', 'AlpineSki'])
+def test_lifts_the_device_paused_on_dont_come_off_twice(app, sport):
+    with app.app_context():
+        db = database.get_db()
+        lifts = _paused_day(db, sport=sport)
+        uplift.apply(db, 'paused', lifts)
+        r = _row(db, 'paused')
+        assert r['movingTime'] == pytest.approx(3 * 420, abs=5)                # the runs, and never more than the track has off the lifts
+        assert r['distance'] == pytest.approx(3 * 1500, rel=0.01)              # the distance did count the lifts
+        assert r['averageSpeed'] == pytest.approx(1500 / 420, rel=0.01) and r['averageSpeed'] < r['maxSpeed']
+        assert r['totalElevationGain'] == 30 and r['calories'] == pytest.approx(900, rel=0.01)       # neither had the lifts in it
+
+
+def test_a_device_that_counted_the_long_steps_still_loses_them(app):
+    with app.app_context():
+        db = database.get_db()
+        lifts = _paused_day(db, moving=3 * (420 + 1800))                       # no fix on the lifts, but its timer ran on
+        uplift.apply(db, 'paused', lifts)
+        assert _row(db, 'paused')['movingTime'] == pytest.approx(3 * 420, abs=5)
+
+
+def test_a_climb_counted_across_the_pauses_loses_the_lifts(app):
+    with app.app_context():
+        db = database.get_db()
+        lifts = _paused_day(db)
+        db.execute("UPDATE Activity SET totalElevationGain=900 WHERE id='paused'")        # the timer paused, but the climb has the lifts
+        uplift.apply(db, 'paused', lifts)
+        r = _row(db, 'paused')
+        assert r['totalElevationGain'] < 60 and r['movingTime'] == pytest.approx(3 * 420, abs=5)
+
+
+def test_a_long_step_off_the_lifts_counts_in_the_time_as_in_the_distance():
+    s = build([QUEUE, LIFT, RUN, QUEUE, LIFT, RUN])
+    t = s['time']['data']
+    spans = [(c['t0'], c['t1']) for c in uplift.climbs(s, 'Ride') if c['lift']]
+    raw = {'distance': s['distance']['data'][-1], 'movingTime': 2 * 420}
+    want = uplift.shares(s, spans, raw)['moving_secs']
+    s = {k: {'data': [x for i, x in enumerate(v['data']) if not 700 < t[i] < 800]} for k, v in s.items()}      # the fix lost on the first run
+    assert uplift.shares(s, spans, raw)['moving_secs'] == pytest.approx(want, abs=2)
+
+
+def test_a_track_with_only_part_of_the_day_doesnt_give_the_moving_time(app):
+    with app.app_context():
+        db = database.get_db()
+        spans = [(c['t0'], c['t1']) for c in uplift.climbs(_streams.load(db, 'park'), 'MountainBikeRide') if c['lift']]
+        db.execute("UPDATE Activity SET distance=distance*2, movingTime=movingTime*2 WHERE id='park'")
+        uplift.apply(db, 'park', spans)
+        assert _row(db, 'park')['movingTime'] == pytest.approx(2 * 3 * 420, abs=10)        # its share of the recorded time, as before
+
+
+def test_uplift_days_counted_before_are_put_right_once(app, monkeypatch):
+    from services import checks
+    from services.checks import uplift as check
+    with app.app_context():
+        db = database.get_db()
+        lifts = _paused_day(db)
+        db.execute("INSERT INTO Rider (id, name) VALUES (2, 'Sam')")
+        db.execute("INSERT INTO Friend (name, url, riderId) VALUES ('Sam', 'https://sam.example', 2)")
+        _paused_day(db, 'sams')
+        now = uplift.shares
+        monkeypatch.setattr(uplift, 'shares', lambda streams, spans, raw=None: now(streams, spans))      # as they were counted before
+        for aid in ('paused', 'sams', 'park'):
+            check.count(db, aid, lifts if aid != 'park' else None)
+        db.execute("UPDATE Activity SET riderId=2 WHERE id='sams'")
+        monkeypatch.setattr(uplift, 'shares', now)
+        old = {aid: dict(_row(db, aid)) for aid in ('paused', 'sams', 'park')}
+        assert old['paused']['averageSpeed'] > old['paused']['maxSpeed']       # the fault
+        db.execute('UPDATE Settings SET upliftTraceDone=0')
+        assert [f[0] for f in uplift.repair_trace(db)['fixed']] == ['paused']
+        r = _row(db, 'paused')
+        assert r['movingTime'] == pytest.approx(3 * 420, abs=5) and r['averageSpeed'] < r['maxSpeed']
+        assert r['upliftRaw'] == old['paused']['upliftRaw'] and r['upliftSpans'] == old['paused']['upliftSpans']
+        for aid in ('sams', 'park'):                                           # a friend's; one that the track agrees with
+            assert {c: _row(db, aid)[c] for c in uplift.COLUMNS} == {c: old[aid][c] for c in uplift.COLUMNS}
+        after = db.execute("SELECT after FROM ActivityChange WHERE activityId='paused' AND kind='uplift'").fetchall()
+        assert len(after) == 1 and json.loads(after[0][0])['movingTime'] == r['movingTime']
+        assert uplift.repair_trace(db) == {'ran': False}
+        check.answer(db, 'paused', 1, 'undo')
+        assert _row(db, 'paused')['movingTime'] == 3 * 420 + 60 and checks.row(db, 'paused', 'uplift')['status'] == 'open'
+
+
+def test_the_step_marks_an_empty_database_done(app):
+    with app.app_context():
+        db = database.get_db()
+        assert database.STEPS[81] == (database._step_82, False)
+        db.execute('UPDATE Settings SET upliftTraceDone=0')
+        database._step_82(db)
+        assert db.execute('SELECT upliftTraceDone FROM Settings').fetchone()[0] == 0       # there are activities to look at
+        db.execute('DELETE FROM Activity')
+        database._step_82(db)
+        assert db.execute('SELECT upliftTraceDone FROM Settings').fetchone()[0] == 1

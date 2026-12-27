@@ -194,12 +194,13 @@ def test_apply_moves_a_ride_with_a_copy_set_aside_and_throws_the_copy_away(db):
     assert duplicates.exists_anywhere(db, 'imp_hiit')                              # a re-import can't bring the copy back as a ride
 
 
-def test_changing_one_ride_by_hand_still_asks_to_settle_its_copy_first(db):
-    from services import convert
+def test_changing_one_ride_by_hand_keeps_its_copy_and_asks_nothing(db):
     add_ride(db, 'garmin_21', dist=0.0, day='2024-05-30')
     _park_phone_copy(db, 'garmin_21')
-    with pytest.raises(ValueError, match='has a second recording'):
-        convert.change_sport(db, 'ride', 'garmin_21', 'Other')
+    assert checks.sport.change(db, 'garmin_21', 'Other')['changed']                             # the type card, the selection bar, the phone
+    db.commit()
+    assert [d['id'] for d in duplicates.parked_for(db, 'garmin_21')] == ['imp_hiit']
+    assert checks.findings(db, 'garmin_21', 1) == []                                            # the copy's old sport is no new question
 
 
 @pytest.mark.parametrize('aid, origin_id, url', [

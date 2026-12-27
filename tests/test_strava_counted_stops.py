@@ -273,7 +273,8 @@ def test_an_uplift_day_is_put_right_as_recorded(db, monkeypatch):  # noqa: F811
     assert repaired(db) == [('park', 'park', whole, on_track)]
     r = ride(db, 'park')
     rec = uplift.recorded(r)
-    assert rec['movingTime'] == on_track and rec['averageSpeed'] == pytest.approx(d[-1] / on_track, abs=0.001) and r['movingTime'] < day
+    assert rec['movingTime'] == on_track and rec['averageSpeed'] == pytest.approx(d[-1] / on_track, abs=0.001)
+    assert r['movingTime'] == day                                        # the track's off the lifts all along (services/uplift.shares)
     assert r['averageSpeed'] == pytest.approx(r['distance'] / r['movingTime'], abs=0.001)
     assert fix_of(db, 'park')['can_undo']
     checks.undo(db, 'park', 1, fix_of(db, 'park')['id'])

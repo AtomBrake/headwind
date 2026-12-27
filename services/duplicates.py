@@ -866,8 +866,9 @@ def recheck_parked(db, primary_id, only=None):
             row = _streams.together(d['rowJson'], d['streams'])
         except (TypeError, ValueError):
             continue
-        if not row or not span(row) or same_ride(row, kept):
-            continue                                    # (a row with no start can't be checked: it stays)
+        if not row or not span(row) or same_ride(row, kept) or same_ride(row, {**dict(kept), 'sportType': row.get('sportType')}):
+            continue                                    # (a row with no start can't be checked: it stays. Nor is a sport that the athlete
+                                                        # changed since a reason to part them: the copy keeps the one it was recorded with)
         _restore(db, d['id'])
         db.execute('DELETE FROM ActivityDuplicate WHERE id=?', [d['id']])     # never a duplicate after all: as if both had been imported
         rebuild_derived(db, d['id'])

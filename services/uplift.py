@@ -10,7 +10,8 @@ efforts, and its page shows it as runs instead.
 - apply(db, act_id, spans) / clear(db, act_id): count the day so, with the lift stretches the athlete ticked (start and end seconds into the
   activity, robust to the streams being read again), or put the recorded figures back. The figures are scaled by the share of each that came off
   the lifts on the track (shares()), so a device's or Strava's own figure stays its own: a watch that didn't count the lift's distance loses
-  none of it here. The figures from before are kept in Activity.upliftRaw.
+  none of it here. The moving time is the track's own off the lifts, and never more than the recorded one: which steps a device counted as moving
+  can't be told from its total. The figures from before are kept in Activity.upliftRaw.
 - refresh(db, act_id, fresh): after something wrote new figures over an uplift day's (an import accepted, a repair), those become the recorded
   ones and the day is worked out again.
 - runs(streams, spans, efforts): the day as runs, for the page: which line each took is found as segment efforts are (services/segments),
@@ -18,10 +19,13 @@ efforts, and its page shows it as runs instead.
 - lift_mask(times, spans) for anything that has to skip the lift stretches (services/segments.match_activity).
 - Activity.uplift (1 counted, 0 said not to be, NULL neither) mirrors the check's answer for what reads it: segments, the page, uplift=yes."""
 import json
+import logging
 import math
 import statistics
 
 from services import sports
+
+log = logging.getLogger(__name__)
 
 MIN_GAIN_M = 60             # a climb smaller than this is a rise on a trail, ridden, never a lift
 TURN_M = 10                 # hysteresis: the altitude has to fall this far below a climb's top before the climb is over
@@ -41,6 +45,7 @@ SUGGEST_SHARE = 0.4         # of the day's climbing, so a ride with two odd alti
 RUN_MIN_DROP_M = 30         # a run is a descent of at least this between two lifts
 SAME_LINE_SHARE = 0.8       # a run is down another's line when that line is at least this share of its length (_same_line)
 SEGMENT_SHARE = 0.5         # a run is a segment's trail when the segment is at least this share of it (_segment_of)
+TRACE_TOL = 0.05            # a track this far from the recorded distance doesn't have the whole day: its moving time isn't used (shares)
 COLUMNS = ('distance', 'movingTime', 'totalElevationGain', 'averageSpeed', 'maxSpeed', 'calories', 'caloriesRaw')
 
 
@@ -233,9 +238,17 @@ def overlaps(times, i0, i1, spans):
     return any(times[i0] < b and times[i1] > a for a, b in spans)
 
 
-def shares(streams, spans):
+def shares(streams, spans, raw=None):
     """What part of each figure was off the lifts, on the track: {'distance', 'moving', 'climb', 'calories'} each 0..1, and 'max_mps', the
-    top speed off them (None without a speed stream). None when the track can't say."""
+    top speed off them (None without a speed stream). None when the track can't say.
+
+    raw: the recorded figures. With them, 'moving_secs' is the time moving off the lifts on the track, which is the day's own moving time
+    (_figures); None when the track's length is more than TRACE_TOL from the recorded distance, as one that has only part of the day is.
+    A device that pauses on the lifts leaves one long step across each, which looks like slow movement on the track but isn't in its moving
+    time, climb or calories. When its moving time is nearer to the track's without such steps (GAP_S) than with them, they don't count
+    for the shares either, or the lifts would come off those figures twice; for the climb, only when the recorded climb is nearer to that too."""
+    raw = raw or {}
+    moving = raw.get('movingTime')
     t = _data(streams, 'time')
     if len(t) < 2 or not spans:
         return None
@@ -255,35 +268,62 @@ def shares(streams, spans):
         beats = sorted(h for h in hr if h)
         rest = beats[len(beats) // 20] - 5 if beats else None
     tot = {'distance': 0.0, 'moving': 0.0, 'calories': 0.0}
-    off = dict(tot)
+    off, gap_tot, gap_off = dict(tot), dict(tot), dict(tot)
     for i in range(1, len(t)):
         if None in (t[i], t[i - 1], dist[i], dist[i - 1]):
             continue
         dt, dd = t[i] - t[i - 1], max(0.0, dist[i] - dist[i - 1])
-        moving = dt > 0 and dd / dt >= 0.3                  # services/parser.MOVING_MPS: as moving times are worked out from a track
-        kcal = (max((hr[i] or 0) - rest, 10) if rest is not None else 1) * dt if moving else 0
-        for k, v in (('distance', dd), ('moving', dt if moving else 0), ('calories', kcal)):
+        moved = dt > 0 and dd / dt >= 0.3                   # services/parser.MOVING_MPS: as moving times are worked out from a track
+        kcal = (max((hr[i] or 0) - rest, 10) if rest is not None else 1) * dt if moved else 0
+        for k, v in (('distance', dd), ('moving', dt if moved else 0), ('calories', kcal)):
             tot[k] += v
+            gap_tot[k] += v if dt > GAP_S else 0
             if not on[i]:
                 off[k] += v
+                gap_off[k] += v if dt > GAP_S else 0
+    whole = raw.get('distance') and abs(tot['distance'] / raw['distance'] - 1) <= TRACE_TOL
+    trace = off['moving'] if whole and off['moving'] else None      # with the long steps off the lifts: their distance is in the day's too
+    paused = bool(moving) and gap_tot['moving'] > 0 and moving < tot['moving'] - gap_tot['moving'] / 2
+    if paused:
+        for k in ('moving', 'calories'):
+            tot[k] -= gap_tot[k]
+            off[k] -= gap_off[k]
     out = {k: (off[k] / tot[k] if tot[k] else 1.0) for k in tot}
-    alt = _smooth(_data(streams, 'altitude')[:len(t)])
-    up_all = up_off = 0.0
-    low = None
-    for i, a in enumerate(alt):                             # the climb counted as services/parser._gain_smoothed counts it, step by step
-        if a is None:
-            continue
-        if low is None or a < low:
-            low = a
-        elif a - low >= 3.0:
-            up_all += a - low
-            if not on[i]:
-                up_off += a - low
-            low = a
+    out['moving_secs'] = trace
+    alt = _data(streams, 'altitude')[:len(t)]
+    up_all, up_off = _climbed(alt, on, [])
+    gaps = [i for i in range(1, len(alt)) if None not in (t[i], t[i - 1]) and t[i] - t[i - 1] > GAP_S] if paused else []
+    if gaps and raw.get('totalElevationGain'):               # a device can pause its timer and still count the climb from the heights after it
+        cut_all, cut_off = _climbed(alt, on, gaps)
+        rises = [(i, alt[i] - alt[i - 1]) for i in gaps if None not in (alt[i], alt[i - 1]) and alt[i] - alt[i - 1] >= 3.0]
+        across = sum(up for _, up in rises)
+        if raw['totalElevationGain'] < cut_all + across / 2:
+            up_all, up_off = cut_all, cut_off
+        else:                                                # each long step's climb where it was: smoothed, a lift's would reach into the run after
+            up_all, up_off = cut_all + across, cut_off + sum(up for i, up in rises if not on[i])
     out['climb'] = up_off / up_all if up_all else 1.0
     vel = _data(streams, 'velocity_smooth')
     out['max_mps'] = max((v for v, o in zip(vel, on) if v is not None and not o), default=None) if len(vel) >= len(t) else None
     return out
+
+
+def _climbed(alt, on, cuts):
+    """(metres climbed on the track, metres of them off the lifts), as services/parser._gain_smoothed counts a climb, step by step. cuts: the
+    points after a pause; each stretch between them is on its own, so a climb across one doesn't count."""
+    up_all = up_off = 0.0
+    for lo, hi in zip([0, *cuts], [*cuts, len(alt)]):
+        low = None
+        for i, a in enumerate(_smooth(alt[lo:hi]), lo):
+            if a is None:
+                continue
+            if low is None or a < low:
+                low = a
+            elif a - low >= 3.0:
+                up_all += a - low
+                if not on[i]:
+                    up_off += a - low
+                low = a
+    return up_all, up_off
 
 
 def _raw(row):
@@ -308,6 +348,8 @@ def _figures(raw, sh):
                      ('calories', 'calories'), ('caloriesRaw', 'calories')):
         if raw.get(col) is not None:
             v = raw[col] * sh[key]
+            if col == 'movingTime' and sh.get('moving_secs'):
+                v = min(raw[col], sh['moving_secs'])         # off the track itself, but the day can't have more than was recorded
             out[col] = int(round(v)) if col == 'movingTime' else round(v, 1)
     if out.get('distance') and out.get('movingTime'):
         out['averageSpeed'] = round(out['distance'] / out['movingTime'], 4)
@@ -336,7 +378,7 @@ def apply(db, act_id, spans):
         return None
     raw = recorded(row)
     spans = sorted((float(a), float(b)) for a, b in spans if b > a)
-    figures = _figures(raw, shares(stream_store.load(db, act_id), spans))
+    figures = _figures(raw, shares(stream_store.load(db, act_id), spans, raw))
     _write(db, act_id, figures, uplift=1, upliftSpans=json.dumps(spans), upliftRaw=json.dumps(raw))
     _derived(db, act_id)
     return figures
@@ -368,7 +410,43 @@ def refresh(db, act_id, fresh=None):
     if 'calories' in (fresh or ()) and 'caloriesRaw' not in (fresh or ()):
         raw['caloriesRaw'] = row['caloriesRaw']
     spans = load_spans(row['upliftSpans'])
-    _write(db, act_id, _figures(raw, shares(stream_store.load(db, act_id), spans)), upliftRaw=json.dumps(raw))
+    _write(db, act_id, _figures(raw, shares(stream_store.load(db, act_id), spans, raw)), upliftRaw=json.dumps(raw))
+
+
+def repair_trace(db):
+    """Run once (Settings.upliftTraceDone): every uplift day has its own figures worked out again, as counting it now does (shares): the
+    moving time from the track. Where the device had paused on the lifts, they had come off its moving time, climb and calories twice, so its
+    average speed could be above its top speed. The recorded figures and the lifts stay, and so does the Undo in its history. Not a friend's activities: their own Headwind makes this
+    repair and sends them again. Commits. Returns {'ran', 'fixed': [(id, name, old secs, new secs)]}."""
+    from services import batches, checks, sanity
+    from services import streams as stream_store
+    from services.friend_rides import FRIEND_RIDERS_SQL
+    s = db.execute('SELECT upliftTraceDone FROM Settings WHERE id=1').fetchone()
+    if not s or s['upliftTraceDone']:
+        return {'ran': False}
+    fixed = []
+    ids = [r[0] for r in db.execute(f'SELECT id FROM Activity WHERE uplift = 1 AND COALESCE(riderId, 0) NOT IN ({FRIEND_RIDERS_SQL})')]
+    for act_id in batches.each(db, ids):
+        row = db.execute('SELECT * FROM Activity WHERE id=?', [act_id]).fetchone()
+        raw = _raw(row)
+        try:
+            new = _figures(raw, shares(stream_store.load(db, act_id), load_spans(row['upliftSpans']), raw))
+        except (TypeError, ValueError, IndexError, AttributeError):          # streams too odd to read
+            log.warning('The uplift day %s was not worked out again', act_id, exc_info=True)
+            continue
+        if all(new[c] == row[c] for c in COLUMNS):
+            continue
+        _write(db, act_id, new)
+        db.execute("""UPDATE ActivityChange SET after=? WHERE id=(SELECT MAX(id) FROM ActivityChange WHERE activityId=? AND kind='uplift'
+                      AND undoneAt IS NULL AND after IS NOT NULL)""", [json.dumps({c: new[c] for c in COLUMNS}), act_id])
+        checks.changed(db, act_id, {'figures', 'heights'}, by='uplift')
+        sanity.flag(db, act_id)
+        fixed.append((act_id, row['name'], row['movingTime'], new['movingTime']))
+    db.execute('UPDATE Settings SET upliftTraceDone=1 WHERE id=1')
+    db.commit()
+    if fixed:
+        log.warning('Uplift days worked out again, with the moving time from the track: %d', len(fixed))
+    return {'ran': True, 'fixed': fixed}
 
 
 def put_top_speed(db, act_id, top, streams):
@@ -376,7 +454,7 @@ def put_top_speed(db, act_id, top, streams):
     day's own is that without the lifts. Its other figures aren't touched. Does not commit. Returns the day's own."""
     row = db.execute('SELECT * FROM Activity WHERE id=?', [act_id]).fetchone()
     raw = {**_raw(row), 'maxSpeed': top}
-    own = _figures(raw, shares(streams, load_spans(row['upliftSpans'])))['maxSpeed']
+    own = _figures(raw, shares(streams, load_spans(row['upliftSpans']), raw))['maxSpeed']
     db.execute('UPDATE Activity SET maxSpeed=?, upliftRaw=? WHERE id=?', [own, json.dumps(raw), act_id])
     return own
 
