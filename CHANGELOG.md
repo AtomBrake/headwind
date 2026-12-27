@@ -12,6 +12,10 @@
   - If you have a training plan, the leg exercises stay away from the day before a hard run, ride or other hard workout. If you write a new plan with the AI, it gets the days and the time of these workouts.
   - The iPhone, Apple Watch and Android apps show the workouts in the **Training** tab, and take you through each set. They do not need an update for this.
   - Database step 80 adds the table `TrainingRoutine`, and `PlannedWorkout.routineId` and `PlannedWorkout.feel`.
+- **Change many activities to their other recording.** Before, you could do this only on the page of each activity. On the Activities page, use **Select**, and then **Use the other recording**. It works for all sports, for example for rides with incorrect power in one of the recordings.
+  - Headwind calculates the best times and the segment times again. It does more than 10 activities in the background.
+  - Headwind keeps the current recordings, so you can change back in the same way.
+  - An activity with no other recording, or with more than one, does not change. The message tells you how many.
 - **The form for a workout suggests the names of exercises.** The page of the workout then shows how to do them.
 - **Training plans for the route of your event.** When you make a plan, you can give the GPX file of the event or a saved route, the date, and the address of its website. It works for all sports with a route.
   - Headwind finds the distance, the climb, the descent and the largest climbs in the route. You can correct them and describe the terrain and the surface.
