@@ -293,23 +293,36 @@ The web part of this section is complete: training load, fitness and zones, plan
     - An unknown type (Other).
     - Steps from an iPhone and a Watch that overlap, and a night of sleep from two sources.
 
-- [ ] **Investigate other sources: Wahoo, Coros and the rest.** Activities arrive today from:
-  - Garmin Connect (`services/garmin.py`, through the unofficial `garminconnect` login).
-  - A Strava export (`_process_strava_export` in `routes/import_rides.py`).
-  - Files (`.fit`, `.gpx`, `.tcx`, zips: `_process_single_file`).
-  - The phone and Watch (`routes/api_v1.py`), and friends.
+- [ ] **Activities from other sources: Wahoo, Coros and the rest.** The investigation is done (2026-12-27, from the documents of each service, and not with accounts). Today activities arrive from Garmin Connect (`services/garmin.py`), a Strava export, files, the import folder (`services/import_folder.py`), the phone and Watch, and friends. Headwind runs on a home server, usually without a public address. Thus a source must permit a key or an app for each athlete, and must permit polling.
 
-  A person with a Wahoo bike computer or a Coros watch (common with runners) must export files by hand or use Strava. Before we build a sync, find out what each one needs:
-  - [ ] For each source, find out:
-    - If the API is open, or only for partners with an approval. An app for each self-hosted instance is possibly not permitted.
-    - If it uses an OAuth app or a personal key.
-    - If it uses push or polling. Webhooks need an address that the service can use, which most instances do not have.
-    - If it gives the original FIT file or only a summary, and how far back the history goes.
-    - If health data (sleep, HRV, weight) is also available.
-  - [ ] Examine Wahoo (the Cloud API: workouts and their FIT files), Coros, Polar (AccessLink), Suunto and Hammerhead Karoo. Also examine intervals.icu, which already gets data from most of these and has a personal API key. Thus one integration could be for more than one device.
-  - [ ] If there is no usable API, examine the auto-export of each one (to Dropbox and equivalent services). The auto-import folder (`HEADWIND_IMPORT_DIR`, services/import_folder.py) can use that.
-  - [ ] How a new source fits in: its own id prefix, as `garmin_` (and a link on the ride page in `services/origin.py`). It also needs the duplicate check for the same ride from Garmin or Strava (`services/duplicates.py`), and must find edits and deletions, as `services/garmin_changes.py` does for Garmin.
-  - [ ] Write the results here, and select which one to build first.
+  | Source | Access for one athlete | Original file | Result |
+  |---|---|---|---|
+  | [intervals.icu](https://forum.intervals.icu/t/intervals-icu-api-integration-cookbook/80090) | Personal API key, polling | Yes (FIT, GPX or TCX) | **Build first.** It lists connections for Wahoo, Coros, Polar, Suunto, Hammerhead, Zwift, Rouvy, MyWhoosh, Amazfit, Huawei, iGPSPORT, SIGMA, Magene and Concept2. |
+  | [Garmin Personal API](https://developer.garmin.com/gc-developer-program/overview) | Personal key, polling, read only | Yes (FIT) | **Build second.** It is the official access to a source that we already have. |
+  | [Coros](https://github.com/coroslab/coros-mcp/blob/main/docs/en/tools.md) | OAuth without an application, polling, through its MCP server | Yes (FIT, 50 each day) | Possible directly. Build it if intervals.icu is not sufficient. |
+  | [Polar AccessLink](https://www.polar.com/accesslink-api/) | Each athlete registers a client | Yes (FIT, TCX, GPX) | Possible directly, but only for activities of the last 30 days that arrived after the registration. |
+  | [Wahoo Cloud API](https://cloud-api.wahooligan.com/) | Each athlete registers an app. Sandbox: 250 requests each day | Yes (FIT) | Possible, but its [terms](https://au.wahoofitness.com/wahoo-api-agreement) refuse apps that compete with Wahoo. The Wahoo app can send FIT files to Dropbox, for the import folder. |
+  | [Suunto](https://apizone.suunto.com/faq) | Partners only, "not for personal use" | Yes, for partners | Through intervals.icu. |
+  | Hammerhead Karoo | No public API found | No | Through intervals.icu. |
+  | [Zwift](https://forums.zwift.com/t/new-training-community-racing-api-partnership-requests-on-hold-autumn-2026-spring-2027/673637) | Partners only, and new requests wait until spring 2027 | On the computer that runs Zwift | Through intervals.icu, Garmin Connect, or the import folder. |
+  | Peloton | No official API | No | [Peloton sends workouts to Garmin Connect](https://the5krunner.com/2026/03/13/garmin-peloton-sync/) from March 2026. Without Garmin, [peloton-to-garmin](https://github.com/philosowaffle/peloton-to-garmin) can save files for the import folder, but uses an unofficial login. |
+  | [TrainerRoad](https://support.trainerroad.com/hc/en-us/articles/33795416138139-Syncing-TrainerRoad-With-Third-Party-Platforms) | Not examined | Dropbox | Through Garmin Connect, or Dropbox and the import folder. |
+  | [Strava API](https://communityhub.strava.com/insider-journal-9/an-update-to-our-developer-program-13428) | A paid Strava subscription is necessary from June 2026 | Not examined | Keep the Strava export. |
+  | [Fitbit (Google Health API)](https://developers.google.com/health/about) | Each athlete makes a Google Cloud project, and all scopes are restricted | Not examined | Do not build now. |
+
+  - [ ] **1. intervals.icu** (`services/intervals_icu.py`; `services/intervals.py` is the interval finder). The athlete enters an API key in Settings, and `services/credentials.py` keeps it.
+    - [ ] Poll `GET /api/v1/athlete/0/activities`, and get the file from `GET /api/v1/activity/{id}/file`. Import it as an upload does. If there is no file, use the summary, as for an activity that is typed in.
+    - [ ] Ignore activities with the source Strava, because the API gives only a stub. Also ignore those from Garmin Connect: intervals.icu [expects to block them soon](https://forum.intervals.icu/t/api-access-to-intervals-icu/609/752). Tell the athlete why.
+    - [ ] Its own id prefix, a link in `services/origin.py`, and the duplicate check (`services/duplicates.py`).
+    - [ ] Find edits and deletions, as `services/garmin_changes.py` does.
+    - [ ] Obey 429 and `Retry-After`. The [API terms](https://www.intervals.icu/api-terms/) permit a personal key for your own data.
+    - [ ] Test with a real account first: how far back each connection goes (Zwift gives only new activities), and if the files of each brand are the originals.
+    - [ ] Decide later if its wellness data (sleep, HRV, weight) goes into the health pages. This needs **One reader for the health data of the day**.
+  - [ ] **2. The Personal API key of Garmin,** as a second way to sign in, adjacent to `garminconnect`. The [client of Garmin](https://github.com/garmin/connect-personal-api-python) shows the endpoints: activities, FIT files, sleep, HRV, body battery, steps and weight.
+    - It needs no password or MFA code. The key ends after a maximum of one year, so Headwind must warn before that.
+    - It is read only, and its client has no calls for gear or courses. Thus `services/garmin_gear.py` and `services/garmin_courses.py` still need `garminconnect`.
+    - [ ] Compare the FIT file from this API with the one from `garminconnect` first. Garmin possibly removes some fields, such as VO2 max and recovery time.
+  - [ ] **3. Coros directly,** only if there is a need. Its server publishes a registration address and a device code flow, which needs no callback address. Make sure that a Headwind can register, because we did not try it.
 
 - [ ] **Segment files: GPX and subscriptions** — segments go out as one file and come in from one (**Export or import** on the Segments page, `services/segment_file.py`). What is left:
   - [ ] Optionally offer GPX too, with one track for each segment, for use in other apps.
@@ -455,7 +468,7 @@ We decided not to do these, for the reasons below. Thus do not examine them agai
   - Logins, roles and a limit by user on each page and API would put a privacy check on more than 300 routes. Garmin accounts for each user, exports and a merge of two instances would also be necessary.
   - Separate containers give each person their own data, login, Garmin account and backups without this work.
   - The mode with more than one local athlete is also removed (CHANGELOG, Unreleased). The plan in stages (`docs/MULTI-USER-PLAN.md`, deleted 2026-12-05) is in the git history. What was built for it stays: `services/whose.py`, background work that gets its rider, and `RiderSettings`.
-- **Garmin's official sign-in.** Its OAuth (the Connect Developer Program) is only for businesses. It pushes data to a public HTTPS address on each server, thus it is not applicable to a self-hosted app (decided 2026-10-20). Headwind signs in through garminconnect and keeps only its tokens.
+- **Garmin's official sign-in.** Its OAuth (the Connect Developer Program) is only for businesses. It pushes data to a public HTTPS address on each server, thus it is not applicable to a self-hosted app (decided 2026-10-20). Headwind signs in through garminconnect and keeps only its tokens. This decision is about the business program only. The Personal API key, for the data of one athlete, is a different access: see **Activities from other sources**.
 - **Rewriting the server in another language** (Go, Rust, TypeScript). The libraries that it needs are for Python: garminconnect (nothing else signs in to Garmin in this way), fitdecode, gpxpy. Python runs on a Pi and in Docker Desktop, and a rewrite would replace code that works and has tests. The slow parts are the FIT decoder and calculations on streams in Python. **Faster imports and segment rescans** and numpy (**Training metrics**) are the solution for these (architecture review, 2026-11-01).
 - **Postgres or another database server.** SQLite is one file for a backup, needs no setup, runs on a Pi, and is sufficient for a household or a club. It permits only one writer at a time. The background worker (`services/worker.py`) is the solution for this, and not a server (2026-11-01).
 - **An ORM (SQLAlchemy).** We would have to move tens of thousands of lines of SQL for a small advantage. One place decides whose data a request is about (`services/whose.py`), and migrations are numbered steps (`database.STEPS`) (2026-11-01).

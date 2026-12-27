@@ -111,6 +111,7 @@
 - **The figures below "Last 90 days" are links.** On **Training → Fitness and zones**, open **The figures** below the power curve and click a figure to open the ride that it comes from. The power curve is for rides only.
 
 ### Fixed
+- **The text about the import folder no longer says that Coros and Hammerhead can save their files to a folder.** We found no such function in them. The Import page and `docs/FEATURES.md` now name Wahoo, TrainerRoad and Zwift, with the setting that each one needs.
 - **The power filter finds only activities with measured power.** Strava gives almost each ride an average power that it estimates. Thus **More filters → Power → With** showed almost all rides. The filter is now **Measured power**. It finds the activities with power data in their recording, for example from a power meter, a smart trainer or a watch. It works for all sports.
   - After the update, Headwind looks one time for power data in the activities that you already have, in the background.
   - The **Power** column and its sort sequence still use the average power, which can be an estimate from Strava.

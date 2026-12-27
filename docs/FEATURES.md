@@ -473,7 +473,15 @@ The iPhone, Apple Watch and Android apps record an activity and upload it (refer
 ### Auto-import folder
 Set `HEADWIND_IMPORT_DIR` to a folder. Headwind then imports each `.fit`, `.gpx` or `.tcx` file (also gzipped), or a zip of them, that appears in this folder or in a folder in it. This works as an upload does.
 
-You can use a Dropbox, Syncthing or NAS folder where Wahoo, Hammerhead, Zwift or Coros saves its activities. Then they arrive, and you do not have to connect an account.
+You can use a Dropbox, Syncthing or NAS folder where an app saves its activities. Then they arrive, and you do not have to connect an account to Headwind. Examples:
+
+- **Wahoo**: authorise Dropbox in the Wahoo app, and set its auto-share to on.
+- **TrainerRoad**: its Ride Sync sends completed workouts to Dropbox.
+- **Zwift**: sync a copy of the folder `Documents/Zwift/Activities` from the computer that runs Zwift. Use a copy, because Headwind moves the files that it reads.
+
+Coros and Hammerhead have no automatic export to a folder that we know of. Export their files by hand.
+
+How the folder works:
 
 - Headwind examines the folder approximately each minute. It reads a file after the file stops changing, thus it waits for a file that is not fully synced.
 - After Headwind reads a file, it moves the file to `imported/` in the folder. If the import failed, it moves the file to `failed/`. The file keeps its subfolder.
