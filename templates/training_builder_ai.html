@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% from '_training.html' import built_workout, plan_job %}
+{% block title %}Workouts from the AI{% endblock %}
+{% block page_title %}Workouts from the AI{% endblock %}
+{% block parent %}<a href="{{ url_for('training.builder') }}">Workout builder</a>{% endblock %}
+{% block topbar_actions %}
+{% if ai and not job %}
+<form method="POST" action="{{ url_for('training.builder_ai_done', what='discard') }}" data-confirm="Discard these workouts? Your calendar does not change. You cannot undo this."><button class="btn btn-secondary" type="submit">Discard</button></form>
+<form method="POST" action="{{ url_for('training.builder_ai_done', what='use') }}"{% if active %} data-confirm="Use these workouts? They replace the coming workouts of your routine. The workouts that you changed by hand stay."{% endif %}><button class="btn btn-primary" type="submit">{{ 'Use these workouts' if active else 'Add to the calendar' }}</button></form>
+{% endif %}
+{% endblock %}
+{% block content %}
+{% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+{% if job %}{{ plan_job(job, 'The AI makes your workouts.', after='') }}{% endif %}
+{% if ai %}
+<div class="card mb-4">
+  <div class="card-title">Draft</div>
+  {% if ai.summary %}<p class="m-0 mb-2">{{ ai.summary }}</p>{% endif %}
+  {% if ai.words %}<p class="hint m-0 mb-2">Your words: {{ ai.words }}</p>{% endif %}
+  <p class="hint m-0"><strong>{{ summary.goals }}</strong> · {{ summary.time }} · {{ summary.style }} · Equipment: {{ summary.equipment }}{% if summary.protect %} · Protects: {{ summary.protect }}{% endif %}</p>
+  <p class="hint m-0 mt-2">Headwind made sure that each exercise agrees with your answers, and that each workout agrees with your time. The next weeks get more difficult slowly, and each fourth week is easier. This is not medical advice.</p>
+</div>
+{% if not job %}
+<form class="card mb-4" method="POST" action="{{ url_for('training.builder_ai') }}" data-busy="Sending…">
+  <div class="form-group"><label for="aiWords">Change the workouts</label>
+    <textarea id="aiWords" name="words" rows="2" maxlength="{{ max_words }}" required placeholder="For example: Put the legs on Friday, and give me fewer exercises with longer rests."></textarea></div>
+  <div class="form-actions"><button class="btn btn-secondary" type="submit">Ask the AI</button></div>
+</form>
+{% endif %}
+<section class="page-section">
+  <h2 class="section-head">Your first 7 days</h2>
+  {% for w in workouts %}{{ built_workout(w, open=loop.first) }}{% endfor %}
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}{% if job %}<script src="{{ url_for('static', filename='js/training_plan.js') }}"></script>{% endif %}{% endblock %}

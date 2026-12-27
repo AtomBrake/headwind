@@ -11,6 +11,8 @@ ride), so anything that only needs to know where it went keeps a small summary h
 A row is made from the streams the first time it is needed (fill), and triggers drop it when the streams change or the activity is deleted, so it
 is never stale. An activity with no GPS gets a row with no box, so it is not read again."""
 import json
+import sqlite3
+import time
 from heapq import heapify, heappop, heappush
 from math import cos, isfinite, radians
 
@@ -369,24 +371,66 @@ def still_out(db, activity_id):
     db.execute('UPDATE ActivityTrack SET garminRead=1 WHERE activityId=?', [activity_id])
 
 
+def _no_summary(db, where='1'):
+    """[ids] of the activities without a summary. where: SQL on Activity a."""
+    return [r[0] for r in db.execute('SELECT a.id FROM Activity a LEFT JOIN ActivityTrack t ON t.activityId = a.id '
+                                     f'WHERE t.activityId IS NULL AND {where}')]
+
+
+def _rows(db, ids, streams_sql):
+    """The ActivityTrack values of these activities, from their streams."""
+    return [_row(aid, streams, guessed) for aid, streams, guessed in
+            db.execute(f"SELECT id, {streams_sql}, {_GUESSED_SQL} FROM Activity WHERE id IN ({','.join('?' * len(ids))})", ids).fetchall()]
+
+
 def fill(db, on_batch=None, where='1'):
     """Make the missing summaries, reading those activities' streams once. Returns how many it made. Commits. on_batch(done, total) is called
     before each batch's commit (app._track_summaries: the Status and logs page's progress bar). where: SQL on Activity a, to make only some of them.
     Each batch is worked out before anything is written (about 12 ms a track), so the write lock is held only for the
     inserts: holding it through the work made every other write, a page's included, wait up to seconds while all were made again."""
     from services.streams import sql as streams_sql
-    todo = [r[0] for r in db.execute('SELECT a.id FROM Activity a LEFT JOIN ActivityTrack t ON t.activityId = a.id '
-                                   f'WHERE t.activityId IS NULL AND {where}')]
+    todo = _no_summary(db, where)
     done = 0
     for ids in batches.of(todo, _BATCH):
-        rows = [_row(aid, streams, guessed) for aid, streams, guessed in
-                db.execute(f"SELECT id, {streams_sql()}, {_GUESSED_SQL} FROM Activity WHERE id IN ({','.join('?' * len(ids))})", ids).fetchall()]
+        rows = _rows(db, ids, streams_sql())
         db.executemany(_INSERT, rows)
         done += len(ids)
         if on_batch:
             on_batch(done, len(todo))
         db.commit()
     return len(todo)
+
+
+PAGE_WAIT_S = 3     # the most a page spends on summaries, or on its turn to write, before it opens without the rest
+
+
+def fill_for_page(db, where='1'):
+    """fill for a page that opens: it stops after PAGE_WAIT_S, and returns how many summaries are still missing. While the corrections after
+    an update run (services/startup_repairs.py), it makes none. They write almost all the time, so each batch here had to wait for them, and
+    they can change the streams again before a summary is saved. app._track_summaries makes the rest when they are complete. Commits."""
+    from services import startup_repairs
+    from services.streams import sql as streams_sql
+    todo = _no_summary(db, where)
+    if not todo or startup_repairs.active(db):
+        return len(todo)
+    stop, done = time.monotonic() + PAGE_WAIT_S, 0
+    was = db.execute('PRAGMA busy_timeout').fetchone()[0]
+    try:
+        for ids in batches.of(todo, _BATCH):
+            if time.monotonic() >= stop:
+                break
+            rows = _rows(db, ids, streams_sql())
+            db.execute(f'PRAGMA busy_timeout = {max(100, int((stop - time.monotonic()) * 1000))}')
+            db.executemany(_INSERT, rows)
+            db.commit()
+            done += len(ids)
+    except sqlite3.OperationalError as e:
+        if 'locked' not in str(e):
+            raise
+        db.rollback()                           # something else writes for a long time, such as an import: the page opens without the rest
+    finally:
+        db.execute(f'PRAGMA busy_timeout = {was}')
+    return len(todo) - done
 
 
 def _no_power(db):
@@ -404,7 +448,6 @@ def fill_power(db, on_batch=None, seconds=None):
     """Look for measured power in the activities not looked at: every one once after the update that brought the column, whose summaries are
     otherwise kept, and later only what arrived without a summary (made here). Returns how many are left: 0 unless `seconds` ran out first (a
     list that can't wait for every one). As in fill, each batch is worked out before anything is written. Commits."""
-    import time
     from services.streams import sql as streams_sql
     todo = _no_power(db)
     stop = time.monotonic() + seconds if seconds is not None else None

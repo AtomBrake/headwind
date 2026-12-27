@@ -334,6 +334,7 @@ def test_a_draft_is_on_no_calendar_until_it_is_used(app, ask):
 ])
 def test_a_defective_plan_is_refused_and_not_saved(app, ask, bad):
     done, prompts = ask(bad, bad, what='draft', goal='Ride 100 miles', options=OPTIONS)
+    assert done['step'].startswith('The first answer was not correct')         # what the page that waits shows
     assert 'cannot use' in done['error'] and 'plan' not in done and len(prompts) == 2 and 'not correct' in prompts[1]
     with app.app_context():
         assert database.get_db().execute('SELECT (SELECT COUNT(*) FROM TrainingPlan) + (SELECT COUNT(*) FROM PlannedWorkout)').fetchone()[0] == 0

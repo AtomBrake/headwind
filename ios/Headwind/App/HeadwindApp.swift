@@ -24,6 +24,7 @@ struct HeadwindApp: App {
     @State private var guide: RouteGuide
     /// The Training page's workouts, and the one that the next recording does.
     @State private var training: TrainingStore
+    @State private var pictures: ExercisePictures
     @State private var workouts: WorkoutGuide
     @State private var recordRouter: Router
     @State private var tabs: TabChoice
@@ -67,12 +68,16 @@ struct HeadwindApp: App {
         guide.onTurn = { event in RouteAlerts.turn(event, units: session.units) }
         guide.onAlarm = { event, route in RouteAlerts.alert(event, route: route, units: session.units, offBy: guide.follower?.offBy) }
         liveShare.followedRoute = { recorder.isRecording ? guide.route?.id ?? routes.chosen?.id : routes.chosen?.id }
-        let training = TrainingStore(), workouts = WorkoutGuide()
+        let training = TrainingStore(), workouts = WorkoutGuide(), pictures = ExercisePictures()
         workouts.read = { recorder.workoutReading }
         workouts.onEvent = { WorkoutAlerts.changed($0, gps: recorder.sport.usesGPS) }
+        workouts.onCue = { WorkoutAlerts.cue($0, gps: recorder.sport.usesGPS) }
         workouts.onWarning = { side, target in WorkoutAlerts.warn(side, target: target) }
         workouts.onPlan = { WorkoutAlerts.plan(recorder.sport.usesGPS ? nil : $0) }
-        training.onChange = { watch.sendWorkouts($0) }
+        training.onChange = { planned in
+            watch.sendWorkouts(planned)
+            Task { await pictures.load(for: planned, with: session.pairing) }
+        }
         recorder.onRecordingEnded = { id in
             liveShare.recordingEnded(id)
             guide.end(recording: id)
@@ -106,6 +111,7 @@ struct HeadwindApp: App {
         _routes = State(initialValue: routes)
         _guide = State(initialValue: guide)
         _training = State(initialValue: training)
+        _pictures = State(initialValue: pictures)
         _workouts = State(initialValue: workouts)
         _lockScreen = State(initialValue: lockScreen)
     }
@@ -126,6 +132,7 @@ struct HeadwindApp: App {
                 .environment(routes)
                 .environment(guide)
                 .environment(training)
+                .environment(pictures)
                 .environment(workouts)
                 .environment(recordRouter)
                 .environment(notices)

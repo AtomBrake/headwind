@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from '_training.html' import training_nav, built_workout %}
+{% from '_training.html' import training_nav, built_workout, builder_ai_note %}
 {% block title %}Workout builder{% endblock %}
 {% block page_title %}Workout builder{% endblock %}
 {% block parent %}<a href="{{ url_for('training.index') }}">Training</a>{% endblock %}
@@ -10,10 +10,13 @@
 {% block content %}
 {{ training_nav('training.builder') }}
 {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+{{ builder_ai_note(ai_job, ai_draft) }}
 <div class="card mb-4">
   <div class="card-title">Your routine</div>
   <p class="m-0"><strong>{{ summary.goals }}</strong> · {{ summary.time }}</p>
   <p class="hint m-0 mt-1">{{ summary.style }} · Equipment: {{ summary.equipment }} · {{ summary.level }}{% if summary.protect %} · Protects: {{ summary.protect }}{% endif %}</p>
+  {% if summary.ai %}<p class="m-0 mt-3">The AI selected these exercises on {{ summary.ai.at | fmt_date }}. {{ summary.ai.summary }}</p>
+  <form class="mt-2" method="POST" action="{{ url_for('training.builder_ai_done', what='rules') }}" data-confirm="Let the fixed rules select the exercises again? The coming workouts change. The workouts that you changed by hand stay. You cannot undo this."><button class="btn btn-secondary btn-sm" type="submit">Use the fixed rules again</button></form>{% endif %}
   {% if due %}<p class="m-0 mt-3">You did {{ done }} of the {{ due }} workouts of the last 4 weeks.</p>
   <div class="plan-bar mt-2" role="img" aria-label="{{ done }} of {{ due }} workouts done"><span style="width:{{ (100 * done / due) | round | int }}%;"></span></div>{% endif %}
   {% if pull %}<p class="hint m-0 mt-3">You have nothing to pull on, so the exercises for your back are light. A pull-up bar or a band makes these workouts better.</p>{% endif %}
@@ -23,6 +26,14 @@
   <div class="feel-buttons">{% for e in summary.avoid %}<form method="POST" action="{{ url_for('training.builder_exercise') }}"><input type="hidden" name="exercise" value="{{ e.id }}"><input type="hidden" name="again" value="1"><button class="btn btn-secondary btn-sm" type="submit">Permit {{ e.name }} again</button></form>{% endfor %}</div>
   {% endif %}
 </div>
+{% if not (no_ai or ai_job or ai_draft) %}
+<form class="card mb-4" method="POST" action="{{ url_for('training.builder_ai') }}" data-busy="Sending…">
+  <div class="form-group"><label for="aiWords">Change the workouts with the AI</label>
+    <textarea id="aiWords" name="words" rows="2" maxlength="1000" required placeholder="For example: More work for my upper back, and no jumps."></textarea></div>
+  <p class="hint mb-3">Headwind sends your week of exercises, your answers, your words, how your last workouts went, how often you did each other sport in the last 6 weeks, and the weekdays of your hard planned workouts. This can cost money. You see the new workouts before they go on the calendar.</p>
+  <div class="form-actions"><button class="btn btn-secondary" type="submit">Ask the AI</button></div>
+</form>
+{% endif %}
 <section class="page-section">
   <h2 class="section-head">The next 7 days</h2>
   {% for w in workouts %}{{ built_workout(w, open=loop.first, link=true) }}{% else %}<p class="hint m-0">No workouts in the next 7 days.</p>{% endfor %}

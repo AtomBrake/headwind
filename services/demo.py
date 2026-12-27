@@ -84,7 +84,7 @@ SAFE_READS = {
     'ai_page.count', 'ai_page.index',
     'api_v1.activity_detail', 'api_v1.activity_list', 'api_v1.activity_together', 'api_v1.health_summary', 'api_v1.live', 'api_v1.overview', 'api_v1.perform',
     'api_v1.goals_list', 'api_v1.notices_list', 'api_v1.photo_file', 'api_v1.ping', 'api_v1.segment_detail', 'api_v1.today', 'api_v1.weight', 'api_v1.zwift_map',
-    'api_v1.training',                              # the Training tab: what the web's Training page shows
+    'api_v1.training', 'api_v1.exercise_list',      # the Training tab: what the web's Training page shows
     'api_v1.route_list', 'api_v1.route_detail',     # the demo's own saved routes, as its Routes page shows them
     'api_v1.activity_matched',                      # an activity's Same route card, as its web page has it
     'api_v1.crop_screen',                           # the ends to choose, as the web's Crop page; its POST is a write, so off
@@ -122,6 +122,7 @@ SAFE_READS = {
     'settings.index', 'settings.page',
     'zwift.index', 'zwift.route', 'zwift.segment', 'zwift.segments',
     'training.index', 'training.fitness', 'training.workout', 'training.new_workout', 'training.edit_workout', 'training.build', 'training.plan', 'training.builder', 'training.builder_edit',
+    'training.builder_ai',            # the AI itself stays off: asking it is a write
 }
 WRITE_METHODS = ('POST', 'PUT', 'PATCH', 'DELETE')
 _STATIC = ('static', 'avatar_files', 'root_icon')

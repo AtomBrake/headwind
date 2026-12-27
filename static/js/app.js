@@ -310,6 +310,8 @@ function fmtMonth(ym) {
       var running = false;
       d.items.forEach(function (it) {
         if (onImport && it.id === 'import') return;
+        var card = document.getElementById('planJob');
+        if (card && it.id === 'plan:' + card.dataset.job) return;       // the page has the card of it
         running = running || it.state === 'running';
         var pill = document.createElement('div');
         pill.className = 'task-pill' + (it.state === 'failed' ? ' task-pill-error' : it.state === 'done' ? ' task-pill-done' : '');
@@ -320,8 +322,9 @@ function fmtMonth(ym) {
         a.title = it.text;
         if (it.state === 'done' && it.id !== 'import') a.addEventListener('click', function () { setTimeout(function () { pill.remove(); }, 0); });
         var bar = document.createElement('div'), fill = document.createElement('div');
-        bar.className = 'task-pill-bar';
-        fill.style.width = (it.state === 'running' ? (it.pct || 0) : 100) + '%';
+        var working = it.state === 'running' && it.id.indexOf('plan:') === 0;       // no known end
+        bar.className = 'task-pill-bar' + (working ? ' is-working' : '');
+        fill.style.width = (working ? 35 : it.state === 'running' ? (it.pct || 0) : 100) + '%';
         bar.append(fill);
         pill.append(a, bar);
         if (it.state !== 'running') {

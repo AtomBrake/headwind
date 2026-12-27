@@ -55,6 +55,33 @@ class TrainingUiTest : RecordTestBase() {
         waitForTag("overview-screen")
     }
 
+    /** hw_follow: a Strength workout of today, with a timed step, a set of repetitions and a rest first. */
+    @Test fun aStrengthWorkoutIsFollowedOnALargeScreen() {
+        val id = argument("hw_follow").orEmpty()
+        assumeTrue("Set hw_follow for a server with a strength workout today", id.isNotEmpty())
+        tab("Training")
+        waitForTag("choice-training").performClick()
+        waitForTag("workout-$id").performScrollTo().performClick()
+        waitForTag("workout-start").performScrollTo().performClick()
+        waitForTag("workout-hands-free")
+        compose.onNodeWithTag("start-ride").performScrollTo().performClick()
+        waitForTag("workout-total-left")
+        waitForTag("exercise-help")
+        compose.onNodeWithTag("workout-skip-step").performScrollTo().performClick()
+        waitForTag("workout-usual")                              // repetitions: they wait for Done
+        waitForTag("workout-round")
+        waitFor(hasTestTag("workout-skip-step") and hasText("Done"))
+        compose.onNodeWithTag("workout-skip-step").performScrollTo().performClick()
+        waitFor(hasTestTag("workout-step") and hasText("Rest"))
+        compose.onNodeWithTag("workout-back-step").performScrollTo().performClick()
+        compose.waitForIdle()                                    // after 3 seconds in the rest, Back starts the rest again
+        if (!has("workout-usual")) compose.onNodeWithTag("workout-back-step").performScrollTo().performClick()
+        waitForTag("workout-usual")
+        compose.onNodeWithTag("finish-ride").performClick()         // always on the screen, below the part that scrolls
+        waitForTag("discard-ride").performClick()
+        waitForTag("start-ride")
+    }
+
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.assertTextIs(text: String) = assertTrue(hasText(text).matches(fetchSemanticsNode()))
 }
 
