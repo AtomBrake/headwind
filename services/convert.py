@@ -19,17 +19,16 @@ def _kg(rider_id):
         return 70.0
 
 
-def _ride_to_workout(db, row, sport, discard_parked=False, keep_parked=False):
+def _ride_to_workout(db, row, sport, discard_parked=False):
     """Same row, new sport: what only a ride has goes (best efforts, ride segment efforts, the AI's ride memory, the bike), calories are re-estimated
-    for the new sport, and a run gets its best times, and a walk, run or hike its foot-segment efforts."""
+    for the new sport, and a run gets its best times, and a walk, run or hike its foot-segment efforts. The recordings set aside under it stay there,
+    unless `discard_parked`."""
     from services import duplicates
     from services.segments import _refresh_prs
     from services.workouts import estimate_calories
-    parked = [] if keep_parked else [d['id'] for d in duplicates.parked_for(db, row['id'])]
-    if parked and not discard_parked:
-        raise ValueError('this ride has a second recording. First open the ride and select the recording to keep')
-    for dup_id in parked:                                # another device's copy of the same session: not a ride either, so it goes (its id stays remembered)
-        duplicates.discard(db, dup_id)
+    if discard_parked:                                   # another device's copy of the same session: not a ride either, so it goes (its id stays remembered)
+        for d in duplicates.parked_for(db, row['id']):
+            duplicates.discard(db, d['id'])
     dist, secs, gain = row['distance'] or 0, int(row['movingTime'] or 0), row['totalElevationGain'] or 0
     from services.calorie_adjust import pair as _kcal_pair
     kcal_raw, kcal = _kcal_pair(estimate_calories(sport, dist, secs, gain, _kg(row['riderId'])))
@@ -72,12 +71,11 @@ def _checked(db, res, by=None):
     return res
 
 
-def change_sport(db, kind, act_id, sport, discard_parked=False, keep_parked=False, any_sport=False, by=None):
+def change_sport(db, kind, act_id, sport, discard_parked=False, any_sport=False, by=None):
     """Returns {'kind', 'id', 'sport', 'changed'}. `kind` is what the caller has in hand ('ride' or 'workout'), checked against the row, or None to
-    take the row as it is; the id never changes now that every sport is a row in Activity. Raises ValueError with a readable reason. A ride with
-    another recording set aside under it is refused unless `discard_parked`, which throws those recordings away as it changes the ride, or
-    `keep_parked` (the recording set aside is the one that says the new sport: services/merged_sport.py). `any_sport` takes a sport that isn't
-    one of SPORTS, as another recording of the activity has it (Strava's "Windsurf"). A ride its e-bike made an e-bike ride
+    take the row as it is; the id never changes now that every sport is a row in Activity. Raises ValueError with a readable reason. The recordings
+    set aside under it stay there as they are, unless `discard_parked`, which throws them away when a ride becomes something else. `any_sport`
+    takes a sport that isn't one of SPORTS, as another recording of the activity has it (Strava's "Windsurf"). A ride its e-bike made an e-bike ride
     (gear.ebike_sport) no longer goes back once its sport is changed here. Then every check that reads the sport looks again (_checked; `by`,
     the kind of check whose answer this is, doesn't): a change the athlete chose is recorded by services/checks/sport.change, which calls this."""
     if sport not in SPORTS and not (any_sport and isinstance(sport, str) and sport.strip()):
@@ -110,7 +108,7 @@ def change_sport(db, kind, act_id, sport, discard_parked=False, keep_parked=Fals
         gear.regear(db, act_id)                         # a bike it was given automatically follows the new sport (a mountain bike ride: the MTB)
         return _checked(db, {'kind': 'ride', 'id': act_id, 'sport': sport, 'changed': True}, by)
     if kind == 'ride':
-        return _checked(db, dict(_ride_to_workout(db, row, sport, discard_parked, keep_parked), changed=True), by)
+        return _checked(db, dict(_ride_to_workout(db, row, sport, discard_parked), changed=True), by)
     if is_ride(sport):
         return _checked(db, dict(_workout_to_ride(db, row, sport), changed=True), by)
     db.execute('UPDATE Activity SET sportType=?, type=? WHERE id=?', [sport, sport, act_id])

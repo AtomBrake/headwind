@@ -422,9 +422,9 @@ def _settle(db, act_id, status, answer_id, sport, says):
 def change(db, act_id, sport, answer_id='set', kind=None, says=None, discard_parked=False):
     """Change an activity's sport (services/convert.change_sport) as the athlete's answer, by hand ('set': the type card, the selection
     bar's Type…, the phone) or from a source's evidence: its history entry with what it wrote before and after, and the sport settled, so
-    nothing asks about it again. A copy set aside under a ride that stops being one goes with it, unless it's the copy that says the new sport;
-    by hand, such a ride is refused as before (convert's "settle that first"), unless `discard_parked` (a sport Garmin Connect changed it to,
-    services/garmin_changes, whose copies set aside are the same session). Raises ValueError with a readable reason. Does not commit.
+    nothing asks about it again. By hand, a copy set aside under the activity stays there, unless `discard_parked` (a sport Garmin Connect
+    changed it to, services/garmin_changes). From a source's evidence, a copy set aside under a ride that stops being one goes, unless it's
+    the copy that says the new sport (the answer's `confirm` says so first). Raises ValueError with a readable reason. Does not commit.
     Returns convert's {'kind', 'id', 'sport', 'changed'}."""
     from services import checks, convert
     if says is None:
@@ -437,7 +437,7 @@ def change(db, act_id, sport, answer_id='set', kind=None, says=None, discard_par
         res = convert.change_sport(db, kind, act_id, sport, discard_parked=discard_parked, by=KIND)
     else:
         keep = any(e.get('by') == 'other' and _same(e['sport'], sport) for e in says)
-        res = convert.change_sport(db, kind, act_id, sport, keep_parked=keep, discard_parked=not keep, any_sport=True, by=KIND)
+        res = convert.change_sport(db, kind, act_id, sport, discard_parked=not keep, any_sport=True, by=KIND)
     if not res['changed']:
         return res
     after = _snapshot(db, act_id)
@@ -519,7 +519,7 @@ def _undo(db, act_id, ch):
     from services.sports import is_ride
     before = ch['before']
     sport = before.get('sportType')
-    convert.change_sport(db, None, act_id, sport, keep_parked=True, any_sport=True, by=KIND)
+    convert.change_sport(db, None, act_id, sport, any_sport=True, by=KIND)
     now = _snapshot(db, act_id)
     try:
         if is_ride(sport) and 'bikeId' in before and now.get('bikeId') != before['bikeId'] and \

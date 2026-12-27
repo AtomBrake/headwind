@@ -103,7 +103,7 @@ def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, ki
                     skipped += 1
                     continue
                 kinds.add(kind_of(db, now))                  # the other recording can be of another sport
-        except ValueError:                                   # e.g. a bike that belongs to another rider, a ride with a duplicate parked under it
+        except ValueError:                                   # e.g. a bike that belongs to another rider
             db.rollback()
             skipped += 1
             continue
