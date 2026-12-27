@@ -10,6 +10,8 @@ read), so what has been said already is kept here, in GoalNews:
   ('trail_ahead', <Challenge.id>)  {riderId: metres}: the same for a trail challenge, kept by services/trail.note_news.
   ('ha', <uid>)              a Home Assistant entity published for a goal or a challenge (services/mqtt._progress_sensors), so one whose
                              goal or challenge has gone is taken down, even after a restart.
+  ('ha_gone', <entity id>)   {"uid": its uid, "at": when}: one taken down because its goal or challenge has gone, whose long-term statistics
+                             may still be in Home Assistant (services/ha_statistics).
 
 A goal or challenge with no note yet is noted without a word, so a goal just set, or a challenge just joined, never says where it already
 stands. A goal is news once a period: a calendar one when it's reached in a period it wasn't reached in already, a rolling one (the past 7
@@ -33,7 +35,7 @@ TOTALS = ('distance', 'climb', 'time', 'count')         # services/goals.METRICS
 
 def ensure_schema(db):
     db.execute('''CREATE TABLE IF NOT EXISTS GoalNews (
-        kind  TEXT NOT NULL,                  -- 'goal', 'ahead', 'trail_ahead' or 'ha' (the module's docstring)
+        kind  TEXT NOT NULL,                  -- 'goal', 'ahead', 'trail_ahead', 'ha' or 'ha_gone' (the module's docstring)
         ref   TEXT NOT NULL,                  -- a Goal.id, a Challenge.id or an entity's uid
         value TEXT,                           -- JSON
         PRIMARY KEY (kind, ref)

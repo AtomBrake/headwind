@@ -5,6 +5,10 @@
 ## [Unreleased]
 
 ### Added
+- **Delete the old statistics of goals and challenges in Home Assistant.** When a goal or a challenge goes, Home Assistant keeps its long-term statistics and shows an error for each one. **Settings → Home Assistant → Old statistics** lists them, and deletes the ones that you select.
+  - **Delete them automatically when a goal or a challenge goes** does this for you. It is off until you select it, because you cannot undo it.
+  - It needs the URL and a token of Home Assistant on the same page. The token must be from an administrator account.
+  - Database step 80 adds `Settings.haClearStats`.
 - **Training plans for the route of your event.** When you make a plan, you can give the GPX file of the event or a saved route, the date, and the address of its website. It works for all sports with a route.
   - Headwind finds the distance, the climb, the descent and the largest climbs in the route. You can correct them and describe the terrain and the surface.
   - Headwind asks for each plan if it can send the line of the route and the text of the website to the AI. Without your permission, the AI gets only the figures and your words. Points in your privacy zones never go to the AI.

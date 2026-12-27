@@ -1,6 +1,7 @@
 flask>=3.1.0   # request.max_content_length set per request (the size hook in app.py)
 python-dotenv>=1.0.0
 requests>=2.34.2
+websockets>=17.4   # clears old long-term statistics in Home Assistant, which only its websocket API can do (services/ha_statistics.py)
 polyline>=2.0.0
 paho-mqtt>=1.6.1
 garminconnect>=0.3.20

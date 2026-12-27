@@ -97,6 +97,14 @@ Headwind also sends a message when you reach a goal, when a friend goes ahead of
 
 **History.** Each number sensor has a unit (counts also: rides, activities, badges, steps) or is marked as a measurement. Thus Home Assistant shows its history as a line graph and keeps long-term statistics for it. Text sensors, such as the name of the last activity, stay as text. If Headwind does not have a value, the sensor shows as unknown.
 
+**Old statistics.** When Headwind removes the entity of a goal or a challenge, Home Assistant keeps its long-term statistics. It then shows an error for each one in **Developer tools → Statistics**. Headwind can delete these statistics: open **Settings → Home Assistant → Old statistics**.
+
+- **Find old statistics** lists the statistics of old goals and challenges that have no entity in Home Assistant. Clear the ones that you want to keep, then select **Delete the selected statistics**. You cannot undo this.
+- **Delete them automatically when a goal or a challenge goes** is off at first. It deletes the statistics some minutes after you delete a goal or leave a challenge, or after a challenge ends. It does not delete statistics from before you installed this version. Use the list for these.
+- If you turn off the Goals or Challenges feature, the automatic setting deletes nothing, because the entities can come back.
+- This needs the connection to Home Assistant (**Settings → Home Assistant → Connection**), with a token from an administrator account. MQTT cannot delete statistics.
+- Read the list before you delete. With the prefix `bike_tracker`, Headwind finds old entities by their names. If you have a second Headwind, some can be from that one.
+
 **The prefix.** Each topic and entity id starts with the prefix of this Headwind, for example `sensor.headwind_sam_total_rides`. **Settings → Home Assistant** shows the prefix.
 
 - Headwind selects the prefix when you save a broker for the first time. It uses your first name (`headwind_sam`). If it cannot use your name, the prefix is `headwind_` and some random letters.
