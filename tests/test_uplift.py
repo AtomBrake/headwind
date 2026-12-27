@@ -501,6 +501,26 @@ def test_a_device_that_counted_the_long_steps_still_loses_them(app):
         assert _row(db, 'paused')['movingTime'] == pytest.approx(3 * 420, abs=5)
 
 
+def test_a_climb_counted_across_the_pauses_loses_the_lifts(app):
+    with app.app_context():
+        db = database.get_db()
+        lifts = _paused_day(db)
+        db.execute("UPDATE Activity SET totalElevationGain=900 WHERE id='paused'")        # the timer paused, but the climb has the lifts
+        uplift.apply(db, 'paused', lifts)
+        r = _row(db, 'paused')
+        assert r['totalElevationGain'] < 60 and r['movingTime'] == pytest.approx(3 * 420, abs=5)
+
+
+def test_a_long_step_off_the_lifts_counts_in_the_time_as_in_the_distance():
+    s = build([QUEUE, LIFT, RUN, QUEUE, LIFT, RUN])
+    t = s['time']['data']
+    spans = [(c['t0'], c['t1']) for c in uplift.climbs(s, 'Ride') if c['lift']]
+    raw = {'distance': s['distance']['data'][-1], 'movingTime': 2 * 420}
+    want = uplift.shares(s, spans, raw)['moving_secs']
+    s = {k: {'data': [x for i, x in enumerate(v['data']) if not 700 < t[i] < 800]} for k, v in s.items()}      # the fix lost on the first run
+    assert uplift.shares(s, spans, raw)['moving_secs'] == pytest.approx(want, abs=2)
+
+
 def test_a_track_with_only_part_of_the_day_doesnt_give_the_moving_time(app):
     with app.app_context():
         db = database.get_db()

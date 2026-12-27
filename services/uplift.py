@@ -245,8 +245,8 @@ def shares(streams, spans, raw=None):
     raw: the recorded figures. With them, 'moving_secs' is the time moving off the lifts on the track, which is the day's own moving time
     (_figures); None when the track's length is more than TRACE_TOL from the recorded distance, as one that has only part of the day is.
     A device that pauses on the lifts leaves one long step across each, which looks like slow movement on the track but isn't in its moving
-    time, climb or calories. When its moving time is nearer to the track's without such steps (GAP_S) than with them, they don't count here
-    either, or the lifts would come off those figures twice."""
+    time, climb or calories. When its moving time is nearer to the track's without such steps (GAP_S) than with them, they don't count
+    for the shares either, or the lifts would come off those figures twice; for the climb, only when the recorded climb is nearer to that too."""
     raw = raw or {}
     moving = raw.get('movingTime')
     t = _data(streams, 'time')
@@ -281,20 +281,39 @@ def shares(streams, spans, raw=None):
             if not on[i]:
                 off[k] += v
                 gap_off[k] += v if dt > GAP_S else 0
+    whole = raw.get('distance') and abs(tot['distance'] / raw['distance'] - 1) <= TRACE_TOL
+    trace = off['moving'] if whole and off['moving'] else None      # with the long steps off the lifts: their distance is in the day's too
     paused = bool(moving) and gap_tot['moving'] > 0 and moving < tot['moving'] - gap_tot['moving'] / 2
     if paused:
         for k in ('moving', 'calories'):
             tot[k] -= gap_tot[k]
             off[k] -= gap_off[k]
     out = {k: (off[k] / tot[k] if tot[k] else 1.0) for k in tot}
-    whole = raw.get('distance') and abs(tot['distance'] / raw['distance'] - 1) <= TRACE_TOL
-    out['moving_secs'] = off['moving'] if whole and off['moving'] else None
+    out['moving_secs'] = trace
     alt = _data(streams, 'altitude')[:len(t)]
-    cuts = [i for i in range(1, len(alt)) if None not in (t[i], t[i - 1]) and t[i] - t[i - 1] > GAP_S] if paused else []
+    up_all, up_off = _climbed(alt, on, [])
+    gaps = [i for i in range(1, len(alt)) if None not in (t[i], t[i - 1]) and t[i] - t[i - 1] > GAP_S] if paused else []
+    if gaps and raw.get('totalElevationGain'):               # a device can pause its timer and still count the climb from the heights after it
+        cut_all, cut_off = _climbed(alt, on, gaps)
+        rises = [(i, alt[i] - alt[i - 1]) for i in gaps if None not in (alt[i], alt[i - 1]) and alt[i] - alt[i - 1] >= 3.0]
+        across = sum(up for _, up in rises)
+        if raw['totalElevationGain'] < cut_all + across / 2:
+            up_all, up_off = cut_all, cut_off
+        else:                                                # each long step's climb where it was: smoothed, a lift's would reach into the run after
+            up_all, up_off = cut_all + across, cut_off + sum(up for i, up in rises if not on[i])
+    out['climb'] = up_off / up_all if up_all else 1.0
+    vel = _data(streams, 'velocity_smooth')
+    out['max_mps'] = max((v for v, o in zip(vel, on) if v is not None and not o), default=None) if len(vel) >= len(t) else None
+    return out
+
+
+def _climbed(alt, on, cuts):
+    """(metres climbed on the track, metres of them off the lifts), as services/parser._gain_smoothed counts a climb, step by step. cuts: the
+    points after a pause; each stretch between them is on its own, so a climb across one doesn't count."""
     up_all = up_off = 0.0
-    for lo, hi in zip([0, *cuts], [*cuts, len(alt)]):       # each stretch between pauses on its own: the climb across one wasn't recorded
+    for lo, hi in zip([0, *cuts], [*cuts, len(alt)]):
         low = None
-        for i, a in enumerate(_smooth(alt[lo:hi]), lo):     # the climb counted as services/parser._gain_smoothed counts it, step by step
+        for i, a in enumerate(_smooth(alt[lo:hi]), lo):
             if a is None:
                 continue
             if low is None or a < low:
@@ -304,10 +323,7 @@ def shares(streams, spans, raw=None):
                 if not on[i]:
                     up_off += a - low
                 low = a
-    out['climb'] = up_off / up_all if up_all else 1.0
-    vel = _data(streams, 'velocity_smooth')
-    out['max_mps'] = max((v for v, o in zip(vel, on) if v is not None and not o), default=None) if len(vel) >= len(t) else None
-    return out
+    return up_all, up_off
 
 
 def _raw(row):
