@@ -473,7 +473,15 @@ The iPhone, Apple Watch and Android apps record an activity and upload it (refer
 ### Auto-import folder
 Set `HEADWIND_IMPORT_DIR` to a folder. Headwind then imports each `.fit`, `.gpx` or `.tcx` file (also gzipped), or a zip of them, that appears in this folder or in a folder in it. This works as an upload does.
 
-You can use a Dropbox, Syncthing or NAS folder where Wahoo, Hammerhead, Zwift or Coros saves its activities. Then they arrive, and you do not have to connect an account.
+You can use a Dropbox, Syncthing or NAS folder where an app saves its activities. Then they arrive, and you do not have to connect an account to Headwind. Examples:
+
+- **Wahoo**: authorise Dropbox in the Wahoo app, and set its auto-share to on.
+- **TrainerRoad**: its Ride Sync sends completed workouts to Dropbox.
+- **Zwift**: sync a copy of the folder `Documents/Zwift/Activities` from the computer that runs Zwift. Use a copy, because Headwind moves the files that it reads.
+
+Coros and Hammerhead have no automatic export to a folder that we know of. Export their files by hand.
+
+How the folder works:
 
 - Headwind examines the folder approximately each minute. It reads a file after the file stops changing, thus it waits for a file that is not fully synced.
 - After Headwind reads a file, it moves the file to `imported/` in the folder. If the import failed, it moves the file to `failed/`. The file keeps its subfolder.
@@ -612,6 +620,20 @@ Each badge has a link to the activity that got it. Indoor rides and runs count f
 - The AI writes the first four weeks in detail, and an outline of the other weeks. **Write the next weeks** continues the plan, and uses the results of your last workouts.
 - The plan is a draft until you select **Use this plan**. You can ask for changes in words. You can have one active plan.
 - Headwind examines each plan. If a plan is not correct, Headwind asks the AI again one time. It never saves a defective plan.
+
+**A plan for an event.** The event can be of any sport. Below **Is it for an event?**, give one or more of these:
+
+- the date
+- the route, as a GPX file or as a route that you saved. Headwind saves the file on the Routes page.
+- the address of the website of the event.
+
+The page **Your event** then shows what Headwind found. Nothing went to the AI yet.
+
+- **From the route,** Headwind calculates the distance, the climb, the descent, and the place, length and grade of the largest climbs. If the file has a description or the surfaces, Headwind puts them in **Terrain and surface**. Correct what is wrong, and add what you know.
+- **From the website,** your server reads the text of one page. It cannot read a PDF file, or a page that only a script fills. You can then paste the text. For your security, it opens only public websites, and nothing in your home network.
+- **Headwind asks you what the AI can get.** The line of the route and the text of the website go to the AI only if you select them. Headwind asks this for each new plan. See [What the AI provider gets](PRIVACY-AND-SECURITY.md#what-the-ai-provider-gets).
+- **The AI prepares you for the climbs, the descents and the surface.** The page of the plan shows what the AI found about the terrain and the surface. This can be an estimate, so make sure that it is correct.
+- The plan continues until the event, and the event can be on a day on which you do not usually train. Its distance and climb also give your predicted time.
 
 **Progress towards your goals.** The Training page, the page of the plan and the **Training** card of the dashboard show how near you are to each goal of your active plan. The iPhone and Android apps show it in the **Training** tab.
 

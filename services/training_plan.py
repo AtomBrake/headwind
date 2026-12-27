@@ -19,7 +19,7 @@ import logging
 import re
 from datetime import date, timedelta
 
-from services import features, jobs, plan_progress, sports, training_load, tz, units
+from services import event_route, features, jobs, plan_progress, sports, training_load, tz, units
 from services.dates import day_month_year
 
 log = logging.getLogger(__name__)
@@ -45,6 +45,7 @@ MORE_MOST, MORE_LEAST = 1.15, 0.85   # the next 7 days against a usual week of t
 MORE_FORM = -0.20                # form as a share of fitness: more tired than this isn't adapting well
 HARD_LOAD, HARD_RATE = 40, 72     # an activity was hard with this load, at this load an hour or more (0.85 of threshold)
 BIG_LOAD, BIG_SHARE = 100, 2.5   # and a day was, at any intensity, with this load and this many usual days of it
+NAMED_SHARE = 0.10               # a sport of such a day is named with this share of the load of its biggest sport
 AS_PLANNED = 1.25                # a planned workout that took no more than this share of its load is no surprise to the plan
 GOAL_KINDS = ('event', 'weight', 'strength', 'fitness', 'habit')
 
@@ -56,7 +57,7 @@ def ensure_schema(db):
         riderId   INTEGER NOT NULL REFERENCES Rider(id),
         name      TEXT NOT NULL,
         goalText  TEXT NOT NULL,             -- the athlete's own words
-        options   TEXT NOT NULL,             -- JSON {sports, days (0 Monday), hours, weeks}
+        options   TEXT NOT NULL,             -- JSON {sports, days (0 Monday), hours, weeks, event (event_route.clean, or not there)}
         goals     TEXT NOT NULL,             -- JSON [{kind, text, date, target_kg, and the figures of plan_progress.clean}]
         weeks     TEXT NOT NULL,             -- JSON [{start, focus, hours}]: the outline
         state     TEXT NOT NULL,             -- draft | active | ended
@@ -382,9 +383,12 @@ def use(db, rider_id, pid):
 
 def set_figures(db, rider_id, pid, n, figures):
     """Change the figures of the plan's goal number n (plan_progress.clean). Does not commit."""
-    goals = plan(db, rider_id, pid)['goals']
+    p = plan(db, rider_id, pid)
+    goals, options = p['goals'], p['options']
     goals[n].update(figures)
-    db.execute('UPDATE TrainingPlan SET goals=? WHERE id=? AND riderId=?', [json.dumps(goals), pid, rider_id])
+    if goals[n].get('event') and options.get('event'):      # the AI gets these with the next weeks
+        options['event'].update({k: figures[k] for k in ('sport', 'distance_km', 'climb_m', 'target_minutes')})
+    db.execute('UPDATE TrainingPlan SET goals=?, options=? WHERE id=? AND riderId=?', [json.dumps(goals), json.dumps(options), pid, rider_id])
 
 
 def end(db, rider_id, pid):
@@ -546,7 +550,11 @@ def hard_training(db, rider_id, form):
         if not hard and form and sum(r['load'] for r in rows) >= max(BIG_LOAD, BIG_SHARE * form['fitness']):
             hard = rows
         if hard:
-            names = ', '.join(dict.fromkeys(sports.label(r['sport']) for r in hard))
+            loads = {}
+            for r in hard:
+                name = sports.label(r['sport'])
+                loads[name] = loads.get(name, 0) + r['load']
+            names = ', '.join(n for n, load in loads.items() if load >= NAMED_SHARE * max(loads.values()))
             return day, f"Your training {when} was hard: {names}, with a load of {sum(r['load'] for r in hard):.0f}."
     return None
 
@@ -854,7 +862,7 @@ def _check(got, options, first, last, end, outline):
         d = date.fromisoformat(w['day'])
         if not first <= d <= last:
             raise ValueError(f"Workout {i}: {w['day']} is not from {first} to {last}.")
-        if d.weekday() not in options['days']:
+        if d.weekday() not in options['days'] and w['day'] != (options.get('event') or {}).get('date'):
             raise ValueError(f"Workout {i}: {w['day']} is a {d:%A}, on which the athlete cannot train.")
         out.append(w)
     if not outline:
@@ -901,13 +909,16 @@ def _ask(chat, prompt, check):
 def _wants(goal, options, first, last, end):
     names = ', '.join(f"{s} ({sports.label(s)})" for s in options['sports'])
     days = ', '.join(('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')[d] for d in options['days'])
+    ev = options.get('event')
+    if ev and ev['date']:
+        days += f" (and {ev['date']}, for the event only)"
     return (f'The goal, in the words of the athlete: """{goal}"""\n\nPermitted sports: {names}.\nPermitted weekdays: {days}.\n'
             f"Time each week: approximately {options['hours']:g} hours at most.\nThe plan is from {first} to {end}. Today is {tz.today()}, a {tz.today():%A}.\n"
-            f'Write the workouts from {first} to {last}.')
+            f'Write the workouts from {first} to {last}.' + (f'\n\n{event_route.prompt(ev)}' if ev else ''))
 
 
 def queue(db, rider_id, **args):
-    """Queue one thing for the AI to write: draft (goal, options), revise (plan, words), extend (plan) or
+    """Queue one thing for the AI to write: draft (goal, options, and what the athlete permitted for the event: line, page), revise (plan, words), extend (plan) or
     rebuild (plan, since, until, auto). None while one is under way."""
     return jobs.enqueue(db, JOB, {'riderId': rider_id, **args})
 
@@ -934,6 +945,8 @@ def _run(job):
 
 def _keep(db, rider_id, goal, options, first, end, got):
     name, summary, goals, weeks, items = got
+    if options.get('event'):
+        goals = event_route.as_goal(options['event'], goals)
     pid = db.execute('INSERT INTO TrainingPlan (riderId, name, goalText, options, goals, weeks, state, startDate, endDate) VALUES (?,?,?,?,?,?,?,?,?)',
                      [rider_id, name, goal, json.dumps({**options, 'summary': summary}), json.dumps(goals), json.dumps(weeks), 'draft', first.isoformat(),
                       end.isoformat()]).lastrowid
@@ -947,11 +960,24 @@ def _dates(options, first):
     return min(end, first + timedelta(days=7 * BLOCK_WEEKS - 1)), end
 
 
+def _check_draft(got, options, first, last, end):
+    """_check, and what the AI says about the event goes into options['event']['notes']. Without it, the earlier notes stay."""
+    out = _check(got, options, first, last, end, True)
+    said = event_route.notes(got.get('event')) if options.get('event') else None
+    if said:
+        options['event']['notes'] = said
+    return out
+
+
 def _draft(db, chat, args):
+    """A new draft. line (True) and page (its text) are what the athlete permitted about the event, for this request only: neither is kept."""
     rid, options, first = args['riderId'], args['options'], tz.today() + timedelta(days=1)
     last, end = _dates(options, first)
     prompt = f"{_history(db, rid)}\n\n{_wants(args['goal'], options, first, last, end)}"
-    got = _ask(chat, prompt, lambda g: _check(g, options, first, last, end, True))
+    if options.get('event'):
+        _, track = event_route.track_of(db, rid, options['event']['route_id']) if args.get('line') else (None, None)
+        prompt += '\n\n' + event_route.sources(event_route.line(db, rid, track) if track else None, args.get('page'))
+    got = _ask(chat, prompt, lambda g: _check_draft(g, options, first, last, end))
     for p in plans(db, rid, 'draft'):                      # the last draft, which this one takes the place of
         delete(db, rid, p['id'])
     pid = _keep(db, rid, args['goal'], options, first, end, got)
@@ -974,7 +1000,7 @@ def _revise(db, chat, args):
     prompt = (f"{_history(db, rid)}\n\n{_wants(p['goalText'], options, first, last, end)}\n\nYour last plan: "
               f"{json.dumps({'name': p['name'], 'goals': p['goals'], 'weeks': p['weeks']})}\nIts workouts: {_as_asked(rows)}\n\n"
               f"The athlete asks for this change: \"\"\"{args['words']}\"\"\"\nSend the full plan again with this change, and keep the rest as it is.")
-    got = _ask(chat, prompt, lambda g: _check(g, options, first, last, end, True))
+    got = _ask(chat, prompt, lambda g: _check_draft(g, options, first, last, end))
     delete(db, rid, p['id'])
     pid = _keep(db, rid, p['goalText'], options, date.fromisoformat(p['startDate']), end, got)
     db.commit()
