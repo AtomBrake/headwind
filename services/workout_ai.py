@@ -241,7 +241,7 @@ def _run(job):
             chat = get_chat()
             if chat is None:
                 raise ValueError(missing_key_message('to let the AI make your workouts'))
-            _write(db, chat, args)
+            _write(db, training_plan._telling(db, job['id'], chat), args)
             t.result = 'The AI made a week of workouts.'
         jobs.progress(db, job['id'], ready=True)
     except (ValueError, AIError, AIDeclined) as e:         # words for the page; anything else is a bug, and the worker logs it

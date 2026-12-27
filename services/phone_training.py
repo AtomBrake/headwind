@@ -3,7 +3,7 @@ services/training_plan.py and training_load.py have them. The server works out t
 needs no threshold and no rule of its own."""
 from datetime import timedelta
 
-from services import periods, training_load, training_plan, tz
+from services import periods, plan_progress, training_load, training_plan, tz
 
 WEEKS = 2
 STATUS = {'done': 'Done', 'partly': 'Partly done', 'missed': 'Missed', 'skipped': 'Skipped', 'today': 'Today', 'planned': 'Planned'}
@@ -20,8 +20,9 @@ def figures(db, rid):
 
 
 def page(db, rid):
-    """{pending, form, plan, suggestions, weeks}. pending is True while Headwind makes the load of past activities: then form is None, and the
+    """{pending, form, plan, start, suggestions, weeks}. pending is True while Headwind makes the load of past activities: then form is None, and the
     targets are shares of a threshold. weeks: this one and the next, [{start, end, title, planned_load, done_load, other, workouts: [workout()]}].
+    start: without an active plan, the words and the links to make one (plan_progress.start), else None.
     other: a sentence about the training of this week that was not planned, or None."""
     rows, th, form = figures(db, rid)
     today = tz.today()
@@ -43,6 +44,7 @@ def page(db, rid):
             'form': {**{k: round(form[k]) for k in ('fitness', 'fatigue', 'form')}, 'words': training_load.form_words(form)} if form else None,
             'plan': {'id': active['id'], 'name': active['name'], 'days_left': how['days_left'], 'due': how['due'], 'done': how['done'],
                      'goals': [_goal(g) for g in how['goals']]} if active else None,
+            'start': None if active else plan_progress.start(db, rid),
             'suggestions': training_plan.suggestions(db, rid, th, form)}
 
 
