@@ -8,7 +8,7 @@ struct ExerciseHelp: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if let picture = pictures.kept[exercise.id] {
-                ExerciseFigure(picture: picture, name: exercise.name).frame(maxWidth: 240).frame(maxWidth: .infinity)
+                ExerciseFigure(picture: picture, name: exercise.name).frame(maxWidth: min(240, 150 * picture.aspect)).frame(maxWidth: .infinity)
             }
             Text(exercise.name).font(.subheadline.weight(.semibold))
             Text(exercise.muscles).font(.footnote).foregroundStyle(.secondary)
