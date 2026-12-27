@@ -82,6 +82,7 @@ private data class SavingMeal(val label: String, val foods: List<FoodLogBody>)
 internal fun TodayScreen(notices: NoticeStore, food: FoodNav, onWeight: () -> Unit, onNotices: () -> Unit) {
     val session = LocalSession.current
     val diary = LocalDiary.current
+    val training = headwindApp().training
     val scope = rememberCoroutineScope()
     var said by remember { mutableStateOf<Said?>(null) }
     var copying by remember { mutableStateOf<Copying?>(null) }
@@ -91,6 +92,7 @@ internal fun TodayScreen(notices: NoticeStore, food: FoodNav, onWeight: () -> Un
 
     suspend fun load() {
         scope.launch { notices.load() }
+        scope.launch { training.load() }
         diary.refresh()
     }
     LaunchedEffect(Unit) { load() }
@@ -127,6 +129,7 @@ internal fun TodayScreen(notices: NoticeStore, food: FoodNav, onWeight: () -> Un
                     if (TodaySection.Nutrition in visible && wholeDiary) DiaryDayBar(data.meals.orEmpty(), canLog) { copying = Copying(it, data.date) }
                     DiaryNotice()
                     if (diary.isToday) notices.list?.let { NoticesCard(it, onNotices) }
+                    if (diary.isToday) TrainingTodayCard()
                     if (visible.isEmpty()) EmptyPanel("Nothing today yet", "This page shows your new activities, goals and weight.")
                     if (TodaySection.Nutrition in visible && diary.isLoaded) {      // a day that hasn't been loaded isn't one with nothing eaten
                         CaloriesCard(data)

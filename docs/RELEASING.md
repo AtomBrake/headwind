@@ -8,7 +8,7 @@ and what to check first. Do each step exactly as written. If this document is wr
 | Branch | Contents | How it changes |
 |---|---|---|
 | `dev` | All merged work for the next release. Worktrees start from it, and pull requests go to it. | Merges, usually of [a batch of finished branches](DEVELOPMENT.md#merge-finished-branches-in-a-batch), and pushes. |
-| `main` | Released code only. Its head is always the newest beta or stable release. | Only `scripts/release.py` changes it. For a beta, the script fast-forwards it to `dev`. For a stable release, it adds the one promotion commit. |
+| `main` | Released code only. Its head is always the newest beta or stable release. | Only `scripts/release.py` changes it. For a beta, the script fast-forwards it to `dev`, or to [an earlier commit of `dev`](#a-beta-without-the-newest-work). For a stable release, it adds the one promotion commit. |
 | `release/<major>.<minor>` | Fixes to a stable release after `dev` moved on. Make it only when you need it. | A fix, then `scripts/release.py cut` on it. |
 
 Never push to `main` by hand, and never put a change on `main` first. This rule includes hotfixes.
@@ -131,6 +131,26 @@ Then `docker.yml` builds the images and publishes the GitHub Release as a pre-re
 AtomBrake/headwind`. Then pull `:beta` on the live server.
 
 If the image build fails, correct the fault on `dev` and cut the next beta. Do not move or delete a tag that you pushed.
+
+### A beta without the newest work
+
+Use `--from` to release an earlier state of `dev`, for example if the newest work needs more tests. Find the commit in the first-parent history, which shows each merge into `dev`:
+
+```bash
+git log --first-parent --oneline origin/dev
+python3 scripts/release.py cut --from <commit> --dry-run
+python3 scripts/release.py cut --from <commit>
+```
+
+Do **Before every release** for that commit, and not for the head of `dev`. Its image is `ghcr.io/atombrake/headwind:sha-<commit>`, with the first 7 characters of the commit. If the merge of that commit made no image, choose a commit that has one.
+
+The script does these steps in a temporary worktree:
+
+1. It commits `Release <version>` on top of `<commit>`. The section of the release has only the CHANGELOG entries of that commit.
+2. It merges the release into `dev`. The later entries stay below `## [Unreleased]`.
+3. It pushes `main`, `dev` and the tag together. If GitHub refuses one of them, none of them changes.
+
+The script refuses if `dev` changed the text of an entry after `<commit>`, because it cannot know which text is correct. The commit must also be after the last release.
 
 ## Promoting a beta to stable
 

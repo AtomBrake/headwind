@@ -24,6 +24,20 @@ enum WorkoutAlerts {
         }
     }
 
+    /// The last seconds of a step, and the time to change sides.
+    static func cue(_ cue: WorkoutRun.Cue, gps: Bool) {
+        if UIApplication.shared.applicationState == .active {
+            AudioServicesPlaySystemSound(cue == .halfway ? 1025 : 1103)
+            if cue == .halfway { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+        } else if gps, cue == .halfway {
+            let content = UNMutableNotificationContent()
+            content.title = "Change sides"
+            content.body = "This is the middle of the exercise."
+            content.sound = .default
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "workout-step", content: content, trigger: nil))
+        }
+    }
+
     static func warn(_ side: TargetCheck.Side, target: PlannedWorkout.Target) {
         if UIApplication.shared.applicationState == .active {
             UINotificationFeedbackGenerator().notificationOccurred(.warning)

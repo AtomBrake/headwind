@@ -2049,6 +2049,13 @@ def _step_80(db):
             db.execute(f'ALTER TABLE PlannedWorkout ADD COLUMN {col} {kind}')
 
 
+def _step_81(db):
+    """Settings.haClearStats: 1 when the long-term statistics of a goal or a challenge that has gone are deleted in Home Assistant without being
+    asked (services/ha_statistics.py). Off by default: they can't be brought back. An older Headwind ignores it."""
+    if 'haClearStats' not in {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}:
+        db.execute('ALTER TABLE Settings ADD COLUMN haClearStats INTEGER DEFAULT 0')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2174,6 +2181,7 @@ STEPS = (
     (_step_78, False),
     (_step_79, False),
     (_step_80, False),
+    (_step_81, False),
 )
 LATEST = len(STEPS)
 
