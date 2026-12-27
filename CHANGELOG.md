@@ -92,6 +92,7 @@
 - **A goal for the past 7 or 28 days shows "Currently met", and not "Done".** These days move on each day, thus a goal that you meet today is possibly not met tomorrow. This applies to all sports, on the dashboard and the Goals page. The iPhone and Android apps show it instead of "Reached". Goals for a calendar week, a calendar month or a year do not change.
 
 ### Fixed
+- **More activities have the Distance / Time switch above their charts.** Some recordings have no distance along the way, such as a Zwift ride, and their charts showed only time. Headwind now calculates the distance from the track, or from the speed if there is no track. Runs of this kind now also have a pace chart and splits. You do not have to import them again.
 - **A friend can change their name.** Before, a friend who changed the name on their profile no longer sent you activities, because Headwind looked for them by their old name.
 - **The maps of four Zwift worlds are the correct way up.** In Scotland, France, Makuri Islands and Paris, the track did not follow the roads, because the pictures from Zwift have north on the right. Headwind now turns them, also for the heatmap and the phone apps. Paris also has its new map, with the roads to Montmartre.
 - **The map of a Zwift activity shows again when Heatmap is off.** With **Heatmap** off in **Settings → Features and sports**, the page of a Zwift ride or run had a track without the map of its world.

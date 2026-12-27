@@ -28,7 +28,7 @@ The page of an activity shows:
 - **The weather at the start:** the temperature, and the speed and direction of the wind. Headwind calculates from the direction of your route if the wind was a headwind, a tailwind or a crosswind.
 - **A comparison of efforts.**
 
-A **Distance / Time** switch above the charts sets the horizontal axis. Headwind remembers your selection. Against time, a stop shows as a gap. An activity without a distance, such as a pool swim or an indoor session, always uses time.
+A **Distance / Time** switch above the charts sets the horizontal axis. Headwind remembers your selection. Against time, a stop shows as a gap. Some recordings have no distance along the way, such as a Zwift ride. Headwind then calculates it from the track, or from the speed if there is no track. An activity with none of these, such as a pool swim or a yoga session, always uses time.
 
 Each page is applicable to its sport: pace and splits for runs, sets and SWOLF for a pool swim, each run of a ski day, the climbs and descents of a ski tour, and laps from your device. If the file has no climb for the laps, as from Zwift, Headwind calculates it from the altitude of the track.
 

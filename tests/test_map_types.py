@@ -228,3 +228,20 @@ def test_a_polyline_track_is_matched_by_distance(client):
     ride = page_data(html, 'rideData')
     assert ride['coordsFromStream'] is False
     assert ride['dist'] is None and ride['distance'] == 5000                # worked out from the points, stretched to the 5 km (static/js/activity.js)
+
+
+def test_a_track_recorded_with_no_distance_has_the_choice_too(client, app):
+    """As a Zwift run's: its file has the track and the time, and no distance along the way (services/sensor_distance.with_distance)."""
+    n = 1200
+    with app.app_context():
+        db = database.get_db()
+        db.execute("INSERT INTO Activity (id, name, sportType, riderId, startDateLocal, distance, movingTime, rawData) "
+                   "VALUES ('nodist', 'Zwift run', 'VirtualRun', 1, '2026-10-04T08:00:00', 3600, 1200, '{}')")
+        _streams.save(db, 'nodist', json.dumps({'time': {'data': list(range(n))}, 'heartrate': {'data': [150] * n},
+                                                'latlng': {'data': [[-11.64 + i * 3 / 111_195, 166.95] for i in range(n)]}}))
+        db.commit()
+    html = client.get('/activities/nodist').get_data(as_text=True)
+    ride = page_data(html, 'rideData')
+    assert ride['chartAxes'] == ['distance', 'time'] and 'id="chartAxis"' in html
+    assert ride['dist'][-1] == 3600 and ride['charts']['pace']                   # the activity's own distance
+    assert client.get('/activities/nodist/charts').get_json()['dist'][-1] == round(3600 / 1609.344, 3)
