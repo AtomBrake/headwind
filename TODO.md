@@ -47,6 +47,12 @@ The sequence is: the dev branch and the channels, the new name, then the first s
 
 ### Housekeeping
 
+- [ ] **Do not ask for an OpenAI key when no AI is set up** (Tom, 2026-12-27). Headwind also supports Claude and a local Ollama, but the message names only OpenAI. For example, the **AI Coach** page shows "Add an OpenAI API key in Settings to analyse new activities automatically."
+  - **The cause:** `missing_key_message` in `services/ai.py` writes all of these messages. If `aiProvider` in Settings is empty, the function uses OpenAI. The form in **Settings → AI** also starts with OpenAI selected. Thus a saved `openai` with no key does not show that the athlete selected OpenAI.
+  - **Where it shows:** the AI Coach page (`routes/ai_page.py`), the training plans (`routes/training.py`, `services/training_plan.py`), the analysis of an activity (`generate_analysis` in `services/ai.py`), and meals and screenshots (`services/food_vision.py`). The two apps show the same text when `/api/v1` returns it as an error.
+  - [ ] **Change the text** in `missing_key_message`, so that it names no provider unless the athlete selected Claude. For example: "Set up an AI provider in Settings → AI to get a training plan." The iPhone and Android apps already say "no AI provider" for meals. If possible, make **Settings → AI** a link on the web pages.
+  - [ ] **Change the tests** that look for "API key in Settings": `tests/test_auto_analyse.py` and `tests/test_food_logging_api.py`. Add a test for a server with no provider, and for OpenAI and Claude with no key.
+
 - [ ] **Run this repo as a project of its own, split from upstream.** Decided 2026-11-23. Upstream (lordmaa/headwind) closed the PRs of this repo unmerged, and force-pushed its own rewrite (0.8–0.9). Thus the two have no shared history, and this one goes its own way (multi-sport, the iPhone and Watch app, imports). The new name comes before the public release (**Rename the project before going public** below Public release).
 
   This is already done:
@@ -392,6 +398,24 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] **Two downloads of the same map at the same time.** `_download` in `services/route_planner.py` always writes to `<square>.part`. If two Headwinds share the map files, one download can fail. Give each download its own file name.
   - [ ] Add the planner to `scripts/screenshots.py`, which must then start BRouter. `docs/screenshots/route-planner.jpg` was made by hand.
 
+- [ ] **Plan a route through a list of segments** (Tom, 2026-12-27). The athlete selects segments and a start point. The planner finds the best sequence to do all of them in one activity. It keeps the direction of each segment.
+  - **For which sports:** it is the same for rides, runs and walks. The planner already routes by bike and on foot. Offer only the segments of the sport (`segments.family`). Water sports have no BRouter, thus their segments can only be joined with straight lines.
+  - **What is there now:** `route_planner.plan` joins waypoints in the sequence that the athlete clicked. Nothing changes the sequence, and a leg cannot follow a given line.
+  - [ ] **Select the segments** on the map of the planner or from the Segments page, then the start point. Let the athlete select if the route ends at the start point or at the last segment.
+  - [ ] **Find the sequence.** The distance from the end of A to the start of B is different from B to A, because each segment has one direction. For a small number of segments, calculate the best sequence exactly. For more, use an approximate method and set a limit. BRouter is slow for each pair, so use straight distances first and ask BRouter only for the good candidates. Do it as a job in the worker.
+  - [ ] **Use the line of the segment** (`Segment.polyline`) for its part of the route, and BRouter only between segments. If BRouter gets only the start and the end, it can select a different road. A segment without a line cannot be used until it has one (`segments.recover_polyline`).
+  - [ ] **Show the result:** the sequence, the total distance and climb, and the part between segments. Let the athlete change the sequence by hand. Show a segment that the athlete may not use by bike or on foot (`services/path_rules.py`), and do not leave it out silently.
+  - [ ] Decide what "best" is: the shortest distance, or the least climb between segments. Start with the distance.
+  - [ ] Think about segments that overlap, or that are part of a longer one.
+
+- [ ] **Trails from Trailforks as segments** (Tom, 2026-12-27). It is for each sport that uses trails: mountain bike rides, trail runs and hikes.
+  - **What Trailforks permits** (read 2026-12-27, trailforks.com/about/api and /about/data, and its help page on downloads; examine them again before you build):
+    - The API needs an approved key. Trailforks gives it mostly to non-profit trail associations, and says that it does not approve personal projects. Thus do not expect a key. **Trailforks trail routing** below Someday has the parts that need one.
+    - A person with an account can download the GPS file of a trail, with a limit of 10 trails each hour. Only the administrators of a region can download a full region. A trail association can turn the downloads off.
+    - The data is for personal use, and each use must name Trailforks as the source. Do not read its web pages with a program, because its policy permits use only through the API.
+  - [ ] **Import GPX files that the athlete downloaded** as segments, one or more at a time. The Segments page reads only its own JSON format (`services/segment_file.py`). Use the same checks (`check`, `find_same`, the limits), and ask for the sport and the direction. This is useful for GPX files from all sources.
+  - [ ] **Record the source** and show "Trailforks" with the segment. Set these segments to private at the start, so that they do not go to friends or into an exported file.
+
 ### iPhone and Watch
 
 - [ ] **Smart trainers on the iPhone, and what is left of the sensors.** Bluetooth LE sensors are done on the iPhone (`Headwind/Sensors/`, `Shared/GATT.swift`: Cycling Power, Speed and Cadence, Heart Rate, Fitness Machine) and on the Watch (`cyclingPower` / `cyclingCadence` of HealthKit). Power and cadence go up in the GPX, which `parse_gpx` already reads. iPhones and the Watch have no ANT+.
@@ -455,7 +479,7 @@ The web part of this section is complete: training load, fitness and zones, plan
 
 - [ ] **The fold APIs on iPhone Duo, once the SDK has them.** Use reserved regions (`reservedRegions(kind:)` on `GeometryProxy`, `.division` while the phone is half folded) for the views that draw themselves (the overlay of the Record map, `CardColumns`). Then nothing is on the fold. Use `ArrangementView` for the list and the detail of Activities. This is only in the iOS 27.1 SDK (shown in the Tech Talks of Apple, not yet in a released Xcode). Compare the names with the Xcode 27.1 beta. Also necessary then: iPhone Duo screenshots for the App Store (outer 1398×2034, inner 2007×2853).
 
-- [ ] **Trailforks trail routing** for off-road routes. The API of Trailforks needs an app key that Trailforks approves. Thus request one before you build anything.
+- [ ] **Trailforks trail routing** for off-road routes. The API of Trailforks needs an app key that Trailforks approves. Its page says that it does not approve personal projects (read 2026-12-27). Thus request a key before you build anything. For an import without the API, refer to **Trails from Trailforks as segments** below P3, Routes and maps.
   - [ ] Search the trails of Trailforks and import them into the planner (`routes/route_builder.py`). Then build a route that connects them. It is saved and exported as GPX, as any planned route.
   - [ ] Make a segment from an imported trail. Then Headwind matches activities to it, and it gets a leaderboard as any other segment (`services/segments.py`).
 
