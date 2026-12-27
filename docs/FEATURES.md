@@ -54,6 +54,7 @@ The heatmap shows all the places where you did an activity. You can filter it by
 - Where tracks are on top of each other, such as a regular commute, you get a list of them all. The newest is first.
 - You can show your activities, the activities of one friend, or the activities of all persons together. Each person has a different colour.
 - Zwift rides and runs show only if you include them. They show on the map of their Zwift world.
+- After an update, the heatmap opens while Headwind still corrects your activities. If some tracks are not ready, the map tells you how many activities it still examines.
 
 <img src="screenshots/heatmap.jpg" alt="Heatmap" width="900">
 
@@ -613,7 +614,7 @@ Each badge has a link to the activity that got it. Indoor rides and runs count f
 
 **The calendar.** Drag a workout to move it. On a phone, open the workout and select **Edit**. Headwind compares a workout with an activity of the same type of sport on the same day. If you did 80% of the time or distance, the workout is done. Less is partly done. **Skip** tells Headwind that you will not do it.
 
-**The Workout builder.** It makes strength, calisthenics and flexibility workouts from your answers, with fixed rules. It does not use an AI. Open **Training → Workout builder** and give these:
+**The Workout builder.** It makes strength, calisthenics and flexibility workouts from your answers, with fixed rules. It does not need an AI, but an AI can select the exercises if you want. Open **Training → Workout builder** and give these:
 
 - your goals: strength, muscle, flexibility, fitness, or support for your other sports. You can select more than one.
 - the type of exercises, and your equipment. Without equipment, the workouts use the floor, a wall, a stair and a chair.
@@ -626,18 +627,45 @@ Each badge has a link to the activity that got it. Indoor rides and runs count f
 - **The progress.** In the first three weeks, the repetitions and times increase. The fourth week has fewer sets. After four weeks of workouts that you did, the exercises become more difficult. For example, an incline press-up becomes a press-up, and later a decline press-up.
 - **How was it?** Open a workout after you did it, and select **Too easy**, **Good** or **Too hard**. The next workouts for the same muscles then change. If there is no recording of the workout, your answer also adds an activity with the planned time.
 - **Weights.** Headwind does not know your weights. It gives an effort from 1 to 10. Select a weight with which you could do some more repetitions.
+- **How to do the exercises** on the page of a workout has a moving picture and a description of each exercise. Tap a picture to stop it, and tap it again to start it. A picture without movement is a position to hold. If your device asks for less motion, the pictures start still.
 - **Replace** on the page of a workout takes an exercise out of your routine. The Workout builder page lists these exercises, and you can permit them again.
 - **With a training plan.** You can have a routine and a plan at the same time. Headwind tries to put no leg exercises on the day before a hard run, ride, or other hard or long workout.
 - **Your own changes stay.** Headwind does not change a workout that you edited, moved, skipped or did. A workout that you delete does not come back, unless you change the answers of your routine.
 
-The workouts are also in the **Training** tab of the iPhone and Android apps, where you can record them set by set. To change the routine, use the web page.
+**Let the AI select the exercises.** This is optional, and needs an AI provider in **Settings → AI**. The fixed rules stay available.
 
-**Plans from the AI.** This needs an AI provider in **Settings → AI**.
+- **For a new routine,** answer the questions and open **Let the AI select the exercises**. Write what you want, for example "I want to do my first pull-up". Then select **Ask the AI**.
+- **For the routine that you have,** write the change below **Change the workouts with the AI**. The AI then changes your week and keeps the rest.
+- **You see the workouts first.** They are a draft until you select **Add to the calendar** or **Use these workouts**. You can ask for more changes, or discard them.
+- **Only exercises that Headwind knows.** Headwind refuses an exercise that needs equipment that you do not have, or that loads a part of your body that you protect. If the answer is not correct, Headwind asks the AI again one time.
+- **Headwind does the rest.** It makes the workouts agree with your time, and changes them from week to week, as for the fixed rules. **How was it?** and **Replace** also work. Thus the AI is necessary only one time, and not each week.
+- **Use the fixed rules again** on the Workout builder page removes the exercises of the AI. If you change your answers and save them, the fixed rules also select the exercises again.
+
+[What the AI provider gets](PRIVACY-AND-SECURITY.md#what-the-ai-provider-gets) lists the data that Headwind sends.
+
+The workouts are also in the **Training** tab of the iPhone and Android apps, where you can [follow them with timers](#follow-a-workout). To change the routine, use the web page.
+
+#### Follow a workout
+
+Start a workout in the **Training** tab of the phone, or select it below **Workout** on the Apple Watch. For a timed sport, such as strength, HIIT, yoga or an indoor ride, the steps then fill the screen:
+
+- the time of the workout, and how much is left. "About" shows that some steps have no fixed time.
+- the current exercise with a countdown, the number of the set, and the target
+- the next exercise, and what comes after a rest
+- how to do the exercise. In a rest, this is the next exercise.
+
+A set with repetitions has no fixed time, so it shows the usual time and waits until you select **Done**. If **Timer for repetitions** is on, the next step starts after that time. You select this before you start, on the phone and on the Watch separately.
+
+A sound on the phone, or a tap on the Watch, tells you the last three seconds of a step, the next step, and when to change sides. The button with the arrow starts the step again, or goes back if the step started just now. **Pause** stops all the timers. The screen of the phone stays on during these workouts.
+
+**Plans from the AI.** This needs an AI provider in **Settings → AI**. Select **Make a plan** on the dashboard or on the Training page. The **Today** screen of the iPhone and Android apps also has this button, which opens the web page.
 
 - Write your goals in your own words. Select the sports, the days, the hours each week and the number of weeks.
 - Headwind sends these, and a summary of your training, to your AI provider. The summary has your hours and load of the last six weeks, your thresholds, your best run times and your body weight. If you have a routine from the Workout builder, it also has its days and minutes.
 - The AI writes the first four weeks in detail, and an outline of the other weeks. **Write the next weeks** continues the plan, and uses the results of your last workouts.
+- While the AI writes, the page shows a moving bar and the time since the start. You can leave the page. The top of each page then shows when the plan is ready, or if it failed.
 - The plan is a draft until you select **Use this plan**. You can ask for changes in words. You can have one active plan.
+- If you select **Strength** as a sport, the AI uses the exercises that Headwind knows. If you have a routine from the Workout builder, the AI gets only the exercises that agree with its equipment and the parts of your body that you protect.
 - Headwind examines each plan. If a plan is not correct, Headwind asks the AI again one time. It never saves a defective plan.
 
 **A plan for an event.** The event can be of any sport. Below **Is it for an event?**, give one or more of these:
@@ -662,7 +690,7 @@ The page **Your event** then shows what Headwind found. Nothing went to the AI y
   - An event with more than one sport, such as a triathlon, gets no prediction.
 - **Your FTP or threshold run pace against its target.** The bar shows how much of the way from the start of the plan is done.
 - The AI gets the distance and the targets from your words. To add or correct them, open the plan and select **Distance and target time** or **Targets**.
-- The card on the dashboard also has your next workouts. It shows if you have an active plan, or a workout in the next 7 days.
+- The card on the dashboard also has your next workouts. Without an active plan, it has the buttons **Make a plan** and **Workout builder**. If you do not want the card, set **Training** to off in **Settings → Features and sports**.
 
 **Suggestions.** Headwind can suggest a change at the top of the calendar. It does this for a difficult workout of today, if your readiness is low, your fatigue is high, or you did hard training yesterday or today that was not in the plan. It also does this for an important workout that you missed. A strength workout keeps its exercises, with approximately half of the sets. Each suggestion shows its reason. If you adapt well to your plan, Headwind suggests more load. Nothing changes until you accept it, and the page of the workout has **Undo the change**. These suggestions use fixed rules, and send nothing to an AI.
 
@@ -1214,7 +1242,7 @@ The prompt includes:
 There are ten personalities, and one of them is very rude. You can also set your own coaching goals. **Analyse New Activities** writes the notes for each new activity of your selected sports when it arrives. The iPhone and Android apps show the notes on the page of the activity. There, you can also write the notes, or write them again.
 
 ### Home Assistant / MQTT
-There are sensors for rides, all sports, recovery, nutrition, hydration and weight, and one for each goal and challenge. Home Assistant finds them automatically. There are also notifications and dashboards.
+There are sensors for rides, all sports, recovery, nutrition, hydration and weight, and one for each goal and challenge. Home Assistant finds them automatically. There are also notifications and dashboards. Headwind can also delete the [old statistics](INTEGRATIONS.md#home-assistant--mqtt) that goals and challenges leave in Home Assistant.
 
 ### Notifications
 Notifications go through the companion app of Home Assistant or through [ntfy](https://ntfy.sh). You get one when:
@@ -1344,7 +1372,7 @@ A route that you select on the phone goes to the Watch with its sport. The phone
 - **Weight trend.** Tap the Weight card. It shows the same as the Weight page on the web: a chart for a week, a month, 3 or 6 months, a year or all time. The chart has each weigh-in against the trend, the goal line, and the change in the period and in a week. It tells you what your last weigh-in means. A list shows the weigh-ins.
 - **Segments.** Tap a segment on an activity for its own screen. It shows its line on a map, distance, climb and difficulty, your PR, a chart of your times, the leaderboard and your efforts. Each effort opens its activity.
 - **Widgets** for the Home Screen and Lock Screen of the iPhone show the calories and water of today, and the totals of the week by sport. Without a connection, they keep the last figures and show their time.
-- **Training.** The Training tab has your form, the suggestions and the planned workouts of two weeks. Start a workout there or on the Watch. During the recording, the app shows each step, its target and what is left. It tells you when the step changes, and when you are out of the target. Headwind then knows which workout the activity was.
+- **Training.** The Training tab has your form, the suggestions and the planned workouts of two weeks. Start a workout there or on the Watch. During the recording, the app shows each step, its target and what is left of the step and of the workout. It tells you when the step changes, and when you are out of the target. See [Follow a workout](#follow-a-workout). Headwind then knows which workout the activity was.
 - **Complications** for the face of the Apple Watch open the app to record, and show the calories that are left today and your time this week. They work without the phone.
 - **Light or dark.** The iPhone app follows the phone, or you select **Light** or **Dark** in its Settings.
 

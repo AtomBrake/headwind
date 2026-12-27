@@ -239,6 +239,10 @@ def background():
         items.append({'id': 'task', 'state': 'running', 'url': url_for('tasks.index'),      # a long run's progress (services/tasks.progress)
                       'text': f"{r['label']} · {r['done'] or 0:,} / {r['total']:,}", 'pct': round(100 * (r['done'] or 0) / r['total']) if r['total'] else 0})
     items += _bulk_items(get_db())
+    from services import plan_progress
+    plan = plan_progress.pill(get_db(), whose.rider_id())
+    if plan:
+        items.append(plan)
     for kind, d in downloads.notices().items():
         state = {'ready': 'done'}.get(d['state'], d['state'])
         items.append({'id': f'download:{kind}', 'state': state, 'url': d['url'] if state == 'done' else d['page'] if state == 'running' else url_for('tasks.index'),
@@ -270,6 +274,9 @@ def background_dismiss():
         import_rides.dismiss()
     elif item.startswith('bulk:') and item[5:].isdigit():
         bulk_jobs.seen(get_db(), int(item[5:]))
+    elif item.startswith('plan:'):
+        from services import plan_progress
+        plan_progress.seen(get_db(), whose.rider_id())
     elif item.startswith('download:'):
         downloads.dismiss(item.split(':', 1)[1])
     return jsonify(ok=True)

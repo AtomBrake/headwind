@@ -1,12 +1,18 @@
 """Cut a release, or promote a beta to stable (docs/RELEASING.md says when and why; this is how).
 
     python3 scripts/release.py cut [<version>] [--dry-run] [--no-ci-check]
+    python3 scripts/release.py cut [<version>] --from <commit> [--dry-run] [--no-ci-check]
     python3 scripts/release.py promote [--dry-run] [--early]
 
 cut, on dev: a beta from dev's head. Run it in a clean checkout of dev that matches origin/dev. It checks that tests.yml passed on that
 commit and that main has nothing dev lacks, names CHANGELOG.md's `## [Unreleased]` section after the version and sets version.py,
 commits "Release <version>", pushes dev, fast-forwards main to it, and pushes the tag v<version>, which builds the images and the GitHub
 Release (docker.yml). <version> defaults to the next beta (1.0.0-beta.2 after 1.0.0-beta.1).
+
+cut --from <commit>: a beta from an earlier state of dev, without the work that dev got after it. It makes the same checks on that commit,
+and works in temporary worktrees, so your checkout does not matter. The release commit goes on top of <commit>. The script then merges it
+into dev, where the CHANGELOG entries that are not in the release stay below `## [Unreleased]`. It pushes main, dev and the tag together:
+all of them change, or none.
 
 cut, on release/<major>.<minor>: a fix to a stable, the same way, except that the version has no suffix and main is left where it is (it
 follows dev). Cherry-pick the fix to dev as well.
@@ -83,6 +89,52 @@ def name_unreleased(changelog, version, day):
     return changelog[:m.start()] + f'## [{version}] - {day}\n' + changelog[m.end():]
 
 
+def _unreleased(changelog):
+    """(start, end, body) of the Unreleased section."""
+    m = UNRELEASED.search(changelog)
+    if not m:
+        raise Refused('CHANGELOG.md has no ## [Unreleased] section')
+    nxt = re.compile(r'^## ', re.M).search(changelog, m.end())
+    end = nxt.start() if nxt else len(changelog)
+    return m.start(), end, changelog[m.end():end]
+
+
+def _entries(body):
+    """[(group, entry)] of a section: each entry is its `- ` line with the lines below it."""
+    out, group = [], None
+    for line in body.splitlines():
+        h = re.match(r'### (.+)', line)
+        if h:
+            group = h[1].strip()
+        elif line.startswith('- '):
+            out.append((group, line))
+        elif line.strip():
+            if not out or out[-1][0] != group:
+                raise Refused(f'the ## [Unreleased] section has a line that is not in an entry: {line[:80]}')
+            out[-1] = (group, out[-1][1] + '\n' + line)
+    return out
+
+
+def split_unreleased(dev_log, from_log, version, day):
+    """dev's CHANGELOG after a release from an earlier commit, whose CHANGELOG is from_log: the entries of that commit are in the section of
+    the release, and the later ones stay under Unreleased. Refused if dev changed an entry of that commit, or put one in another group."""
+    start, end, body = _unreleased(dev_log)
+    released_body = _unreleased(from_log)[2]
+    released, left = _entries(released_body), _entries(body)
+    for entry in released:
+        if entry not in left:
+            raise Refused(f'dev changed or removed an entry of the release after the commit: {entry[1].splitlines()[0][:100]}')
+        left.remove(entry)
+    out, group = [], None
+    for g, entry in left:
+        if g != group:
+            out += ['', f'### {g}'] if g else ['']
+            group = g
+        out.append(entry)
+    unreleased = '\n'.join(['## [Unreleased]', *out, '', '']) if left else ''
+    return dev_log[:start] + unreleased + f'## [{version}] - {day}\n' + released_body + dev_log[end:]
+
+
 def set_version(source, version):
     if not VERSION_LINE.search(source):
         raise Refused('version.py has no __version__ line')
@@ -149,8 +201,8 @@ def count_steps(database_source):
 
 # ---------------------------------------------------------------- git and gh
 
-def git(*args, cwd=ROOT, check=True):
-    r = subprocess.run(['git', *args], cwd=cwd, capture_output=True, text=True, encoding='utf-8')
+def git(*args, cwd=None, check=True):
+    r = subprocess.run(['git', *args], cwd=cwd or ROOT, capture_output=True, text=True, encoding='utf-8')
     if check and r.returncode:
         raise Refused(f'git {" ".join(args)} failed: {r.stderr.strip()}')
     return r.stdout.strip()
@@ -230,6 +282,70 @@ def cut(version=None, dry=False, ci=True):
     print(f'Pushed v{version}. docker.yml builds the images and then the GitHub Release: gh run watch -R {REPO}')
 
 
+def cut_from(commit, version=None, dry=False, ci=True):
+    git('fetch', 'origin', '--tags', '--prune')
+    sha = git('rev-parse', '--verify', f'{commit}^{{commit}}')
+    dev, main_head = git('rev-parse', 'origin/dev'), git('rev-parse', 'origin/main')
+    if sha == dev:
+        raise Refused('that is the head of dev: use cut without --from')
+    if sha not in git('rev-list', '--first-parent', dev).split():
+        raise Refused(f'{sha[:7]} was never the head of dev: --from takes a commit from git log --first-parent origin/dev')
+    if subprocess.run(['git', 'merge-base', '--is-ancestor', main_head, sha], cwd=ROOT).returncode:
+        raise Refused(f'main has commits that {sha[:7]} lacks: choose a commit after the last release')
+    vsrc = git('show', f'{sha}:version.py') + '\n'
+    current = re.search(r'"([^"]*)"', vsrc)[1]
+    version = versions.clean(version or next_beta(current) or '')
+    if not version:
+        raise Refused(f'say which version: there is no next beta after {current}')
+    check_new_version(version, current, git('tag', '-l', 'v*').split(), 'dev')
+    if ci:
+        tests_passed(sha)
+    day = date.today().isoformat()
+    from_log = git('show', f'{sha}:CHANGELOG.md') + '\n'
+    log = name_unreleased(from_log, version, day)
+    dev_log = split_unreleased(git('show', f'{dev}:CHANGELOG.md') + '\n', from_log, version, day)
+    print(zwift_routes_note(git('show', f'{sha}:{ZWIFT_ROUTES}', check=False)))
+    _say(dry, f'release {version} from {sha[:7]} ({current} before)')
+    print('Not in the release, and still in dev:')
+    for line in git('log', '--first-parent', '--format=%h %s', f'{sha}..{dev}').splitlines():
+        print(f'  {line}')
+    kept = UNRELEASED.search(dev_log)
+    print('Entries that stay below ## [Unreleased]:')
+    for _, entry in _entries(_unreleased(dev_log)[2]) if kept else []:
+        print(f'  {entry.splitlines()[0][:120]}')
+    work = tempfile.mkdtemp(prefix='headwind-cut-')
+    git('worktree', 'add', '--detach', work, sha)
+    try:
+        def write(name, text):
+            with open(os.path.join(work, name), 'w', encoding='utf-8', newline='\n') as f:
+                f.write(text)
+
+        write('CHANGELOG.md', log)
+        write('version.py', set_version(vsrc, version))
+        git('commit', '-m', f'Release {version}', '--', 'CHANGELOG.md', 'version.py', cwd=work)
+        released = git('rev-parse', 'HEAD', cwd=work)
+        git('checkout', '--detach', dev, cwd=work)
+        git('merge', '--no-ff', '--no-commit', released, cwd=work, check=False)       # the CHANGELOG can conflict: it is written below
+        write('CHANGELOG.md', dev_log)
+        git('add', 'CHANGELOG.md', cwd=work)
+        conflicts = git('diff', '--name-only', '--diff-filter=U', cwd=work)
+        if conflicts:
+            raise Refused(f'the release does not merge into dev: {conflicts}')
+        git('commit', '-m', f'Merge {version} into dev', cwd=work)
+        merged = git('rev-parse', 'HEAD', cwd=work)
+        changed = set(git('diff', '--name-only', dev, merged, cwd=work).split())
+        if changed != {'CHANGELOG.md', 'version.py'}:
+            raise Refused(f'the merge into dev changes more than the CHANGELOG and the version: {", ".join(sorted(changed))}')
+        git('push', '--atomic', *(['--dry-run'] if dry else []), 'origin', f'{released}:refs/heads/main', f'{merged}:refs/heads/dev',
+            f'{released}:refs/tags/v{version}', cwd=work)
+    finally:
+        git('worktree', 'remove', '--force', work, check=False)
+    if dry:
+        print(f'The release commit {released[:7]} and the merge into dev {merged[:7]} are ready, and nothing was pushed.')
+        return
+    print(f'Pushed v{version} and merged it into dev. docker.yml builds the images and the GitHub Release: gh run watch -R {REPO}')
+
+
 def promote(dry=False, early=False):
     branch = git('rev-parse', '--abbrev-ref', 'HEAD')
     if branch != 'dev':
@@ -287,13 +403,22 @@ def promote(dry=False, early=False):
 
 
 def main(argv):
+    argv, start = list(argv), None
+    if '--from' in argv:
+        i = argv.index('--from')
+        start = argv[i + 1] if len(argv) > i + 1 else ''
+        del argv[i:i + 2]
+        if not start or start.startswith('--') or argv[:1] != ['cut']:
+            raise SystemExit(__doc__)
     flags = {a for a in argv if a.startswith('--')}
     args = [a for a in argv if not a.startswith('--')]
     unknown = flags - {'--dry-run', '--no-ci-check', '--early'}
     if not args or args[0] not in ('cut', 'promote') or unknown:
         raise SystemExit(__doc__)
     try:
-        if args[0] == 'cut':
+        if start:
+            cut_from(start, args[1] if len(args) > 1 else None, dry='--dry-run' in flags, ci='--no-ci-check' not in flags)
+        elif args[0] == 'cut':
             cut(args[1] if len(args) > 1 else None, dry='--dry-run' in flags, ci='--no-ci-check' not in flags)
         else:
             promote(dry='--dry-run' in flags, early='--early' in flags)

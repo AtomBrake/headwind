@@ -148,14 +148,18 @@ private struct SportAndBikePicker: View {
 struct RideStatsPanel: View {
     var recorder: PhoneRideRecorder
     var units: Units
+    /// A workout with large steps has the time itself.
+    var showsClock = true
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             VStack(spacing: 10) {
-                Text(Units.clock(seconds: recorder.clock.elapsed(at: context.date)))
-                    .font(.system(size: recorder.sport.usesGPS ? 44 : 72, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .accessibilityIdentifier("ride-elapsed")
+                if showsClock {
+                    Text(Units.clock(seconds: recorder.clock.elapsed(at: context.date)))
+                        .font(.system(size: recorder.sport.usesGPS ? 44 : 72, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .accessibilityIdentifier("ride-elapsed")
+                }
                 let live = recorder.liveSensors(at: context.date)
                 if recorder.sport.usesGPS {
                     Grid(horizontalSpacing: 12, verticalSpacing: 10) {

@@ -1,11 +1,11 @@
 """How near the goals of a training plan are (services/plan_progress.py): the predicted time of an event, the thresholds against their targets,
 the form for the figures of a goal, and the dashboard's card."""
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from services import features, plan_progress, sport_records, training_load, training_plan, tz
+from services import features, jobs, plan_progress, sport_records, training_load, training_plan, tz
 from tests.test_phone_training import _get
 from tests.test_ios_api import phone  # noqa: F401  (a fixture)
 from tests.test_training import STEADY, activity, app, client, day, db, workout  # noqa: F401  (fixtures)
@@ -111,19 +111,22 @@ def test_the_form_keeps_what_was_typed_in_the_athletes_units(client, db, system)
     assert client.post(f'/training/plan/{pid}/goal/1', data=typed).status_code == 404
 
 
-def test_the_card_is_on_the_dashboard_with_a_plan_or_a_workout_only(client, db):
+def test_the_card_is_on_the_dashboard_and_offers_a_plan_until_there_is_one(client, db):
     def shown(url='/dashboard'):
         return 'id="trainingCard"' in client.get(url).get_data(as_text=True)
     activity(db, 'a', day(-1))
-    assert not shown()
-    workout(db, day(20))
-    assert not shown()                                                      # too far away
+    page = client.get('/dashboard').get_data(as_text=True)
+    assert shown() and 'href="/training/plan">Make a plan' in page and 'href="/training/builder">Workout builder' in page
+    workout(db, day(20), title='Far away')
+    assert 'Far away' not in client.get('/dashboard').get_data(as_text=True)
     workout(db, day(2), title='Tempo')
+    page = client.get('/dashboard').get_data(as_text=True)
+    assert 'Tempo' in page and 'Make a plan' in page
     assert shown() and not shown('/dashboard?rider=friends') or features.on('friends', 1)
     best(db, 'r', day(-1), 10000, 3000)
     plan(db, {'sport': 'Run', 'distance_km': 10, 'date': day(30)})
     page = client.get('/dashboard').get_data(as_text=True)
-    assert 'Spring plan' in page and 'Predicted time' in page and 'Tempo' in page
+    assert 'Spring plan' in page and 'Predicted time' in page and 'Tempo' in page and 'Make a plan' not in page
     features.save(db, 1, {'training'})
     db.commit()
     assert not shown()
@@ -134,7 +137,72 @@ def test_the_card_has_the_workouts_of_the_next_day_that_has_one(db):
     workout(db, day(1), title='First', steps=STEADY)
     got = plan_progress.card(db, 1)
     assert [w['title'] for w in got['next']] == ['First'] and not got['is_today'] and got['plan'] is None
-    assert plan_progress.card(db, 2) is None
+
+
+def _job(db, state, error=None, rider=1):
+    db.execute('DELETE FROM Job')
+    jid = jobs.enqueue(db, training_plan.JOB, {'riderId': rider, 'what': 'draft'})
+    db.execute('UPDATE Job SET state=?, error=?, finishedAt=? WHERE id=?',
+               [state, error, None if state == 'queued' else datetime.now(timezone.utc).isoformat(timespec='seconds'), jid])
+    db.commit()
+
+
+def test_the_way_to_a_plan_follows_what_the_ai_does(client, db):
+    def got():
+        s = plan_progress.start(db, 1)
+        return s['state'], [a['url'] for a in s['actions']]
+    assert got() == ('new', ['/training/plan', '/training/builder'])
+    assert 'Settings' in plan_progress.start(db, 1)['text']                 # no AI provider yet
+    _job(db, 'queued', rider=2)
+    assert got()[0] == 'new'                                                # that of another athlete
+    _job(db, 'queued')
+    assert got() == ('writing', ['/training'])
+    _job(db, 'failed', error='x')
+    assert got() == ('failed', ['/training/plan'])
+    page = client.get('/training').get_data(as_text=True)
+    assert page.count('The log has the cause') == 1 and page.count('>Make a plan<') == 1
+    pid = plan(db, {}, state='draft')
+    assert got() == ('draft', [f'/training/plan/{pid}'])
+    training_plan.use(db, 1, pid)
+    db.commit()
+    card = plan_progress.card(db, 1)
+    assert card['start'] is None and card['plan']['id'] == pid
+    assert 'id="planStart"' not in client.get('/training').get_data(as_text=True)
+
+
+def test_the_page_shows_that_the_ai_works_and_how_it_ended(client, db):
+    def pill():
+        return [i for i in client.get('/tasks/background').get_json()['items'] if i['id'].startswith('plan:')]
+    goal = {'riderId': 1, 'what': 'draft', 'goal': 'Run a fast 10K', 'options': {'sports': ['Run'], 'days': [1, 3], 'hours': 4.5, 'weeks': 9}}
+    assert pill() == []
+    jid = jobs.enqueue(db, training_plan.JOB, goal)
+    page = client.get('/training/plan').get_data(as_text=True)
+    assert f'data-job="{jid}"' in page and 'working-bar' in page and 'Headwind starts the work.' in page
+    jobs.progress(db, jid, step='The AI reads.')
+    assert 'The AI reads.' in client.get('/training').get_data(as_text=True)
+    assert [(i['state'], i['url']) for i in pill()] == [('running', '/training')]
+    jobs.progress(db, jid, error='The model is not there.')
+    jobs.finish(db, jid)
+    assert [(i['state'], i['url']) for i in pill()] == [('failed', '/training/plan')]
+    page = client.get('/training/plan').get_data(as_text=True)              # the answers are still there
+    assert 'The model is not there.' in page and 'Run a fast 10K' in page and 'value="4.5"' in page and 'value="9"' in page
+    assert pill() == []                                                     # the athlete saw it
+    pid = plan(db, {}, state='draft')
+    jid = jobs.enqueue(db, training_plan.JOB, goal)
+    jobs.progress(db, jid, plan=pid)
+    jobs.finish(db, jid)
+    assert [(i['state'], i['url']) for i in pill()] == [('done', f'/training/plan/{pid}')]
+    client.post('/tasks/background/dismiss', data={'id': f'plan:{jid}'})
+    assert pill() == []
+
+
+def test_the_apps_get_the_way_to_a_plan(phone):  # noqa: F811
+    import database
+    got = _get(phone)
+    assert got['plan'] is None and got['start']['actions'][0] == {'label': 'Make a plan', 'url': '/training/plan'}
+    with phone.app_.app_context():
+        plan(database.get_db(), {})
+    assert _get(phone)['start'] is None
 
 
 def test_the_apps_get_the_same_lines(phone):  # noqa: F811

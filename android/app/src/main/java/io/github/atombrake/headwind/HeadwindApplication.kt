@@ -9,6 +9,7 @@ import io.github.atombrake.headwind.core.ApiClient
 import io.github.atombrake.headwind.core.AppError
 import io.github.atombrake.headwind.core.AppLog
 import io.github.atombrake.headwind.core.AppearanceStore
+import io.github.atombrake.headwind.core.ExercisePictures
 import io.github.atombrake.headwind.core.Feature
 import io.github.atombrake.headwind.core.FoodDiary
 import io.github.atombrake.headwind.core.KeystorePairingStore
@@ -27,9 +28,6 @@ import io.github.atombrake.headwind.core.TrainingStore
 import io.github.atombrake.headwind.core.VideoUploads
 import io.github.atombrake.headwind.core.WidgetFigures
 import io.github.atombrake.headwind.core.WorkoutGuide
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import io.github.atombrake.headwind.ui.PhoneGps
 import io.github.atombrake.headwind.ui.PhotoLibrary
 import io.github.atombrake.headwind.ui.RecordService
@@ -40,6 +38,9 @@ import io.github.atombrake.headwind.ui.VideoPrep
 import io.github.atombrake.headwind.ui.VideoWork
 import io.github.atombrake.headwind.ui.WidgetWork
 import io.github.atombrake.headwind.ui.WorkoutAlerts
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 
@@ -65,6 +66,8 @@ class HeadwindApplication : Application() {
     lateinit var guide: RouteGuide
         private set
     lateinit var training: TrainingStore
+        private set
+    lateinit var pictures: ExercisePictures
         private set
     lateinit var workouts: WorkoutGuide
         private set
@@ -109,7 +112,8 @@ class HeadwindApplication : Application() {
             },
             takeVideo = videos::adopt,
         )
-        training = TrainingStore(filesDir.resolve("training.json"), session)
+        pictures = ExercisePictures(filesDir.resolve("exercises.json"), session)
+        training = TrainingStore(filesDir.resolve("training.json"), session) { page -> scope.launch { pictures.load(page.workouts) } }
         routes = RouteStore(filesDir.resolve("routes"), getSharedPreferences("routes", Context.MODE_PRIVATE))
         guide = RouteGuide(routes, onAlarm = { event, route, offBy -> RouteAlerts.alarm(this, event, route, session.units, offBy) }, onTurn = { RouteAlerts.turn(this, it, session.units) })
         workouts = WorkoutGuide(
@@ -120,7 +124,7 @@ class HeadwindApplication : Application() {
                 }
             },
             onEvent = { WorkoutAlerts.changed(this, it) }, onWarning = { side, target -> WorkoutAlerts.warn(this, side, target) },
-            onRunning = { WorkoutAlerts.keepAwake(this, it) },
+            onRunning = { WorkoutAlerts.keepAwake(this, it) }, onCue = { WorkoutAlerts.cue(this, it) },
         )
         live = LiveShareController(getSharedPreferences("live", Context.MODE_PRIVATE), scope, { session.pairing },
             followedRoute = { (if (recorder.isRecording) guide.route else routes.chosen)?.id })

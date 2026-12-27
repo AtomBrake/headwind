@@ -50,6 +50,7 @@ internal object WorkoutAlerts {
     private const val STEP = 4
     private const val TARGET = 5
     private const val SOUND_MS = 250
+    private const val TICK_MS = 80
     /** Longer than any workout. Without a limit, a fault here could empty the battery. */
     private const val AWAKE_MS = 12 * 3_600_000L
     private val channel = AlertChannel("workout", "Workout steps", "The next step of the workout that you record, and when you are out of the target", NotificationCompat.CATEGORY_WORKOUT)
@@ -63,6 +64,13 @@ internal object WorkoutAlerts {
             is WorkoutRun.Event.Step -> channel.show(context, STEP, event.step.label, event.step.text)
             WorkoutRun.Event.Finished -> channel.show(context, STEP, "The workout is done", "The recording continues until you finish it.")
         }
+    }
+
+    /** The last seconds of a step give a short sound, and only with the app open. */
+    fun cue(context: Context, cue: WorkoutRun.Cue) = when (cue) {
+        WorkoutRun.Cue.Tick -> if (MainActivity.inFront) tone(ToneGenerator.TONE_PROP_BEEP, TICK_MS) else Unit
+        WorkoutRun.Cue.Halfway -> if (MainActivity.inFront) { buzz(context); tone(ToneGenerator.TONE_PROP_BEEP2, SOUND_MS) }
+                                  else channel.show(context, STEP, "Change sides", "This is the middle of the exercise.")
     }
 
     fun warn(context: Context, side: TargetCheck.Side, target: PlannedWorkout.Target) {
@@ -89,9 +97,11 @@ internal object WorkoutAlerts {
     }
 
     /** As loud as a notification, thus silent on a phone that is set to silent. */
-    private fun beep(done: Boolean) {
+    private fun beep(done: Boolean) = tone(if (done) ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_BEEP, SOUND_MS)
+
+    private fun tone(which: Int, ms: Int) {
         val tone = try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, ToneGenerator.MAX_VOLUME) } catch (_: RuntimeException) { return }   // no sound on this phone now
-        tone.startTone(if (done) ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_BEEP, SOUND_MS)
+        tone.startTone(which, ms)
         Handler(Looper.getMainLooper()).postDelayed(tone::release, 2L * SOUND_MS)
     }
 }

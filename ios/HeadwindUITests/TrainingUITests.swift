@@ -68,4 +68,39 @@ final class TrainingUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Distance"].firstMatch.waitForExistence(timeout: 10), "The switch does not show the Overview")
         snapshot(app, "t8-overview")
     }
+
+    /// TEST_RUNNER_HW_FOLLOW: the id of a Strength workout of today, with a timed step, a set of repetitions and a rest first. Discarded too.
+    func testAStrengthWorkoutIsFollowedOnALargeScreen() throws {
+        let (server, token) = try liveServer()
+        guard let id = ProcessInfo.processInfo.environment["HW_FOLLOW"], !id.isEmpty else {
+            throw XCTSkip("Set TEST_RUNNER_HW_FOLLOW for a server with a strength workout today.")
+        }
+        let app = launchPaired(server: server, token: token)
+        XCTAssertTrue(app.tabBars.buttons["Training"].waitForExistence(timeout: 10), "No Training tab")
+        app.tabBars.buttons["Training"].tap()
+        tapInTheOpen(scrollTo(app.buttons["workout-\(id)"], in: app), in: app)
+        tapInTheOpen(scrollTo(app.buttons["workout-start"], in: app), in: app)
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
+        XCTAssertTrue(app.switches["workout-hands-free"].waitForExistence(timeout: 5), "No timer for repetitions")
+        snapshot(app, "f1-before")
+        app.buttons["start-ride"].tap()
+        XCTAssertTrue(app.staticTexts["workout-total-left"].waitForExistence(timeout: 5), "No time for all the workout")
+        snapshot(app, "f2-timed-step")
+        app.buttons["workout-skip-step"].tap()
+        XCTAssertTrue(app.staticTexts["workout-usual"].waitForExistence(timeout: 5), "The repetitions do not wait")
+        XCTAssertTrue(app.staticTexts["workout-round"].exists && app.buttons["Done"].exists)
+        snapshot(app, "f3-repetitions")
+        app.buttons["workout-skip-step"].tap()
+        XCTAssertTrue(app.staticTexts["workout-step"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["workout-step"].label, "Rest")
+        snapshot(app, "f4-rest")
+        app.buttons["workout-back-step"].tap()
+        // After 3 seconds in the rest, Back starts the rest again, and the second one goes to the set.
+        if !app.staticTexts["workout-usual"].waitForExistence(timeout: 2) { app.buttons["workout-back-step"].tap() }
+        XCTAssertTrue(app.staticTexts["workout-usual"].waitForExistence(timeout: 5), "It did not go back")
+        app.buttons["finish-ride"].tap()
+        app.buttons["Discard strength"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["start-ride"].waitForExistence(timeout: 5))
+    }
 }

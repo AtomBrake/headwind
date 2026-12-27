@@ -1,0 +1,255 @@
+{
+ "id": 21,
+ "day": "2026-12-23",
+ "sport": "Strength",
+ "sport_label": "Strength",
+ "title": "Push",
+ "why": "Chest, shoulders and triceps.",
+ "important": false,
+ "hard": false,
+ "secs": 385,
+ "metres": null,
+ "load": 5,
+ "status": "today",
+ "status_text": "Today",
+ "skipped": false,
+ "changed": null,
+ "can_undo": false,
+ "activity": null,
+ "outline": [
+  {
+   "kind": "warmup",
+   "label": "Leg swings, change sides halfway",
+   "text": "40 s",
+   "inside": false
+  },
+  {
+   "kind": "repeat",
+   "label": "2 times",
+   "text": "",
+   "inside": false
+  },
+  {
+   "kind": "work",
+   "label": "Press-up",
+   "text": "10 repetitions, effort 6–8 of 10",
+   "inside": true
+  },
+  {
+   "kind": "recovery",
+   "label": "Rest",
+   "text": "40 s",
+   "inside": true
+  },
+  {
+   "kind": "work",
+   "label": "Plank",
+   "text": "30 s, effort 6–8 of 10",
+   "inside": true
+  },
+  {
+   "kind": "recovery",
+   "label": "Rest",
+   "text": "40 s",
+   "inside": true
+  },
+  {
+   "kind": "cooldown",
+   "label": "Child’s pose",
+   "text": "45 s",
+   "inside": false
+  }
+ ],
+ "steps": [
+  {
+   "kind": "warmup",
+   "label": "Leg swings, change sides halfway",
+   "text": "40 s",
+   "amount": "40 s",
+   "round": null,
+   "secs": 40,
+   "metres": null,
+   "reps": null,
+   "about_secs": 40,
+   "halfway": true,
+   "exercise": "leg_swings",
+   "target": null
+  },
+  {
+   "kind": "work",
+   "label": "Press-up",
+   "text": "10 repetitions, effort 6–8 of 10",
+   "amount": "10 repetitions",
+   "round": "Set 1 of 2",
+   "secs": null,
+   "metres": null,
+   "reps": 10,
+   "about_secs": 40,
+   "halfway": false,
+   "exercise": "press_up",
+   "target": {
+    "metric": "effort",
+    "text": "effort 6–8 of 10",
+    "unit": null,
+    "low": null,
+    "high": null
+   }
+  },
+  {
+   "kind": "recovery",
+   "label": "Rest",
+   "text": "40 s",
+   "amount": "40 s",
+   "round": null,
+   "secs": 40,
+   "metres": null,
+   "reps": null,
+   "about_secs": 40,
+   "halfway": false,
+   "exercise": null,
+   "target": null
+  },
+  {
+   "kind": "work",
+   "label": "Plank",
+   "text": "30 s, effort 6–8 of 10",
+   "amount": "30 s",
+   "round": "Set 1 of 2",
+   "secs": 30,
+   "metres": null,
+   "reps": null,
+   "about_secs": 30,
+   "halfway": false,
+   "exercise": "plank",
+   "target": {
+    "metric": "effort",
+    "text": "effort 6–8 of 10",
+    "unit": null,
+    "low": null,
+    "high": null
+   }
+  },
+  {
+   "kind": "recovery",
+   "label": "Rest",
+   "text": "40 s",
+   "amount": "40 s",
+   "round": null,
+   "secs": 40,
+   "metres": null,
+   "reps": null,
+   "about_secs": 40,
+   "halfway": false,
+   "exercise": null,
+   "target": null
+  },
+  {
+   "kind": "work",
+   "label": "Press-up",
+   "text": "10 repetitions, effort 6–8 of 10",
+   "amount": "10 repetitions",
+   "round": "Set 2 of 2",
+   "secs": null,
+   "metres": null,
+   "reps": 10,
+   "about_secs": 40,
+   "halfway": false,
+   "exercise": "press_up",
+   "target": {
+    "metric": "effort",
+    "text": "effort 6–8 of 10",
+    "unit": null,
+    "low": null,
+    "high": null
+   }
+  },
+  {
+   "kind": "recovery",
+   "label": "Rest",
+   "text": "40 s",
+   "amount": "40 s",
+   "round": null,
+   "secs": 40,
+   "metres": null,
+   "reps": null,
+   "about_secs": 40,
+   "halfway": false,
+   "exercise": null,
+   "target": null
+  },
+  {
+   "kind": "work",
+   "label": "Plank",
+   "text": "30 s, effort 6–8 of 10",
+   "amount": "30 s",
+   "round": "Set 2 of 2",
+   "secs": 30,
+   "metres": null,
+   "reps": null,
+   "about_secs": 30,
+   "halfway": false,
+   "exercise": "plank",
+   "target": {
+    "metric": "effort",
+    "text": "effort 6–8 of 10",
+    "unit": null,
+    "low": null,
+    "high": null
+   }
+  },
+  {
+   "kind": "recovery",
+   "label": "Rest",
+   "text": "40 s",
+   "amount": "40 s",
+   "round": null,
+   "secs": 40,
+   "metres": null,
+   "reps": null,
+   "about_secs": 40,
+   "halfway": false,
+   "exercise": null,
+   "target": null
+  },
+  {
+   "kind": "cooldown",
+   "label": "Child’s pose",
+   "text": "45 s",
+   "amount": "45 s",
+   "round": null,
+   "secs": 45,
+   "metres": null,
+   "reps": null,
+   "about_secs": 45,
+   "halfway": false,
+   "exercise": "childs_pose",
+   "target": null
+  }
+ ],
+ "exercises": [
+  {
+   "id": "leg_swings",
+   "name": "Leg swings",
+   "muscles": "Hips, hamstrings",
+   "how": "Hold a wall. Swing one leg forward and back in a relaxed way."
+  },
+  {
+   "id": "press_up",
+   "name": "Press-up",
+   "muscles": "Chest, triceps, core",
+   "how": "Put your hands below your shoulders and keep your body in one straight line. Lower your chest to the floor, then push up."
+  },
+  {
+   "id": "plank",
+   "name": "Plank",
+   "muscles": "Abdominals, shoulders",
+   "how": "Hold your body straight on your elbows and toes. Do not let your hips go down."
+  },
+  {
+   "id": "childs_pose",
+   "name": "Child’s pose",
+   "muscles": "Back, shoulders",
+   "how": "Kneel, sit back on your heels and reach your arms forward on the floor. Breathe slowly."
+  }
+ ]
+}
