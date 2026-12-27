@@ -5,6 +5,11 @@
 ## [Unreleased]
 
 ### Added
+- **Training plans for the route of your event.** When you make a plan, you can give the GPX file of the event or a saved route, the date, and the address of its website. It works for all sports with a route.
+  - Headwind finds the distance, the climb, the descent and the largest climbs in the route. You can correct them and describe the terrain and the surface.
+  - Headwind asks for each plan if it can send the line of the route and the text of the website to the AI. Without your permission, the AI gets only the figures and your words. Points in your privacy zones never go to the AI.
+  - The AI plans for the climbs, the descents and the surface. The page of the plan shows the event, and what the AI found about it.
+  - Your server reads only public websites, and nothing in your home network.
 - **Your progress towards the goals of a training plan.** The Training page, the page of the plan, and the **Training** tab of the iPhone and Android apps show it. It works for the plans that you have already, after you add the figures below.
   - **A predicted time for an event,** with your target time and the change since the start of the plan. For a run or a swim, it comes from your best times of the last 90 days. For a ride and other sports, it is your usual pace for the distance and climb, without stops.
   - **Your FTP or threshold run pace against its target,** with the figure from the start of the plan.

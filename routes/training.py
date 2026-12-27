@@ -4,10 +4,10 @@ import calendar
 import json
 from datetime import date, datetime, timedelta, timezone
 
-from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
 from database import get_db
-from services import jobs, periods, plan_progress, sports, training_auto, training_load, training_plan, tz, units, whose
+from services import event_page, event_route, jobs, periods, plan_progress, planned_routes, sports, training_auto, training_load, training_plan, tz, units, whose
 from services import streams as activity_streams
 
 bp = Blueprint('training', __name__, url_prefix='/training')
@@ -215,20 +215,115 @@ def change_workout(wid, what):
 
 # ── The plan builder ────────────────────────────────────────────────────────
 
+def _routes(db, rid):
+    return db.execute('SELECT id, name, distance FROM PlannedRoute WHERE riderId=? OR riderId IS NULL ORDER BY createdAt DESC, id DESC', [rid]).fetchall()
+
+
+def _gpx(db, rid):
+    """The id of the saved route that the GPX file in the form becomes, or None without a file. ValueError if it has no route."""
+    f = request.files.get('gpx')
+    if not f or not f.filename:
+        return None
+    data = f.read()
+    try:
+        got = planned_routes.from_gpx(data, f.filename)
+    except Exception:
+        got = None
+    if not got:
+        raise ValueError('Headwind cannot find a route in this file. Select a GPX file.')
+    route_id, _ = planned_routes.save(db, rid, got['name'], track=got['track'], source='gpx', sport=got['sportType'])
+    db.commit()
+    g.gpx_words = event_route.file_words(data)
+    return route_id
+
+
+def _event_date(text):
+    """The date of the event as YYYY-MM-DD, or None. ValueError for one that a plan cannot reach."""
+    if not (text or '').strip():
+        return None
+    try:
+        day = date.fromisoformat(text)
+    except ValueError:
+        raise ValueError('The date of the event is not correct.') from None
+    if not 0 < (day - tz.today()).days <= 7 * training_plan.MAX_WEEKS:
+        raise ValueError(f'The event must be in the next {training_plan.MAX_WEEKS} weeks.')
+    return day.isoformat()
+
+
+def _weeks_to(day):
+    return ((date.fromisoformat(day) - tz.today()).days + 6) // 7
+
+
+def _event_page(db, rid, goal, options, route_id, error=None):
+    """What Headwind found about the event, for the athlete to correct, and the question what the AI can get. It is asked for each new plan, and
+    no answer is saved."""
+    f, again = request.form, 'event' in request.form
+    row, track = event_route.track_of(db, rid, route_id) if route_id else (None, None)
+    sport = f.get('sport') if again else (row['sportType'] if row and row['sportType'] in sports.SPORTS else options['sports'][0] if len(options['sports']) == 1 else None)
+    found = event_route.figures(track, sport) if track else None
+    url, page = (f.get('url') or '').strip(), {'title': '', 'text': f.get('page', '')}
+    if url and not again:
+        try:
+            page = event_page.fetch(url)
+        except event_page.PageError as e:
+            error = str(e)
+    day = f.get('date', '')
+    if not again:
+        try:
+            day = _event_date(day) or ''
+        except ValueError as e:
+            error = error or str(e)
+        else:
+            options = {**options, 'weeks': max(options['weeks'], _weeks_to(day))} if day else options
+    typed = {k: f.get(k, '') for k in ('distance', 'climb', 'time')} if again else plan_progress.as_typed(
+        {'distance_km': found['distance_km'], 'climb_m': found['climb_m']} if found else {})
+    return render_template('training_event.html', goal=goal, options=options, route=row, url=url, page=page, error=error, day=day, sport=sport, typed=typed,
+                           name=f.get('name') if again else row['name'] if row else page['title'], terrain=f.get('terrain') if again else g.get('gpx_words', ''),
+                           found=event_route.for_page(event_route.clean('', None, found, '', route=found)) if found else None,
+                           line=len(event_route.line(db, rid, track)) if track else 0, send_line='send_line' in f, send_page='send_page' in f,
+                           tomorrow=(tz.today() + timedelta(days=1)).isoformat(), units=units.spec(), sport_tree=sports.tree(), max_weeks=training_plan.MAX_WEEKS)
+
+
+def _event(db, rid, options, route_id):
+    """(options with the event, what the AI can get of it) from the page of the event. ValueError in words."""
+    f = request.form
+    day = _event_date(f.get('date'))
+    if day and options['weeks'] < _weeks_to(day):
+        raise ValueError(f'The plan must have {_weeks_to(day)} weeks or more, because the event is after its last week.')
+    typed = plan_progress.from_form({'kind': 'event'}, f)
+    row, track = event_route.track_of(db, rid, route_id) if route_id else (None, None)
+    event = event_route.clean(f.get('name'), day, typed, f.get('terrain'), f.get('url'), row['id'] if row else None,
+                              event_route.figures(track, typed['sport']) if track else None)
+    if typed['sport'] and typed['sport'] not in options['sports']:
+        options = {**options, 'sports': [*options['sports'], typed['sport']]}
+    page = (f.get('page') or '').strip()[:event_page.MAX_TEXT]
+    return {**options, 'event': event}, {**({'line': True} if track and 'send_line' in f else {}), **({'page': page} if page and 'send_page' in f else {})}
+
+
 @bp.route('/plan', methods=['GET', 'POST'])
 def build():
     from services.ai import get_chat, missing_key_message
     db, rid = get_db(), _me()
     job, error = _writing(db, rid)
     goal = ' '.join((request.form.get('goal') or '').split())
+    route_id = request.form.get('route', type=int)
     if request.method == 'POST' and not job:
         try:
+            route_id = _gpx(db, rid) or route_id
             if not 10 <= len(goal) <= training_plan.MAX_GOAL_TEXT:
                 raise ValueError(f'Write your goal in 10 to {training_plan.MAX_GOAL_TEXT:,} characters.')
             options = training_plan.clean_options(request.form)
             if get_chat() is None:
                 raise ValueError(missing_key_message('to get a training plan'))
-            if training_plan.queue(db, rid, what='draft', goal=goal, options=options) is None:
+            permitted = {}
+            if 'event' in request.form:                     # the answers on the page of the event
+                try:
+                    options, permitted = _event(db, rid, options, route_id)
+                except ValueError as e:
+                    return _event_page(db, rid, goal, options, route_id, str(e)), 400
+            elif route_id or any((request.form.get(k) or '').strip() for k in ('url', 'date')):
+                return _event_page(db, rid, goal, options, route_id)
+            if training_plan.queue(db, rid, what='draft', goal=goal, options=options, **permitted) is None:
                 raise ValueError(BUSY)
             db.commit()
             return redirect(url_for('training.build'))
@@ -238,7 +333,8 @@ def build():
     mine = {r[0] for r in db.execute('SELECT DISTINCT sportType FROM Activity WHERE riderId=? AND date(startDateLocal)>=?', [rid, since])}
     page = render_template('training_build.html', job=job, error=error, goal=goal, sport_tree=sports.tree(), day_names=periods.DAY_NAMES,
                            chosen=set(request.form.getlist('sports')) or mine, days=set(request.form.getlist('days')) or set('0123456'),
-                           hours=request.form.get('hours', '6'), weeks_n=request.form.get('weeks', '12'), max_weeks=training_plan.MAX_WEEKS,
+                           routes=_routes(db, rid), route_id=route_id, url=request.form.get('url', ''), date=request.form.get('date', ''),
+                           tomorrow=(tz.today() + timedelta(days=1)).isoformat(), hours=request.form.get('hours', '6'), weeks_n=request.form.get('weeks', '12'), max_weeks=training_plan.MAX_WEEKS,
                            no_ai=missing_key_message('to get a training plan') if get_chat() is None else None, block=training_plan.BLOCK_WEEKS)
     return page, 400 if error and request.method == 'POST' else 200
 
@@ -262,7 +358,8 @@ def plan(pid):
     weeks = [{'start': (first + timedelta(days=7 * n)).isoformat(), 'outline': outline.get(n), 'workouts': blocks.get(n, [])} for n in range(count)]
     job, error = _writing(db, rid)
     planned_to = max((w['day'] for w in rows), default=p['startDate'])
-    return render_template('training_plan.html', plan=p, restore=training_plan.can_undo_rebuild(p), figures=[plan_progress.as_typed(g) for g in p['goals']], units=units.spec(), sport_tree=sports.tree(), weeks=weeks, job=job, error=request.args.get('error') or error,
+    return render_template('training_plan.html', plan=p, event=event_route.for_page(p['options']['event']) if p['options'].get('event') else None,
+                           route_here=bool(p['options'].get('event') and event_route.track_of(db, rid, p['options']['event']['route_id'])[0]), restore=training_plan.can_undo_rebuild(p), figures=[plan_progress.as_typed(g) for g in p['goals']], units=units.spec(), sport_tree=sports.tree(), weeks=weeks, job=job, error=request.args.get('error') or error,
                            progress=training_plan.progress(db, rid, p, th) if p['state'] != 'draft' else None,
                            active=next(iter(training_plan.plans(db, rid, 'active')), None),
                            more=p['state'] == 'active' and date.fromisoformat(planned_to) + timedelta(days=7) < date.fromisoformat(p['endDate']))

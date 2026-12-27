@@ -247,7 +247,7 @@ The web part of this section is complete: training load, fitness and zones, plan
   - Not necessary: `WorkoutTombstone`, where upstream records deleted workouts, thus its Android app does not bring them back with a second try. Here, `clientId` identifies uploads.
 
 - [ ] **Training plans, the other parts:**
-  - [ ] **Test the plans with real AI models.** The tests use a stand-in for the AI. Try Claude, OpenAI and Ollama, and correct the prompt in `services/training_plan.py` if a model often gives a plan that is refused. Also try the new plan after a break (`_rebuild`).
+  - [ ] **Test the plans with real AI models.** The tests use a stand-in for the AI. Try Claude, OpenAI and Ollama, and correct the prompt in `services/training_plan.py` if a model often gives a plan that is refused. Also try the new plan after a break (`_rebuild`), and a plan for an event (`services/event_route.py`): examine if the AI finds the correct surface from the line of a route, and if the workouts agree with the climbs.
   - [ ] **A calorie goal that agrees with a weight target.** A plan can have a goal with a target weight (`target_kg`), but the calorie goal does not use it (`services/goal_model.py`).
   - [ ] **A log for strength:** nothing saves sets, reps or weights of an activity. Add exercises to an activity on the web, the iPhone and the Watch. Then a lift goal follows the best set, and the AI plans the progression from the lifted weights.
   - [ ] A week view of the calendar, and the export of a workout as a FIT workout file or `.zwo` for Garmin and Zwift.

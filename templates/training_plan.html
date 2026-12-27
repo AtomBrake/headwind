@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from '_training.html' import workout_steps, workout_status, plan_job, plan_progress %}
+{% from '_training.html' import workout_steps, workout_status, plan_job, plan_progress, event_facts %}
 {% block title %}{{ plan.name }}{% endblock %}
 {% block page_title %}{{ plan.name }}{% endblock %}
 {% block parent %}<a href="{{ url_for('training.index') }}">Training</a>{% endblock %}
@@ -49,6 +49,16 @@
     <p class="hint m-0 mt-1">The AI writes the next weeks from the outline and from the results of your last workouts.</p></form>
   {% endif %}
 </div>
+{% if event %}
+<div class="card mb-4" id="event">
+  <div class="card-title">{{ event.name }}{% if event.date %} · {{ event.date | fmt_date }}{% endif %}</div>
+  {{ event_facts(event) }}
+  {% for k, label in [('terrain', 'Terrain'), ('surface', 'Surface'), ('demands', 'What makes it difficult')] if event.notes[k] %}<p class="m-0 mb-2"><strong>{{ label }}:</strong> {{ event.notes[k] }}</p>{% endfor %}
+  {% if event.terrain %}<p class="m-0 mb-2"><strong>Notes:</strong> {{ event.terrain }}</p>{% endif %}
+  {% if event.notes.values() | select | list %}<p class="hint m-0 mb-2">The AI wrote the text about the terrain, the surface and the difficult parts. Make sure that they are correct.</p>{% endif %}
+  {% if route_here or event.link %}<p class="m-0">{% if route_here %}<a href="{{ url_for('saved_routes.route', route_id=event.route_id) }}">Open the route</a>{% endif %}{% if route_here and event.link %} · {% endif %}{% if event.link %}<a href="{{ event.link }}" target="_blank" rel="noopener noreferrer">Website of the event</a>{% endif %}</p>{% endif %}
+</div>
+{% endif %}
 {% if plan.state == 'draft' and not job %}
 <form class="card mb-4" method="POST" action="{{ url_for('training.change_plan', pid=plan.id, what='revise') }}" data-busy="Sending…">
   <div class="form-group"><label for="planWords">Change the plan</label>
