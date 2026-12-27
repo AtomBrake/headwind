@@ -2039,6 +2039,16 @@ def _step_79(db):
             db.execute(f'ALTER TABLE {table} ADD COLUMN {col} {kind}')
 
 
+def _step_80(db):
+    """The workout builder (services/workout_builder.py): TrainingRoutine, what the athlete asked for; PlannedWorkout.routineId, the routine that a
+    workout came from; and PlannedWorkout.feel, how it was. An older Headwind ignores them."""
+    from services import workout_builder
+    workout_builder.ensure_schema(db)
+    for col, kind in (('routineId', 'INTEGER'), ('feel', 'TEXT')):
+        if col not in {r[1] for r in db.execute('PRAGMA table_info(PlannedWorkout)').fetchall()}:
+            db.execute(f'ALTER TABLE PlannedWorkout ADD COLUMN {col} {kind}')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2163,6 +2173,7 @@ STEPS = (
     (_step_77, False),
     (_step_78, False),
     (_step_79, False),
+    (_step_80, False),
 )
 LATEST = len(STEPS)
 

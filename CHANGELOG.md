@@ -5,6 +5,14 @@
 ## [Unreleased]
 
 ### Added
+- **A Workout builder, for strength, calisthenics and flexibility.** It is on the **Training** page. Tell Headwind your goals, your equipment, your experience, your days and your time. It then makes the workouts and puts them on your calendar. It uses fixed rules, so it needs no AI and sends no data.
+  - It works with your body weight only, with weights, or with the two together. You can train each day: the muscles change from day to day, and some days are for mobility.
+  - Each workout has a warm-up, exercises with sets, repetitions and rests, and stretches. The page of the workout tells you how to do each exercise. You can replace an exercise that you do not want.
+  - Three weeks get more difficult slowly, and the fourth is easier. After a workout, tell Headwind if it was too easy or too hard, and the next ones change.
+  - If you have a training plan, the leg exercises stay away from the day before a hard run, ride or other hard workout. If you write a new plan with the AI, it gets the days and the time of these workouts.
+  - The iPhone, Apple Watch and Android apps show the workouts in the **Training** tab, and take you through each set. They do not need an update for this.
+  - Database step 80 adds the table `TrainingRoutine`, and `PlannedWorkout.routineId` and `PlannedWorkout.feel`.
+- **The form for a workout suggests the names of exercises.** The page of the workout then shows how to do them.
 - **Training plans for the route of your event.** When you make a plan, you can give the GPX file of the event or a saved route, the date, and the address of its website. It works for all sports with a route.
   - Headwind finds the distance, the climb, the descent and the largest climbs in the route. You can correct them and describe the terrain and the surface.
   - Headwind asks for each plan if it can send the line of the route and the text of the website to the AI. Without your permission, the AI gets only the figures and your words. Points in your privacy zones never go to the AI.

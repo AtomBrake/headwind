@@ -1626,6 +1626,11 @@ path.crop-off-case { stroke: var(--black); }
 .workout-steps .step-warmup, .workout-steps .step-cooldown { border-color: var(--info); }
 .workout-steps .step-repeat { border-color: transparent; padding-bottom: 0; }
 .workout-steps .inside { margin-left: 1.25rem; }
+.exercise-guide { list-style: none; margin: 0; padding: 0; }
+.exercise-guide li { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding: 0.6rem 0; border-top: 1px solid var(--divider); }
+.exercise-guide li:first-child { border-top: 0; }
+.exercise-guide form { flex: none; }
+.feel-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .workout-status { display: inline-block; font-size: 0.75rem; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--border); color: var(--text-muted); }
 .workout-status.is-done { background: var(--success-soft); color: var(--success-text); }
 .workout-status.is-partly { background: var(--warning-soft); color: var(--warning-text); }

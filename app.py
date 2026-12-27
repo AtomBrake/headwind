@@ -406,14 +406,15 @@ def _zwift_check(app):
 
 
 def _training_auto(app):
-    """Automatic changes to the planned workouts (services/training_auto.py): a look every quarter of an hour, or straight away after its card
-    on the Training page is saved."""
-    from services import training_auto
+    """Automatic changes to the planned workouts (services/training_auto.py), and the next days of a routine from the workout builder: a look every
+    quarter of an hour, or straight away after its card on the Training page is saved."""
+    from services import training_auto, workout_builder
     training_auto.WAKE.wait(180)                # let the app and the first syncs start
     while True:
         training_auto.WAKE.clear()
         try:
             with app.app_context():
+                workout_builder.run(get_db())
                 training_auto.run(get_db())
         except Exception:
             log.warning('Automatic changes to the planned workouts failed', exc_info=True)
