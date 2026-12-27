@@ -216,7 +216,8 @@ These messages go to Home Assistant:
 - a person who finishes a trail challenge
 - a friend who suggests a change to a challenge that you started
 - a friend who invites you to a challenge that a different person started
-- a person who asks to join your challenge after an invitation from a friend.
+- a person who asks to join your challenge after an invitation from a friend
+- an automatic change to your training plan (`kind` is `training`), if you turned this on.
 
 **Through ntfy.** Headwind can also send messages through [ntfy](https://ntfy.sh), without Home Assistant. They go to the ntfy app on your phone or to a browser.
 
@@ -231,4 +232,4 @@ ntfy gets all the messages above, except the new activity. It also gets these:
 - a backup or a copy for troubleshooting that is ready
 - the notes of the AI coach on a new activity, if it analyses new activities.
 
-**In Headwind.** The bar at the top of the pages also shows these events: goals that you reached, friends who go ahead of you, finished trails, and new leaders in segment races. They stay on the News page for 90 days. You do not need to set up Home Assistant or ntfy for this.
+**In Headwind.** The bar at the top of the pages also shows these events: goals that you reached, friends who go ahead of you, finished trails, new leaders in segment races, and automatic changes to your training plan. They stay on the News page for 90 days. You do not need to set up Home Assistant or ntfy for this.

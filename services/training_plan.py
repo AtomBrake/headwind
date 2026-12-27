@@ -10,14 +10,17 @@ describe() turns them into the athlete's own figures for the day.
 What was done is found when it's read, not kept (status): an activity of the same family on the same day, the nearest in time. So an
 activity that arrives late, or is deleted, is right the next time anyone looks.
 
-suggestions() are rules, not the AI: today's hard session made easier after a bad night or with much fatigue, and an important one that was
-missed moved to a day with room. Each says why, changes nothing until the athlete accepts it, and can be undone (PlannedWorkout.was)."""
+suggestions() are rules, not the AI: today's hard session made easier after a bad night, with much fatigue or after hard training in any
+sport that the plan didn't have, an important one that was missed moved to a day with room, and the sessions of the next week a little longer for an athlete who does them all. After a week with no
+training, the AI can write the rest of the plan again (_rebuild). Each says why, changes nothing until the athlete accepts it, and can be undone
+(PlannedWorkout.was, TrainingPlan.was). services/training_auto.py accepts them for an athlete who asked for that."""
 import json
 import logging
 import re
 from datetime import date, timedelta
 
 from services import features, jobs, plan_progress, sports, training_load, tz, units
+from services.dates import day_month_year
 
 log = logging.getLogger(__name__)
 
@@ -33,6 +36,16 @@ _USUAL_SHARE = {'warmup': 0.60, 'work': 0.85, 'recovery': 0.55, 'cooldown': 0.50
 _RIDE_MPS = 7.5                  # to put a time on a ride's step that has only a distance
 HARD_SHARE, HARD_S = 0.88, 300   # a hard session has this long at this share of threshold or over
 LOW_READINESS, POOR_READINESS, TIRED_SHARE = 40, 60, -0.35
+BREAK_DAYS, BREAK_MISSED = 7, 2   # days with no training, and planned workouts not done in them, after which the plan is written again
+BACK_DAYS = 3                    # a break is over with the first activity after it; how long that is news
+EASY_DAYS = 3                    # nothing hard this soon in a plan written again after a break
+MORE_SHARE = 0.10                # what a session gets longer by, for an athlete who adapts well
+MORE_EVERY = 14                  # days between two of those, and the days that show it
+MORE_MOST, MORE_LEAST = 1.15, 0.85   # the next 7 days against a usual week of the last two: never over; under is an easy week, left alone
+MORE_FORM = -0.20                # form as a share of fitness: more tired than this isn't adapting well
+HARD_LOAD, HARD_RATE = 40, 72     # an activity was hard with this load, at this load an hour or more (0.85 of threshold)
+BIG_LOAD, BIG_SHARE = 100, 2.5   # and a day was, at any intensity, with this load and this many usual days of it
+AS_PLANNED = 1.25                # a planned workout that took no more than this share of its load is no surprise to the plan
 GOAL_KINDS = ('event', 'weight', 'strength', 'fitness', 'habit')
 
 
@@ -49,6 +62,7 @@ def ensure_schema(db):
         state     TEXT NOT NULL,             -- draft | active | ended
         startDate TEXT NOT NULL,
         endDate   TEXT NOT NULL,
+        was       TEXT,                      -- JSON: what the AI's new version after a break replaced (_rebuild)
         createdAt TEXT NOT NULL DEFAULT (datetime('now'))
     )''')
     db.execute('''CREATE TABLE IF NOT EXISTS PlannedWorkout (
@@ -62,8 +76,9 @@ def ensure_schema(db):
         steps      TEXT NOT NULL,                           -- JSON (clean_steps)
         important  INTEGER NOT NULL DEFAULT 0,
         skipped    INTEGER NOT NULL DEFAULT 0,
-        was        TEXT,                                    -- JSON {day, title, steps, important} before an accepted suggestion
+        was        TEXT,                                    -- JSON {day, title, steps, important} before an accepted suggestion, and its {action, to, at, auto}
         changed    TEXT,                                    -- and why it changed
+        keep       INTEGER NOT NULL DEFAULT 0,              -- 1: the athlete undid an automatic change, so no more suggestions
         activityId TEXT                                     -- the activity recorded as this workout (link), NULL: found by day and sport
     )''')
     db.execute('CREATE INDEX IF NOT EXISTS idx_plannedworkout_day ON PlannedWorkout(riderId, day)')
@@ -350,6 +365,7 @@ def plans(db, rider_id, state=None):
         p = dict(r)
         for k in ('options', 'goals', 'weeks'):
             p[k] = json.loads(p[k])
+        p['was'] = json.loads(p['was']) if p['was'] else None
         out.append(p)
     return out
 
@@ -403,7 +419,31 @@ def progress(db, rider_id, p, th=None):
     loads = {r['id']: r['load'] for r in training_load.rated(db, rider_id)[0]} if ids and not training_load.missing(db, rider_id) else {}
     return {'due': len(past), 'done': sum(w['status'] in ('done', 'partly') for w in past), 'load': round(sum(loads.get(i, 0) for i in ids)) if loads else None,
             'load_planned': sum(w['load'] for w in past), 'planned_to': max((w['day'] for w in rows), default=None), 'goals': goals,
-            'days_left': (date.fromisoformat(p['endDate']) - today).days}
+            'days_left': (date.fromisoformat(p['endDate']) - today).days,
+            'other': other_training(db, rider_id) if p['state'] == 'active' else None}      # the sentence, for this week
+
+
+def other_training(db, rider_id):
+    """What the athlete did this week besides the planned workouts, in one sentence for the page and the apps: "Other training this week:
+    Mountain bike ride, 2 × Walk, with a load of 140." None for nothing. Inside a request only (the day the week starts on)."""
+    from services import periods
+    today = tz.today()
+    first = today - timedelta(days=(today.weekday() - periods.for_request().week_start) % 7)
+    planned = {w['activity']['id'] for w in workouts(db, rider_id, first.isoformat(), today.isoformat()) if w['activity']}
+    planned |= {a['id'] for a in _linked(db, rider_id).values()}
+    rows = [r for r in db.execute('SELECT id, sportType FROM Activity WHERE riderId=? AND date(startDateLocal) BETWEEN ? AND ? ORDER BY startDateLocal',
+                                  [rider_id, first.isoformat(), today.isoformat()]) if r['id'] not in planned]
+    if not rows:
+        return None
+    count = {}
+    for r in rows:
+        name = sports.label(r['sportType'])
+        count[name] = count.get(name, 0) + 1
+    text = 'Other training this week: ' + ', '.join(name if n == 1 else f'{n} × {name}' for name, n in count.items())
+    if training_load.missing(db, rider_id):
+        return text + '.'
+    ids = {r['id'] for r in rows}
+    return text + f", with a load of {sum(r['load'] for r in training_load.rated(db, rider_id)[0] if r['id'] in ids):.0f}."
 
 
 # ── How well the steps were done ────────────────────────────────────────────
@@ -489,6 +529,28 @@ def easier(steps):
     return [{'kind': 'work', 'name': 'Easy', 'secs': min(secs, 7200), 'target': {'metric': metric or 'effort', 'low': low, 'high': high}}]
 
 
+def hard_training(db, rider_id, form):
+    """(day, reason) of hard training yesterday or today, in any sport, that the plan didn't have; the latest, or None. One activity at a high
+    intensity, which needs power, heart rate or a run's pace to know, or a day with much more load than usual. A planned workout done as
+    planned doesn't count: whoever made the plan knew of it."""
+    today = tz.today()
+    if training_load.missing(db, rider_id):
+        return None
+    days = [(today, 'today'), (today - timedelta(days=1), 'yesterday')]
+    as_planned = {w['activity']['id']: w['load'] * AS_PLANNED for w in workouts(db, rider_id, days[1][0].isoformat(), today.isoformat()) if w['activity']}
+    done = [r for r in training_load.rated(db, rider_id)[0] if r['day'] >= days[1][0].isoformat() and r['load'] > as_planned.get(r['id'], 0)]
+    for day, when in days:
+        rows = [r for r in done if r['day'] == day.isoformat()]
+        hard = [r for r in rows if r['source'] != 'time' and r['load'] >= HARD_LOAD
+                and r['load'] / ((r['movingTime'] or r['elapsedTime']) / 3600) >= HARD_RATE]
+        if not hard and form and sum(r['load'] for r in rows) >= max(BIG_LOAD, BIG_SHARE * form['fitness']):
+            hard = rows
+        if hard:
+            names = ', '.join(dict.fromkeys(sports.label(r['sport']) for r in hard))
+            return day, f"Your training {when} was hard: {names}, with a load of {sum(r['load'] for r in hard):.0f}."
+    return None
+
+
 def _free_day(rows, first, days, not_id):
     """The first of the `days` days from `first` with nothing on it and no hard session the day before or after, or None."""
     on = {}
@@ -503,13 +565,112 @@ def _free_day(rows, first, days, not_id):
     return None
 
 
+def _date(iso):
+    return day_month_year(date.fromisoformat(iso))
+
+
+def longer(steps):
+    """The same session with each steady step MORE_SHARE longer. Repeats and repetitions stay as they are."""
+    out = []
+    for s in steps:
+        if s.get('kind') == 'work' and 'secs' in s:
+            s = {**s, 'secs': min(round(s['secs'] * (1 + MORE_SHARE) / 60) * 60 or s['secs'], MAX_STEP_S)}
+        elif s.get('kind') == 'work' and 'metres' in s:
+            s = {**s, 'metres': min(round(s['metres'] * (1 + MORE_SHARE) / 50) * 50 or s['metres'], MAX_STEP_M)}
+        out.append(s)
+    return out
+
+
+def training_break(db, rider_id, p):
+    """A week or more without training during an active plan: {since, until, back, missed} or None. back: an activity has ended it, in the last
+    BACK_DAYS. Only the plan's own kinds of sport count, so a walk doesn't end it for a runner. missed: the workouts that weren't done in it.
+    None too once the AI has written the plan again for it, or the athlete undid that."""
+    today, start = tz.today(), date.fromisoformat(p['startDate'])
+    families = {sports.family(s) for s in p['options']['sports']}
+    days = sorted({date.fromisoformat(r['day']) for r in db.execute(
+        'SELECT DISTINCT date(startDateLocal) AS day, sportType FROM Activity WHERE riderId=? AND date(startDateLocal) BETWEEN ? AND ?',
+        [rider_id, p['startDate'], today.isoformat()]) if sports.family(r['sportType']) in families})
+    marks = [start - timedelta(days=1), *days]
+    since = until = None
+    if (today - marks[-1]).days > BREAK_DAYS:
+        since, until, back = marks[-1] + timedelta(days=1), today - timedelta(days=1), False
+    else:
+        for a, b in zip(marks, marks[1:]):
+            if (b - a).days > BREAK_DAYS and (today - b).days <= BACK_DAYS:
+                since, until, back = a + timedelta(days=1), b - timedelta(days=1), True
+    if since is None:
+        return None
+    was = p['was']
+    if was and was['since'] == since.isoformat() and (was.get('undone') or (today - date.fromisoformat(was['at'])).days < BREAK_DAYS):
+        return None
+    missed = [w for w in workouts(db, rider_id, since.isoformat(), until.isoformat(), plan_id=p['id']) if w['status'] in ('missed', 'skipped')]
+    return {'since': since.isoformat(), 'until': until.isoformat(), 'back': back, 'missed': missed} if len(missed) >= BREAK_MISSED else None
+
+
+def _rebuild_suggestion(db, rider_id, p, pause):
+    """To let the AI write the rest of the plan again, or None: no AI, one at work now, or too little of the plan left."""
+    from services.ai import get_chat
+    if (date.fromisoformat(p['endDate']) - tz.today()).days < 7 or jobs.active(db, JOB) or get_chat() is None:
+        return None
+    return {'id': pause['missed'][0]['id'], 'title': p['name'], 'action': 'rebuild', 'to': None,
+            'reason': f"You did no training from {_date(pause['since'])} to {_date(pause['until'])}.",
+            'text': 'Let the AI write the remaining workouts again, with an easy start.'}
+
+
+def _more(db, rider_id, p, th, form):
+    """(the suggestion to add load, [the workouts to make longer]), or (None, []). For an athlete who did nearly all of the last two weeks and
+    isn't tired. Never when the plan has an easy week next or an event soon, and never past the hours the athlete gave."""
+    today, none = tz.today(), (None, [])
+    if not form or form['fitness'] < 10 or form['form'] / form['fitness'] < MORE_FORM or (today - date.fromisoformat(p['startDate'])).days < MORE_EVERY:
+        return none
+    if any(g.get('date') and 0 <= (date.fromisoformat(g['date']) - today).days <= MORE_EVERY for g in p['goals']):
+        return none
+    past = workouts(db, rider_id, (today - timedelta(days=MORE_EVERY)).isoformat(), (today - timedelta(days=1)).isoformat(), th, plan_id=p['id'])
+    coming = workouts(db, rider_id, (today + timedelta(days=1)).isoformat(), (today + timedelta(days=7)).isoformat(), th)
+    mine = [w for w in coming if w['planId'] == p['id']]
+    done = [w for w in past if w['status'] == 'done']
+    if len(past) < 4 or len(done) < 0.9 * len(past) or any(w['keep'] or (w['was'] and w['was'].get('action') in ('more', 'ease')) for w in past + mine):
+        return none
+    if features.on('recovery', rider_id):
+        from services import health
+        nights = [d['readiness'] for d in health.recovery_days(rider_id, today.isoformat(), 6) if d['readiness'] is not None]
+        if nights and sum(nights) / len(nights) < POOR_READINESS:
+            return none
+    usual, load = sum(w['load'] for w in done) / (MORE_EVERY / 7), sum(w['load'] for w in mine if not w['skipped'])
+    secs, picked = sum(w['secs'] for w in coming if not w['skipped']), []
+    if load < MORE_LEAST * usual:
+        return none
+    for w in mine:
+        new = estimate(longer(w['steps']), w['sport'], th, w['day'])
+        if w['status'] != 'planned' or w['hard'] or w['was'] or new['hard'] or new['secs'] <= w['secs']:
+            continue
+        if load + new['load'] - w['load'] <= MORE_MOST * usual and secs + new['secs'] - w['secs'] <= p['options']['hours'] * 3600:
+            load, secs = load + new['load'] - w['load'], secs + new['secs'] - w['secs']
+            picked.append(w)
+    if not picked:
+        return none
+    n = len(picked)
+    return {'id': picked[0]['id'], 'title': 'You adapt well to your plan', 'action': 'more', 'to': None,
+            'reason': f"You did {f'all {len(past)}' if len(done) == len(past) else f'{len(done)} of the {len(past)}'} planned workouts of the last 2 weeks, "
+                      f"and your form is {round(form['form']):+d}.",
+            'text': f"Make {n} workout{'' if n == 1 else 's'} of the next 7 days approximately {MORE_SHARE:.0%} longer."}, picked
+
+
 def suggestions(db, rider_id, th=None, form=None):
-    """[{id, action ('ease' or 'move'), to, title, text, reason}]: what to change now, at most one for each workout. form: the latest day of
+    """[{id, action ('ease', 'move', 'more' or 'rebuild'), to, title, text, reason}]: what to change now, at most one for each workout. id is
+    a workout's, also for 'more' (the first that gets longer) and 'rebuild' (the first that was missed). form: the latest day of
     training_load.form_series."""
     today = tz.today()
+    out, pause = [], None
+    p = next(iter(plans(db, rider_id, 'active')), None)
+    if p:
+        pause = training_break(db, rider_id, p)
+        s = _rebuild_suggestion(db, rider_id, p, pause) if pause else _more(db, rider_id, p, th, form)[0]
+        if s:
+            out.append(s)
     rows = workouts(db, rider_id, (today - timedelta(days=3)).isoformat(), (today + timedelta(days=8)).isoformat(), th)
     if not rows:
-        return []
+        return out
     ready, why = None, []
     if features.on('recovery', rider_id):
         from services import health
@@ -517,47 +678,68 @@ def suggestions(db, rider_id, th=None, form=None):
         if now and now['date'] == today.isoformat() and now['readiness'] is not None:
             ready, why = now['readiness'], now['readiness_reasons']
     tired = bool(form and form['fitness'] >= 10 and form['form'] / form['fitness'] < TIRED_SHARE)
-    out = []
+    hard = hard_training(db, rider_id, form) if any(w['hard'] and w['status'] in ('today', 'missed') for w in rows) else None
+    rested = hard[0] + timedelta(days=2) if hard else today       # the first day for a hard workout
     for w in rows:
-        if w['status'] == 'today' and w['hard'] and not w['was']:
+        fresh = not w['keep'] and (not w['was'] or w['was'].get('action') == 'more')
+        if w['status'] == 'today' and w['hard'] and fresh:
             if ready is not None and (ready < LOW_READINESS or (ready < POOR_READINESS and tired)):
                 reason = f'Your readiness is {ready} of 100. {why[0]}.' if why else f'Your readiness is {ready} of 100.'
+            elif hard:
+                reason = hard[1]
             elif tired:
                 reason = f"Your form is {form['form']:+.0f}: your load of the last 7 days is much higher than usual."
             else:
                 continue
-            to = _free_day(rows, today + timedelta(days=1), 4, w['id']) if w['important'] else None
+            to = _free_day(rows, max(today + timedelta(days=1), rested), 4, w['id']) if w['important'] else None
             out.append({'id': w['id'], 'title': w['title'], 'reason': reason, 'action': 'move' if to else 'ease', 'to': to,
                         'text': 'Move this workout to a day with more time to recover.' if to else 'Do an easy session today.'})
-        elif w['status'] == 'missed' and w['important'] and not w['was']:
-            to = _free_day(rows, today, 5, w['id'])
+        elif w['status'] == 'missed' and w['important'] and fresh and not (pause and w['planId'] == p['id']):
+            to = _free_day(rows, max(today, rested) if w['hard'] else today, 5, w['id'])
             if to:
                 out.append({'id': w['id'], 'title': w['title'], 'action': 'move', 'to': to, 'reason': 'You did not do this important workout.',
                             'text': 'Move it to the next day that has space for it.'})
     return out
 
 
-def accept(db, rider_id, wid, action, form=None, th=None):
-    """Make the change that suggestions() offers for a workout now. ValueError when it offers none any more. Does not commit."""
+def accept(db, rider_id, wid, action, form=None, th=None, auto=False):
+    """Make the change that suggestions() offers for a workout now, and return the suggestion. auto: not the athlete but Headwind did
+    (services/training_auto.py). 'rebuild' queues the AI's work. ValueError when it offers none any more. Does not commit."""
     s = next((s for s in suggestions(db, rider_id, th, form) if s['id'] == wid and s['action'] == action), None)
     if s is None:
         raise ValueError('This suggestion is no longer applicable.')
+    if action == 'rebuild':
+        p = next(iter(plans(db, rider_id, 'active')))
+        pause = training_break(db, rider_id, p)
+        if queue(db, rider_id, what='rebuild', plan=p['id'], since=pause['since'], until=pause['until'], auto=auto) is None:
+            raise ValueError('The AI writes a plan now. Try again in some minutes.')
+        return s
+
+    def before(r):
+        return json.dumps({'day': r['day'], 'title': r['title'], 'steps': json.loads(r['steps']), 'important': r['important'], 'action': action,
+                           'to': s['to'], 'at': tz.today().isoformat(), 'auto': auto})
+    if action == 'more':
+        for w in _more(db, rider_id, next(iter(plans(db, rider_id, 'active'))), th, form)[1]:
+            db.execute('UPDATE PlannedWorkout SET steps=?, was=?, changed=? WHERE id=?',
+                       [json.dumps(longer(w['steps'])), before(get(db, rider_id, w['id'])), s['reason'], w['id']])
+        return s
     r = get(db, rider_id, wid)
-    was = json.dumps({'day': r['day'], 'title': r['title'], 'steps': json.loads(r['steps']), 'important': r['important']})
+    was = before(r)
     if action == 'move':
         db.execute('UPDATE PlannedWorkout SET day=?, was=?, changed=? WHERE id=?', [s['to'], was, s['reason'], wid])
     else:
         db.execute('UPDATE PlannedWorkout SET title=?, steps=?, important=0, was=?, changed=? WHERE id=?',
                    [f"Easy instead of {r['title']}"[:80], json.dumps(easier(json.loads(r['steps']))), was, s['reason'], wid])
+    return s
 
 
 def undo(db, rider_id, wid):
-    """Put an accepted suggestion back as it was. Does not commit."""
+    """Put an accepted suggestion back as it was. After an automatic one, Headwind leaves that workout alone (keep). Does not commit."""
     r = get(db, rider_id, wid)
     if r and r['was']:
         w = json.loads(r['was'])
-        db.execute('UPDATE PlannedWorkout SET day=?, title=?, steps=?, important=?, was=NULL, changed=NULL WHERE id=?',
-                   [w['day'], w['title'], json.dumps(w['steps']), w['important'], wid])
+        db.execute('UPDATE PlannedWorkout SET day=?, title=?, steps=?, important=?, was=NULL, changed=NULL, keep=MAX(keep, ?) WHERE id=?',
+                   [w['day'], w['title'], json.dumps(w['steps']), w['important'], bool(w.get('auto')), wid])
 
 
 # ── Built by the AI ─────────────────────────────────────────────────────────
@@ -725,7 +907,8 @@ def _wants(goal, options, first, last, end):
 
 
 def queue(db, rider_id, **args):
-    """Queue one thing for the AI to write: draft (goal, options), revise (plan, words) or extend (plan). None while one is under way."""
+    """Queue one thing for the AI to write: draft (goal, options), revise (plan, words), extend (plan) or
+    rebuild (plan, since, until, auto). None while one is under way."""
     return jobs.enqueue(db, JOB, {'riderId': rider_id, **args})
 
 
@@ -741,7 +924,7 @@ def _run(job):
             if chat is None:
                 raise ValueError(missing_key_message('to get a training plan'))
             training_load.fill(db, args['riderId'])
-            pid = {'draft': _draft, 'revise': _revise, 'extend': _extend}[args['what']](db, chat, args)
+            pid = {'draft': _draft, 'revise': _revise, 'extend': _extend, 'rebuild': _rebuild}[args['what']](db, chat, args)
             t.result = 'The AI wrote the workouts.'
         jobs.progress(db, job['id'], plan=pid)
     except (ValueError, AIError, AIDeclined) as e:         # words for the page; anything else is a bug, and the worker logs it
@@ -798,6 +981,11 @@ def _revise(db, chat, args):
     return pid
 
 
+def _went(rows):
+    return '\n'.join(f"  {w['day']} {w['title']} ({w['sport']}, {w['secs'] // 60} min planned): {w['status']}"
+                     + (f", {w['activity']['secs'] // 60} min done" if w['activity'] else '') for w in rows[-40:])
+
+
 def _extend(db, chat, args):
     """The next BLOCK_WEEKS weeks of an active plan, from its outline and how the last ones went."""
     rid, p = args['riderId'], plan(db, args['riderId'], args['plan'])
@@ -809,12 +997,86 @@ def _extend(db, chat, args):
     if first > end:
         raise ValueError('The plan already has all its workouts.')
     last = min(end, first + timedelta(days=7 * BLOCK_WEEKS - 1))
-    went = '\n'.join(f"  {w['day']} {w['title']} ({w['sport']}, {w['secs'] // 60} min planned): {w['status']}"
-                     + (f", {w['activity']['secs'] // 60} min done" if w['activity'] else '') for w in rows[-40:])
     prompt = (f"{_history(db, rid)}\n\n{_wants(p['goalText'], p['options'], first, last, end)}\n\nThe outline of the plan: {json.dumps(p['weeks'])}\n"
-              f'How the last workouts went:\n{went}\n\nContinue the plan from there, for what the athlete really did. Send "workouts" only.')
+              f'How the last workouts went:\n{_went(rows)}\n\nContinue the plan from there, for what the athlete really did. Send "workouts" only.')
     items = _ask(chat, prompt, lambda g: _check(g, p['options'], first, last, end, False))[4]
     for w in items:
         add(db, rid, w, p['id'])
     db.commit()
     return p['id']
+
+
+_KEPT = ('id', 'day', 'sport', 'title', 'why', 'steps', 'important', 'skipped', 'was', 'changed', 'keep')     # of a workout that is replaced
+
+
+def _replace(db, rider_id, pid, first):
+    """Take the plan's workouts from a day on off the calendar, and return them. One with a recording stays."""
+    where, args = 'planId=? AND riderId=? AND day>=? AND activityId IS NULL', [pid, rider_id, first]
+    rows = [dict(r) for r in db.execute(f"SELECT {', '.join(_KEPT)} FROM PlannedWorkout WHERE {where} ORDER BY day, id", args)]
+    db.execute(f'DELETE FROM PlannedWorkout WHERE {where}', args)
+    return rows
+
+
+def _rebuild(db, chat, args):
+    """The rest of an active plan written again after a break in training: a new outline and new workouts from tomorrow. What they replace is
+    kept in TrainingPlan.was, for undo_rebuild."""
+    def current():
+        p = plan(db, rid, args['plan'])
+        if not p or p['state'] != 'active':
+            raise ValueError('This plan is not active.')
+        return p
+    rid, first = args['riderId'], tz.today() + timedelta(days=1)
+    p = current()
+    end = date.fromisoformat(p['endDate'])
+    if first > end:
+        raise ValueError('The plan has no days left.')
+    last = min(end, first + timedelta(days=7 * BLOCK_WEEKS - 1))
+    past = workouts(db, rid, p['startDate'], tz.today().isoformat(), plan_id=p['id'])
+
+    def check(got):
+        out = _check(got, p['options'], first, last, end, True)
+        for i, w in enumerate(out[4], 1):
+            if date.fromisoformat(w['day']) < first + timedelta(days=EASY_DAYS) and estimate(w['steps'], w['sport'])['hard']:
+                raise ValueError(f"Workout {i}: {w['day']} is in the first {EASY_DAYS} days after the break, which must be easy.")
+        return out
+    prompt = (f"{_history(db, rid)}\n\n{_wants(p['goalText'], p['options'], first, last, end)}\n\nThe outline of the plan until now: {json.dumps(p['weeks'])}\n"
+              f"How the last workouts went:\n{_went(past)}\n\nThe athlete did no training from {args['since']} to {args['until']}, possibly because of "
+              f'illness. Write the remaining part of the plan again. Start with easy, short sessions: no hard session in the first {EASY_DAYS} days, and '
+              'approximately half of the usual load in the first week. Then increase the load slowly. Do not try to do the missed work again. '
+              'Keep the goals and their dates. If a goal is no longer realistic, say so in "summary". Send the full JSON object, with the weeks from '
+              f'{first}.')
+    _, summary, _, weeks, items = _ask(chat, prompt, check)
+    p = current()                                          # the AI took minutes: the athlete can have changed something
+    was = {'since': args['since'], 'until': args['until'], 'at': tz.today().isoformat(), 'from': first.isoformat(), 'weeks': p['weeks'],
+           'summary': p['options'].get('summary'), 'workouts': _replace(db, rid, p['id'], first.isoformat())}
+    for w in items:
+        add(db, rid, w, p['id'])
+    db.execute('UPDATE TrainingPlan SET weeks=?, options=?, was=? WHERE id=?',
+               [json.dumps([w for w in p['weeks'] if w['start'] < first.isoformat()] + weeks), json.dumps({**p['options'], 'summary': summary}), json.dumps(was), p['id']])
+    db.commit()
+    if args.get('auto'):
+        from services import news
+        news.tell(db, 'training', f"{p['name']}: new workouts from {_date(first.isoformat())}",
+                  f"You did no training from {_date(args['since'])} to {_date(args['until'])}, so the AI wrote the remaining workouts again. "
+                  'On the page of the plan, you can go back to the workouts from before.', f"/training/plan/{p['id']}", rid)
+        db.commit()
+    return p['id']
+
+
+def can_undo_rebuild(p):
+    """Whether any workout that the AI replaced is still to come."""
+    tomorrow = (tz.today() + timedelta(days=1)).isoformat()
+    return bool(p['state'] == 'active' and p['was'] and any(w['day'] >= tomorrow for w in p['was'].get('workouts', [])))
+
+
+def undo_rebuild(db, rider_id, p):
+    """Put back the workouts to come that the AI replaced, and the outline. Headwind does not suggest it again for that break. Does not commit."""
+    if not can_undo_rebuild(p):
+        return
+    was, cut = p['was'], (tz.today() + timedelta(days=1)).isoformat()
+    _replace(db, rider_id, p['id'], cut)
+    for w in was['workouts']:
+        if w['day'] >= cut:
+            db.execute(f"INSERT INTO PlannedWorkout (riderId, planId, {', '.join(_KEPT)}) VALUES (?, ?{', ?' * len(_KEPT)})", [rider_id, p['id'], *(w[k] for k in _KEPT)])
+    db.execute('UPDATE TrainingPlan SET weeks=?, options=?, was=? WHERE id=?',
+               [json.dumps(was['weeks']), json.dumps({**p['options'], 'summary': was['summary']}), json.dumps({'since': was['since'], 'at': was['at'], 'undone': True}), p['id']])

@@ -39,6 +39,11 @@
     </form>
   </details>
   {% endfor %}{% endif %}
+  {% if restore and not job %}
+  <form class="mt-3" method="POST" action="{{ url_for('training.change_plan', pid=plan.id, what='restore') }}" data-confirm="Go back to the workouts of {{ plan.name }} from before the break? The new workouts leave the calendar. Your activities stay. You cannot undo this.">
+    <p class="m-0 mb-2">On {{ plan.was.at | fmt_date }}, the AI wrote the remaining workouts again, because you did no training from {{ plan.was.since | fmt_date }} to {{ plan.was.until | fmt_date }}.</p>
+    <button class="btn btn-secondary btn-sm" type="submit">Go back to the workouts from before</button></form>
+  {% endif %}
   {% if more and not job %}
   <form class="mt-3" method="POST" action="{{ url_for('training.change_plan', pid=plan.id, what='extend') }}" data-busy="Sending…"><button class="btn btn-secondary btn-sm" type="submit">Write the next weeks</button>
     <p class="hint m-0 mt-1">The AI writes the next weeks from the outline and from the results of your last workouts.</p></form>

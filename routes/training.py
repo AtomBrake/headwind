@@ -4,10 +4,10 @@ import calendar
 import json
 from datetime import date, datetime, timedelta, timezone
 
-from flask import Blueprint, abort, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
 
 from database import get_db
-from services import jobs, periods, plan_progress, sports, training_load, training_plan, tz, units, whose
+from services import jobs, periods, plan_progress, sports, training_auto, training_load, training_plan, tz, units, whose
 from services import streams as activity_streams
 
 bp = Blueprint('training', __name__, url_prefix='/training')
@@ -59,6 +59,7 @@ def _month(text):
 
 @bp.route('')
 def index():
+    from services.ai import get_chat, missing_key_message
     db, rid, today = get_db(), _me(), tz.today()
     first = _month(request.args.get('month', ''))
     week_start = periods.for_request().week_start
@@ -81,14 +82,27 @@ def index():
         totals.append({'planned': sum(w['load'] for w in planned if w['day'] in ds and not w['skipped']),
                        'done': round(sum(r['load'] for r in rows or [] if r['day'] in ds))})
     active = next(iter(training_plan.plans(db, rid, 'active')), None)
-    job, _ = _writing(db, rid)
+    job, failed = _writing(db, rid)
     return render_template('training.html', weeks=weeks, totals=totals, on=on, first=first, today=today, loads=loads,
                            before=(first - timedelta(days=1)).strftime('%Y-%m'), after=(first + timedelta(days=31)).strftime('%Y-%m'),
                            day_names=[periods.DAY_NAMES[(week_start + n) % 7] for n in range(7)], pending=rows is None,
                            suggestions=training_plan.suggestions(db, rid, th, days[-1] if days else None), form=days[-1] if days else None,
                            form_words=training_load.form_words(days[-1]) if days else None, plan=active,
                            progress=training_plan.progress(db, rid, active, th) if active else None,
-                           draft=next(iter(training_plan.plans(db, rid, 'draft')), None), job=job, error=request.args.get('error'))
+                           draft=next(iter(training_plan.plans(db, rid, 'draft')), None), job=job, error=request.args.get('error') or failed,
+                           auto=training_auto.settings(db), no_ai=missing_key_message('to get a training plan') if get_chat() is None else None)
+
+
+@bp.route('/automatic', methods=['POST'])
+def save_automatic():
+    """The Automatic changes card: which changes Headwind makes without a question."""
+    db = get_db()
+    _me()
+    training_auto.save(db, rules='rules' in request.form, ai='ai' in request.form)
+    db.commit()
+    training_auto.WAKE.set()
+    flash('Saved.', 'success')
+    return redirect(url_for('training.index') + '#automatic')
 
 
 @bp.route('/suggestion', methods=['POST'])
@@ -248,13 +262,13 @@ def plan(pid):
     weeks = [{'start': (first + timedelta(days=7 * n)).isoformat(), 'outline': outline.get(n), 'workouts': blocks.get(n, [])} for n in range(count)]
     job, error = _writing(db, rid)
     planned_to = max((w['day'] for w in rows), default=p['startDate'])
-    return render_template('training_plan.html', plan=p, figures=[plan_progress.as_typed(g) for g in p['goals']], units=units.spec(), sport_tree=sports.tree(), weeks=weeks, job=job, error=request.args.get('error') or error,
+    return render_template('training_plan.html', plan=p, restore=training_plan.can_undo_rebuild(p), figures=[plan_progress.as_typed(g) for g in p['goals']], units=units.spec(), sport_tree=sports.tree(), weeks=weeks, job=job, error=request.args.get('error') or error,
                            progress=training_plan.progress(db, rid, p, th) if p['state'] != 'draft' else None,
                            active=next(iter(training_plan.plans(db, rid, 'active')), None),
                            more=p['state'] == 'active' and date.fromisoformat(planned_to) + timedelta(days=7) < date.fromisoformat(p['endDate']))
 
 
-@bp.route('/plan/<int:pid>/<any(use, end, delete, revise, extend):what>', methods=['POST'])
+@bp.route('/plan/<int:pid>/<any(use, end, delete, revise, extend, restore):what>', methods=['POST'])
 def change_plan(pid, what):
     db, rid = get_db(), _me()
     p = _plan(db, rid, pid)
@@ -269,6 +283,10 @@ def change_plan(pid, what):
         return redirect(url_for('training.plan', pid=pid))
     if what == 'use' and p['state'] == 'draft':
         training_plan.use(db, rid, pid)
+    elif what == 'restore':
+        training_plan.undo_rebuild(db, rid, p)
+        db.commit()
+        return redirect(url_for('training.plan', pid=pid))
     elif what == 'end':
         training_plan.end(db, rid, pid)
     elif what == 'delete':

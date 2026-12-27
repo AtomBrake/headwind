@@ -15,7 +15,7 @@ EVENT = {'kind': 'event', 'text': 'The race', 'date': None, 'target_kg': None}
 
 def plan(db, *goals, start=-60, state='active'):
     pid = db.execute('INSERT INTO TrainingPlan (riderId, name, goalText, options, goals, weeks, state, startDate, endDate) VALUES (1,?,?,?,?,?,?,?,?)',
-                     ['Spring plan', 'x', '{}', json.dumps([{**EVENT, **g} for g in goals]), '[]', state, day(start), day(40)]).lastrowid
+                     ['Spring plan', 'x', '{"sports": ["Run", "Ride"], "days": [0, 1, 2, 3, 4, 5, 6], "hours": 6, "weeks": 8}', json.dumps([{**EVENT, **g} for g in goals]), '[]', state, day(start), day(40)]).lastrowid
     db.commit()
     return pid
 

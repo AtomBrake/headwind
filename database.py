@@ -2029,6 +2029,16 @@ def _step_78(db):
             db.execute(f'ALTER TABLE {table} ADD COLUMN {col} {kind}')
 
 
+def _step_79(db):
+    """Training plans that change themselves (services/training_auto.py): Settings.trainingAuto and trainingAutoAi, its two switches, both off;
+    TrainingPlan.was, the workouts that a new version from the AI replaced; and PlannedWorkout.keep, 1 after the athlete undid an automatic
+    change. An older Headwind ignores them."""
+    for table, col, kind in (('Settings', 'trainingAuto', 'INTEGER DEFAULT 0'), ('Settings', 'trainingAutoAi', 'INTEGER DEFAULT 0'),
+                             ('TrainingPlan', 'was', 'TEXT'), ('PlannedWorkout', 'keep', 'INTEGER NOT NULL DEFAULT 0')):
+        if col not in {r[1] for r in db.execute(f'PRAGMA table_info({table})').fetchall()}:
+            db.execute(f'ALTER TABLE {table} ADD COLUMN {col} {kind}')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2152,6 +2162,7 @@ STEPS = (
     (_step_76, False),
     (_step_77, False),
     (_step_78, False),
+    (_step_79, False),
 )
 LATEST = len(STEPS)
 

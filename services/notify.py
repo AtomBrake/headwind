@@ -2,7 +2,8 @@
 or a server of your own, and an access token for a server whose topics need one (Settings.ntfyUrl, Settings.ntfyToken, which is sealed by
 services/vault.py). What's sent: gear alerts, goals reached, a friend overtaking you, a trail finished (services/goal_news.py), a change
 suggested to a challenge started here (services/suggestions.py), an invitation from a friend in a challenge and someone they invited waiting to
-join ours (services/challenge_invites.py), a segment race's new leaders (services/segment_race.py), a backup or
+join ours (services/challenge_invites.py), a segment race's new leaders (services/segment_race.py), an automatic change to a training plan
+(services/training_auto.py), a backup or
 troubleshooting copy ready (services/downloads.py) and the AI coach's notes on a new activity (services/auto_analyse.py). The demo sends
 nothing."""
 import base64

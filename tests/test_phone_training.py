@@ -47,6 +47,7 @@ def test_two_weeks_with_the_steps_in_sequence_and_the_targets_in_watts(phone, pl
     plan(rider=2)
     got = _get(phone)
     assert [w['title'] for w in got['weeks']] == ['This week', 'Next week'] and list(_workouts(got)) == [wid]
+    assert [w['other'] for w in got['weeks']] == [None, None]
     assert got['pending'] is False and got['plan'] is None
     w = _workouts(got)[wid]
     assert w['status'] == 'today' and w['status_text'] == 'Today' and w['hard']

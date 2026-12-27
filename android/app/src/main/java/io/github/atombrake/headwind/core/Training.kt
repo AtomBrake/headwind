@@ -94,6 +94,8 @@ data class TrainingPage(
     @Serializable data class Week(
         val start: String, val end: String, val title: String, val plannedLoad: Double, val doneLoad: Double? = null,
         val workouts: List<PlannedWorkout> = emptyList(),
+        /** A sentence about the training that was not planned, in this week only. From api 36. */
+        val other: String? = null,
     )
 
     val workouts: List<PlannedWorkout> get() = weeks.flatMap { it.workouts }

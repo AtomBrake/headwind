@@ -21,7 +21,8 @@ def figures(db, rid):
 
 def page(db, rid):
     """{pending, form, plan, suggestions, weeks}. pending is True while Headwind makes the load of past activities: then form is None, and the
-    targets are shares of a threshold. weeks: this one and the next, [{start, end, title, planned_load, done_load, workouts: [workout()]}]."""
+    targets are shares of a threshold. weeks: this one and the next, [{start, end, title, planned_load, done_load, other, workouts: [workout()]}].
+    other: a sentence about the training of this week that was not planned, or None."""
     rows, th, form = figures(db, rid)
     today = tz.today()
     first = today - timedelta(days=(today.weekday() - periods.for_request().week_start) % 7)
@@ -34,7 +35,8 @@ def page(db, rid):
         mine = [w for w in planned if a <= w['day'] <= b]
         weeks.append({'start': a, 'end': b, 'title': ('This week', 'Next week')[n], 'workouts': [workout(w, th) for w in mine],
                       'planned_load': sum(w['load'] for w in mine if not w['skipped']),
-                      'done_load': round(sum(r['load'] for r in rows if a <= r['day'] <= b)) if rows is not None else None})
+                      'done_load': round(sum(r['load'] for r in rows if a <= r['day'] <= b)) if rows is not None else None,
+                      'other': training_plan.other_training(db, rid) if n == 0 else None})
     active = next(iter(training_plan.plans(db, rid, 'active')), None)
     how = training_plan.progress(db, rid, active, th) if active else None
     return {'pending': rows is None, 'today': today.isoformat(), 'weeks': weeks,

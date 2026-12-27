@@ -621,7 +621,27 @@ Each badge has a link to the activity that got it. Indoor rides and runs count f
 - The AI gets the distance and the targets from your words. To add or correct them, open the plan and select **Distance and target time** or **Targets**.
 - The card on the dashboard also has your next workouts. It shows if you have an active plan, or a workout in the next 7 days.
 
-**Suggestions.** Headwind can suggest a change at the top of the calendar. It does this for a difficult workout of today, if your readiness is low or your fatigue is high. It also does this for an important workout that you missed. Each suggestion shows its reason. Nothing changes until you accept it, and the page of the workout has **Undo the change**. These suggestions use fixed rules, and send nothing to an AI.
+**Suggestions.** Headwind can suggest a change at the top of the calendar. It does this for a difficult workout of today, if your readiness is low, your fatigue is high, or you did hard training yesterday or today that was not in the plan. It also does this for an important workout that you missed. Each suggestion shows its reason. If you adapt well to your plan, Headwind suggests more load. Nothing changes until you accept it, and the page of the workout has **Undo the change**. These suggestions use fixed rules, and send nothing to an AI.
+
+- **More load** makes the steady parts of your workouts of the next 7 days approximately 10% longer. Repeats, hard workouts and strength exercises do not change.
+- You get this suggestion a maximum of one time in two weeks. You must do a minimum of 90% of the workouts of the last two weeks, and not be tired.
+- You do not get it if an event is less than two weeks away, or if the plan has an easy week next. The workouts stay below the hours that you set for the plan.
+
+**Training in other sports.** Your plan takes all your sports into account. For example, you have a plan for running, and you do a hard mountain bike ride. If you have a hard run on the next day, Headwind suggests that you move it or make it easier. Training is hard in one of these conditions:
+
+- Its load is 40 or more, and its intensity is approximately 85% of your threshold or more. Headwind must know your power, your heart rate or the pace of a run for this.
+- The load of the day is 100 or more, and also 2.5 times your usual day or more.
+
+A planned workout that you do as planned does not cause this suggestion. The plan also shows your other training of this week, with its load. The iPhone and Android apps show it above the workouts of the week.
+
+**After a break.** If you do no training for a week or more, for example because you are ill, Headwind suggests that the AI writes the remaining workouts again. It looks only at the sports of your plan. The new workouts start easy, and the name and the goals of the plan stay. **Go back to the workouts from before** on the page of the plan puts the old workouts back.
+
+**Automatic changes.** Headwind can make these changes without a question. The two settings are below the calendar on the **Training** page, and are off at first:
+
+- **Change workouts** makes the changes from the fixed rules. If the workouts of today change, or your plan gets more load, you get a [notification](#notifications).
+- **Write the plan again after a break** starts the AI after your first activity after the break. It sends the same data as a new plan, and your AI provider can charge you for it. Headwind tries this one time for each break.
+
+Headwind makes no automatic changes before 05:00. If you undo an automatic change, Headwind does not change that workout again. If an activity arrives late, a workout that Headwind moved goes back to its day.
 
 **On the page of an activity.** The Training card shows the load, normalised power, intensity and the time in each zone. If the activity was a planned workout, the card shows how much of each step was in its target. If there are three or more similar efforts and no laps of your own, Headwind lists them as intervals.
 
@@ -1163,6 +1183,7 @@ Notifications go through the companion app of Home Assistant or through [ntfy](h
 - A friend invites you to the challenge of a different person.
 - A person whom a friend invited asks to join your challenge.
 - A person finishes a trail.
+- Headwind changes the workouts of today, adds load to your plan, or gets new workouts from the AI, if you turned on [automatic changes](#training-in-detail).
 
 Home Assistant also gets each synced activity. ntfy also gets the new leaders of a segment race, a backup that is ready, and the notes of the AI coach on a new activity ([Notifications](INTEGRATIONS.md#notifications)).
 
@@ -1173,8 +1194,9 @@ The notices bar and the dashboard show what happened for 7 days, or until you op
 - A friend got ahead of you in a total challenge or a trail challenge.
 - A person finished a trail.
 - A segment race has a new leader.
+- Headwind changed your training plan automatically.
 
-The News page keeps the last 90 days, with the newest first. The dashboard has a link to it. News that you did not see has the mark **New**. While Goals or Challenges is off, Headwind keeps no news for it.
+The News page keeps the last 90 days, with the newest first. The dashboard has a link to it. News that you did not see has the mark **New**. While Goals, Challenges or Training is off, Headwind keeps no news for it.
 
 ## Running it
 
