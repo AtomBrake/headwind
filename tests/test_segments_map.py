@@ -5,7 +5,7 @@ import re
 
 from services import segment_sources
 from tests.test_goals import client      # noqa: F401  (fixture: the whole app, signed in, rider Tom)
-from tests.test_segment_race import add_segment, in_app
+from tests.test_segment_race import add_ride, add_segment, in_app, up
 
 
 def friend(client, fid, name):
@@ -81,3 +81,26 @@ def test_only_friends_segments_listed_has_no_mine_box(client):
 def test_no_segments_no_map(client):
     page = client.get('/segments').get_data(as_text=True)
     assert 'No segments yet' in page and 'id="segmentsMap"' not in page
+
+
+def test_a_segment_only_a_friend_has_done_is_listed_with_none_of_their_numbers_as_ours(client):
+    """It was left out of the table, and so off the map, as soon as a friend's activity had a time on it and none of ours did."""
+    hill = in_app(client, add_segment)
+    friend(client, 7, 'Sam')
+    in_app(client, lambda d: d.execute("INSERT INTO Rider (id, name) VALUES (70, 'Sam')"))
+    in_app(client, lambda d: d.execute('UPDATE Friend SET riderId=70 WHERE id=7'))
+    source(client, 7, hill, 31)
+
+    def cells():
+        page = client.get('/segments').get_data(as_text=True)
+        assert row_whose(page) == {hill: 'me f7'}
+        nums = [re.sub(r'<[^>]*>', '', c).strip() for c in re.findall(r'<td class="num"[^>]*>(.*?)</td>', page, re.S)]
+        return nums[0], nums[1], 'PR set' in page                        # best time, efforts, and the line under the name
+
+    assert cells() == ('—', '0', False)
+    in_app(client, lambda d: add_ride(d, 'f7_r1', '2026-05-01', up(6), rider=70))
+    assert in_app(client, lambda d: d.execute('SELECT COUNT(*) FROM SegmentEffort').fetchone()[0]) == 1
+    assert cells() == ('—', '0', False)
+    in_app(client, lambda d: add_ride(d, 'r1', '2026-05-02', up(5)))
+    best, n, pr = cells()
+    assert best != '—' and n == '1' and pr
