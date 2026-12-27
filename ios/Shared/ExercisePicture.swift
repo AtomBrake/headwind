@@ -35,6 +35,9 @@ struct ExercisePicture: Codable, Sendable, Equatable {
         return min(max(0, highest - 8), height / 2)
     }
 
+    /// The width against the height of the part that is drawn.
+    var aspect: Double { width / (height - top) }
+
     /// All of it at this moment, in the sequence to draw.
     func at(ms: Double) -> [Still] {
         guard !frames.isEmpty else { return still }
@@ -108,7 +111,7 @@ struct ExerciseFigure: View {
                 for line in picture.at(ms: still ? 0 : max(0, context.date.timeIntervalSince(start) * 1000)) { draw(line, in: canvas) }
             }
         }
-        .aspectRatio(picture.width / (picture.height - top), contentMode: .fit)
+        .aspectRatio(picture.aspect, contentMode: .fit)
         .accessibilityElement()
         .accessibilityLabel("Picture of the exercise \(name)")
         .accessibilityIdentifier("exercise-picture")
