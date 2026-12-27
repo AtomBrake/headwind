@@ -39,6 +39,9 @@
   <details class="more-menu">
     <summary class="btn btn-secondary" title="More" aria-label="More actions">⋯</summary>
     <div class="more-menu-list">
+      {% if feature('planner') and not demo_mode and family in ('ride', 'foot') %}
+      <a href="{{ url_for('route_builder.index', segment=seg.id) }}">Plan a route</a>
+      {% endif %}
       {% if mine %}
       <form method="POST" action="{{ url_for('segments.set_sport', sid=seg.id) }}" class="seg-sport"
             data-confirm="Change the sport of this segment? Headwind finds its efforts again, from the activities of the new sport."

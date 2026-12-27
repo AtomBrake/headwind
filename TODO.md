@@ -394,19 +394,8 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] **The planner in the iPhone and Android apps**, on the same server functions behind `/api/v1`. The apps can follow a planned route now, but they cannot make one.
   - [ ] **A profile for each sport.** The sport changes only the time. A gravel ride has the same route as a road ride or a mountain bike ride. A run has the same route as a walk. A road run could prefer parks and paths along rivers, and a trail run could prefer unpaved paths. Kayaks and open water stay drawn by hand.
   - [ ] **The planner in the demo.** The demo has no BRouter, so its sidebar does not show the planner (`templates/base.html`, `services/demo.py`).
-  - [ ] **Two requests to BRouter at the same time.** BRouter finds one route at a time (`MAXTHREADS` is 1 in its image). A new request stops an older one after 2 seconds. `_ask` in `services/route_planner.py` then says that there is no way between the waypoints, which is not true. `_lock` works in one process only, so two web workers or two Headwinds can cause this. Ask again when BRouter replies "operation killed".
   - [ ] **Two downloads of the same map at the same time.** `_download` in `services/route_planner.py` always writes to `<square>.part`. If two Headwinds share the map files, one download can fail. Give each download its own file name.
   - [ ] Add the planner to `scripts/screenshots.py`, which must then start BRouter. `docs/screenshots/route-planner.jpg` was made by hand.
-
-- [ ] **Plan a route through a list of segments** (Tom, 2026-12-27). The athlete selects segments and a start point. The planner finds the best sequence to do all of them in one activity. It keeps the direction of each segment.
-  - **For which sports:** it is the same for rides, runs and walks. The planner already routes by bike and on foot. Offer only the segments of the sport (`segments.family`). Water sports have no BRouter, thus their segments can only be joined with straight lines.
-  - **What is there now:** `route_planner.plan` joins waypoints in the sequence that the athlete clicked. Nothing changes the sequence, and a leg cannot follow a given line.
-  - [ ] **Select the segments** on the map of the planner or from the Segments page, then the start point. Let the athlete select if the route ends at the start point or at the last segment.
-  - [ ] **Find the sequence.** The distance from the end of A to the start of B is different from B to A, because each segment has one direction. For a small number of segments, calculate the best sequence exactly. For more, use an approximate method and set a limit. BRouter is slow for each pair, so use straight distances first and ask BRouter only for the good candidates. Do it as a job in the worker.
-  - [ ] **Use the line of the segment** (`Segment.polyline`) for its part of the route, and BRouter only between segments. If BRouter gets only the start and the end, it can select a different road. A segment without a line cannot be used until it has one (`segments.recover_polyline`).
-  - [ ] **Show the result:** the sequence, the total distance and climb, and the part between segments. Let the athlete change the sequence by hand. Show a segment that the athlete may not use by bike or on foot (`services/path_rules.py`), and do not leave it out silently.
-  - [ ] Decide what "best" is: the shortest distance, or the least climb between segments. Start with the distance.
-  - [ ] Think about segments that overlap, or that are part of a longer one.
 
 - [ ] **Trails from Trailforks as segments** (Tom, 2026-12-27). It is for each sport that uses trails: mountain bike rides, trail runs and hikes.
   - **What Trailforks permits** (read 2026-12-27, trailforks.com/about/api and /about/data, and its help page on downloads; examine them again before you build):
