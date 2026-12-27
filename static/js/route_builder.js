@@ -52,7 +52,7 @@ function hereError(text) {                  // on the map, because the panel is 
 }
 
 // ── State ─────────────────────────────────────────────────────────
-var waypoints  = [];      // [{lat, lng, straight?}, ...]: where the athlete clicked; straight: a straight line goes to it
+var waypoints  = [];      // [{lat, lng, straight?, seg?}, ...]: where the athlete clicked; straight: a straight line goes to it; seg: route_segments.js
 var markers    = [];      // L.Marker[], one for each
 var legs       = [];      // what the server found between each pair (services/route_planner.plan), or null while it looks
 var lines      = [];      // the layers of the legs
@@ -70,6 +70,7 @@ var needs       = [];     // the map squares BRouter lacks
 var asked       = 0;      // the newest question to the server: an older one's answer is thrown away
 var askTimer    = null;
 var mapTimer    = null;
+var afterMap    = null;   // what to do again when the map is here, in place of replan
 
 function $(id) { return document.getElementById(id); }
 function setText(id, text) { $(id).textContent = text; }
@@ -111,7 +112,7 @@ function setOptions(b, s, sp) {
   drawOptions();
 }
 
-function setBy(v)      { if (v !== by)      { setOptions(v, surface); remember(); touched(); replan(0); } }
+function setBy(v)      { if (v !== by)      { setOptions(v, surface); remember(); touched(); replan(0); if (segmentsOpen()) loadSegments(); } }
 function setSurface(v) { if (v !== surface) { setOptions(by, v);      remember(); touched(); replan(0); } }
 function setSport(el)  { sport = el.value; remember(); touched(); replan(0); }
 
@@ -134,8 +135,9 @@ map.on('click', function(e) {
 });
 map.on('dblclick', function() { clearTimeout(clickTimer); });
 
-function newMarker(wp) {
-  var m = L.marker([wp.lat, wp.lng], { draggable: true, icon: makeIcon('') }).addTo(map);
+function newMarker(wp, i) {                              // i: its place, when the waypoints are there already
+  var fixed = typeof i === 'number' && inSegment(i);      // a segment stays where it is
+  var m = L.marker([wp.lat, wp.lng], { draggable: !fixed, icon: makeIcon('') }).addTo(map);
   m.on('dragstart', function() { map.closePopup(); });
   m.on('drag', function(e) {
     var i = markers.indexOf(m);
@@ -240,13 +242,24 @@ function pullLine(leg, down) {
 
 function removeWaypoint(i) {
   map.closePopup();
+  if (inSegment(i)) {                                 // its start and finish go together
+    var end = waypoints[i].seg != null ? i : i + 1;
+    dropSegment(waypoints[end].seg);
+    delete waypoints[end].seg;
+    takeOut(end);
+    i = end - 1;
+  }
+  takeOut(i);
+  touched();
+  refresh();
+}
+
+function takeOut(i) {
   waypoints.splice(i, 1);
   map.removeLayer(markers.splice(i, 1)[0]);
   if (legs.length) legs.splice(Math.max(0, i - 1), i > 0 && i < waypoints.length ? 2 : 1);
   if (i > 0 && i < waypoints.length) legs.splice(i - 1, 0, null);
   if (waypoints[0]) delete waypoints[0].straight;
-  touched();
-  refresh();
 }
 
 function waypointMenu(m) {
@@ -259,7 +272,7 @@ function waypointMenu(m) {
     b.addEventListener('click', fn);
     box.appendChild(b);
   }
-  if (PAGE.routing && i > 0) {
+  if (PAGE.routing && i > 0 && waypoints[i].seg == null) {
     add(waypoints[i].straight ? 'Follow roads and paths to here' : 'Straight line to here', 'btn-secondary', function() {
       map.closePopup();
       if (waypoints[i].straight) delete waypoints[i].straight; else waypoints[i].straight = true;
@@ -268,7 +281,7 @@ function waypointMenu(m) {
       refresh();
     });
   }
-  add('Remove', 'btn-danger-quiet', function() { removeWaypoint(markers.indexOf(m)); });
+  add(inSegment(i) ? 'Remove the segment' : 'Remove', 'btn-danger-quiet', function() { removeWaypoint(markers.indexOf(m)); });
   L.popup({ closeButton: false, offset: [0, -4] }).setLatLng(m.getLatLng()).setContent(box).openOn(map);
 }
 
@@ -280,6 +293,7 @@ function clearAll() {
   if (waypoints.length && changed && !confirm('Clear this route? You cannot undo this.')) return;
   clearWaypoints();
   stopEditing();
+  segmentsFromRoute();
   refresh();
 }
 
@@ -297,7 +311,7 @@ function placeWaypoints(wps) {
   clearWaypoints();
   waypoints = wps.map(function(w) { return Object.assign({}, w); });
   legs = waypoints.slice(1).map(function() { return null; });
-  markers = waypoints.map(newMarker);
+  markers = waypoints.map(function(w, i) { return newMarker(w, i); });
   refresh();
   if (wps.length) fit(L.latLngBounds(wps.map(function(w) { return [w.lat, w.lng]; })));
 }
@@ -327,13 +341,13 @@ function drawLegs() {
     var leg = legs[i];
     if (!leg) {
       line([waypoints[i], waypoints[i + 1]], { color: cssVar('--accent'), weight: 3, opacity: 0.5, dashArray: '4 8' });
-      grab([waypoints[i], waypoints[i + 1]], i);
+      if (!isSegStart(i)) grab([waypoints[i], waypoints[i + 1]], i);
       continue;
     }
     var pts = leg.points.map(function(p) { return [p[0], p[1]]; });
-    line(pts, leg.error ? { color: cssVar('--danger'), dashArray: '2 10' } : { color: cssVar('--accent'), dashArray: leg.straight ? '1 9' : null });
+    line(pts, leg.error ? { color: cssVar('--danger'), dashArray: '2 10' } : leg.segment ? { color: cssVar(leg.segment.checked || !PAGE.routing ? '--success' : '--c-purple') } : { color: cssVar('--accent'), dashArray: leg.straight ? '1 9' : null });
     leg.spans.forEach(function(s) { line(pts.slice(s[0], s[1] + 1), { color: cssVar(COLOURS[s[2]]) }); });
-    grab(pts, i);
+    if (!isSegStart(i)) grab(pts, i);
   }
 }
 
@@ -359,6 +373,7 @@ function replan(wait) {
         if (mine !== asked) return;
         legs = plan.legs;
         drawPlan(plan);
+        segmentsFromPlan(plan);
         drawLegs();
         settleMarkers();
         buttons(plan.ok);
@@ -366,7 +381,7 @@ function replan(wait) {
       .catch(function(e) {
         if (mine !== asked) return;
         drawPlan(null);
-        if (e.needsMap) { needs = e.needsMap; askForMap(); } else planError(e.message);
+        if (e.needsMap) { needs = e.needsMap; afterMap = null; askForMap(); } else planError(e.message);
       });
   }, wait === undefined ? 250 : wait);
 }
@@ -391,6 +406,10 @@ function drawPlan(plan) {
   setText('statTime', plan && plan.secs && plan.ok ? duration(plan.secs) : '—');
   var out = [];
   function way(cls, m, text) { if (m >= 1) out.push('<div class="way ' + cls + '"><i></i><span><b>' + (m < 100 ? 'Less than ' + km(100) : km(m)) + '</b> ' + text + '</span></div>'); }
+  if (plan) {
+    way('segment', plan.segmentsM, 'on segments.');
+    if (PAGE.routing) way('unclear', plan.uncheckedM, 'on segments where Headwind cannot find a way that you may use. Check before you go.');
+  }
   if (plan && PAGE.routing) {
     var bike = by === 'bike', s = plan.status, k = plan.kinds, f = plan.surfaces;
     way('unclear', s.unclear || 0, 'where the map does not say if you can ' + (bike ? 'cycle' : 'walk') + '. Check before you go.');
@@ -403,7 +422,7 @@ function drawPlan(plan) {
                '% on a hard surface' + (k.ferry ? ', ' + km(k.ferry) + ' by ferry' : '') + '.</p>');
     }
     var bad = plan.legs.filter(function(x) { return x.error; });
-    if (bad.length) planError(bad[0].error + '. Move one of them, or click the second one and select a straight line.');
+    if (bad.length) planError(bad[0].error + (/segment here/.test(bad[0].error) ? '. Remove it from the route.' : '. Move one of them, or click the second one and select a straight line.'));
   }
   $('ways').innerHTML = out.join('');
   drawProfile(plan ? [].concat.apply([], plan.legs.map(function(x) { return x.points; })) : []);
@@ -451,7 +470,7 @@ function followMap(started) {
     if (started) {
       show('needsMap', false);
       if (job && job.state === 'failed') { if (needs.length) askForMap(); planError(job.error); }
-      else { needs = []; replan(0); }
+      else { needs = []; if (afterMap) afterMap(); else replan(0); afterMap = null; }
     }
     var text = d.squares.length ? 'Map: OpenStreetMap, downloaded ' + fmtDate(new Date(d.updated * 1000).toISOString().slice(0, 10)) + ', ' + mb(d.bytes) + '. ' : '';
     $('mapState').textContent = text;
@@ -591,6 +610,7 @@ function loadSaved(id) {
       if (route.plan && PAGE.routing) setOptions(route.plan.by, route.plan.surface, route.sportType);
       // Straight lines when it was saved: they stay straight lines
       placeWaypoints(route.plan ? route.waypoints : route.waypoints.map(function(w) { return Object.assign({}, w, { straight: true }); }));
+      segmentsFromRoute();
       if (route.source === 'planner') startEditing({ id: route.id, name: route.name }); else copyName = route.name;
     });
 }
@@ -599,6 +619,8 @@ function loadSaved(id) {
 // Drawn as one line with its elevation profile; hovering the profile marks the place on the map.
 function showTrack(route) {
   clearWaypoints();
+  segmentsFromRoute();
+  map.removeLayer(segLines);
   replan();
   shown = route;
   var pts = route.track.map(function(p) { return [p[0], p[1]]; });
@@ -626,6 +648,7 @@ function closeTrack() {
   document.getElementById('elevBox').style.display    = 'none';
   show('trackPanel', false);
   show('drawPanel', true);
+  if (segmentsOpen()) segLines.addTo(map);
   shown = null;
 }
 
@@ -730,20 +753,6 @@ function deleteRoute(id) {
       loadSavedRoutes();
     });
 }
-
-// ── Init ──────────────────────────────────────────────────────────
-(function() {
-  try {
-    var last = JSON.parse(localStorage.getItem('planner') || 'null');
-    if (last && PAGE.usual[last.by] && PAGE.usual[last.by][last.surface]) { by = last.by; surface = last.surface; sport = last.sport; }
-  } catch (e) {}
-  drawOptions();
-  replan();
-  loadSavedRoutes();
-  followMap(false);
-  if (PAGE.editRoute) loadSaved(PAGE.editRoute).then(function() { if (shown) editTrack(); }).catch(function() {});
-  else if (PAGE.openRoute) loadSaved(PAGE.openRoute).catch(function() {});
-})();
 
 window.addEventListener('beforeunload', function(e) { if (changed) e.preventDefault(); });
 

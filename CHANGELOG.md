@@ -19,10 +19,17 @@
   - The AI plans for the climbs, the descents and the surface. The page of the plan shows the event, and what the AI found about it.
   - Your server reads only public websites, and nothing in your home network.
 
+- **Plan a route through your segments.** On the **Route planner** page, open **Go through segments**, click where the route starts, and select a maximum of 12 segments. It works for rides, and for runs, walks and hikes.
+  - Do the segments in your own order, or let Headwind find the order with the least distance and climb. The page shows how much shorter that is.
+  - Finish back at the start, or at the end of the last segment.
+  - The route goes through each segment in its own direction. You can change the route between the segments, and save it as any other route.
+  - **Plan a route** is also in the **⋯** menu on the page of a segment.
+
 ### Changed
 - **Clearer instructions for the route planner.** [docs/INSTALL.md](docs/INSTALL.md#route-planner) now shows the lines to add to your Compose file, with a link to the full example. It also tells you how two or more Headwinds on the same machine can use one BRouter.
 
 ### Fixed
+- **The route planner no longer says that there is no way between two waypoints when BRouter is busy.** BRouter stops a slow search when a second request arrives. Headwind now asks again.
 - **The text about the import folder no longer says that Coros and Hammerhead can save their files to a folder.** We found no such function in them. The Import page and `docs/FEATURES.md` now name Wahoo, TrainerRoad and Zwift, with the setting that each one needs.
 
 ## [1.0.0-beta.5] - 2026-12-27
