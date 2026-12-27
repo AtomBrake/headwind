@@ -1,10 +1,13 @@
 {% extends 'base.html' %}
 {% from '_sport_picker.html' import sport_picker %}
+{% from '_training.html' import training_nav with context %}
 
 {% block title %}AI Coach{% endblock %}
+{% block parent %}{% if feature('training') %}<a href="{{ url_for('training.index') }}">Training</a>{% endif %}{% endblock %}
 {% block page_title %}AI Coach{% endblock %}
 
 {% block content %}
+{% if feature('training') %}{{ training_nav('ai_page.index') }}{% endif %}
 <div style="display:flex; flex-direction:column; gap:1.5rem;">
 
   <!-- Coverage stats -->

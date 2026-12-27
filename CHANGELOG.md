@@ -60,6 +60,13 @@
   - **Plan a route** is also in the **⋯** menu on the page of a segment.
 
 ### Changed
+- **The sidebar has a clearer order.** Before, one long list had most of the pages. Now they are in smaller groups, for all sports:
+  - **Activity:** Activities with your favourite sports, Gallery and Gear.
+  - **Progress:** Training, Goals, Challenges and Analytics.
+  - **Maps:** Routes, Segments, Heatmap and Zwift.
+  - **Health:** Recovery, Nutrition, Steps and Weight.
+- **The AI Coach page is now part of Training.** Open **Training** and select **AI Coach**. If you turned off **Training** in Settings but not **AI coach**, the page stays in the sidebar.
+- **The route planner is no longer in the sidebar.** Open **Routes** and select **Plan a route**. If you turned off **Routes** in Settings but not **Route planner**, the planner stays in the sidebar.
 - **Pictures of the new features in the documentation.** The [README](README.md), [Features](docs/FEATURES.md) and [Every page and feature](docs/SCREENSHOTS.md) now show the Workout builder, Training, Zwift and the Gallery. The parts about training have headings, so you can link to them.
 - **The notes of each release start with a short overview.** `### TL;DR` tells you what is new, before the full list. The release script refuses a release without it, or without new pictures ([Releasing](docs/RELEASING.md#before-every-release)).
 - **Clearer instructions for the route planner.** [docs/INSTALL.md](docs/INSTALL.md#route-planner) now shows the lines to add to your Compose file, with a link to the full example. It also tells you how two or more Headwinds on the same machine can use one BRouter.

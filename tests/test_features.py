@@ -212,7 +212,7 @@ def test_gear_is_over_gear_maintenance(app, client):
 
 SIDEBAR = {'nutrition': 'href="/nutrition/"', 'steps': 'href="/nutrition/steps"', 'weight': 'href="/nutrition/weight"',
            'recovery': 'href="/recovery"', 'goals': 'href="/goals"', 'segments': 'href="/segments"', 'routes': 'href="/routes/"',
-           'gear': 'href="/gear/"', 'heatmap': 'href="/heatmap"', 'coach': 'href="/ai"', 'gallery': 'href="/gallery"', 'analytics': 'href="/data"',
+           'gear': 'href="/gear/"', 'heatmap': 'href="/heatmap"', 'gallery': 'href="/gallery"', 'analytics': 'href="/data"',
            'zwift': 'href="/zwift"',
            'training': 'href="/training"', 'challenges': 'href="/challenges"'}
 # What stays with every switch off: a new page in the sidebar gets a switch in features.FEATURES, or a place here
@@ -230,7 +230,7 @@ def test_a_switched_off_feature_leaves_the_sidebar(client):
     for link in SIDEBAR.values():
         assert link not in page, link
     assert '>Health</div>' not in page                 # nothing left under it
-    switch(client, 'nutrition', 'steps')               # Weight on: the heading is back for it
+    switch(client, 'nutrition', 'steps', 'recovery')   # Weight on: the heading is back for it
     page = client.get('/dashboard').get_data(as_text=True)
     assert '>Health</div>' in page and SIDEBAR['weight'] in page and SIDEBAR['nutrition'] not in page
 
@@ -250,6 +250,48 @@ def test_with_analytics_off_the_dashboards_tiles_stay_on_the_dashboard(client):
     page = client.get('/dashboard').get_data(as_text=True)
     assert 'href="/data' not in page and 'Total Time' in page
     assert client.post('/data/scan-efforts').get_json()['feature_off'] == 'analytics'
+
+
+def _side(client, url='/dashboard'):
+    page = client.get(url).get_data(as_text=True)
+    return page[page.index('<nav class="sidebar"'):page.index('</nav>')]
+
+
+def test_the_sidebar_is_in_groups_and_a_group_with_nothing_on_has_no_heading(client):
+    switch(client)
+    assert re.findall(r'nav-section-label">([^<]+)<|href="(/[^"/]+)', _side(client)) == [(h, u) for h, u in (
+        ('', '/dashboard'), ('Activity', ''), ('', '/activities'), ('', '/gallery'), ('', '/gear'),
+        ('Progress', ''), ('', '/training'), ('', '/goals'), ('', '/challenges'), ('', '/data'),
+        ('Maps', ''), ('', '/routes'), ('', '/segments'), ('', '/heatmap'), ('', '/zwift'),
+        ('Health', ''), ('', '/recovery'), ('', '/nutrition'), ('', '/nutrition'), ('', '/nutrition'),
+        ('System', ''), ('', '/athletes'), ('', '/settings'), ('', '/logout'))]
+    switch(client, *features.NAMES)
+    assert re.findall(r'nav-section-label">([^<]+)<', _side(client)) == ['Activity', 'System']
+
+
+def test_the_planner_is_on_the_routes_page_and_in_the_sidebar_only_without_it(client):
+    link = 'href="/planner/"'
+    assert link not in _side(client) and link in client.get('/routes/').get_data(as_text=True)
+    assert re.search(r'href="/routes/"\s+class="nav-item active"', _side(client, '/planner/'))
+    assert '<span class="crumb"><a href="/routes/">Routes</a></span>' in client.get('/planner/').get_data(as_text=True)
+    switch(client, 'routes')
+    assert link in _side(client) and '>Maps</div>' in _side(client)
+    assert '<span class="crumb">' not in client.get('/planner/').get_data(as_text=True)
+    switch(client, 'planner')
+    assert link not in client.get('/routes/').get_data(as_text=True)
+
+
+def test_the_ai_coach_is_a_training_page_and_in_the_sidebar_only_without_training(client):
+    link = 'href="/ai"'
+    pages = ('/training', '/training/builder', '/training/fitness', '/ai')
+    assert link not in _side(client)
+    assert all(link in client.get(u).get_data(as_text=True) for u in pages)
+    assert re.search(r'href="/training"\s+class="nav-item active"', _side(client, '/ai'))
+    switch(client, 'training')
+    page = client.get('/ai').get_data(as_text=True)
+    assert link in _side(client) and 'aria-label="Training pages"' not in page and '<span class="crumb">' not in page
+    switch(client, 'coach')
+    assert not any(link in client.get(u).get_data(as_text=True) for u in pages[:3])
 
 
 def test_saved_routes_dont_need_the_planner(client):

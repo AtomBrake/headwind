@@ -24,17 +24,10 @@
       </div>
     </div>
     <div class="sidebar-nav">
-      <div class="nav-section-label">Overview</div>
       <a href="{{ url_for('dashboard.dashboard') }}"
          class="nav-item {% if request.endpoint == 'dashboard.dashboard' %}active{% endif %}">
         {% include 'icons/_grid.svg' %} Dashboard
       </a>
-      {% if feature('recovery') %}
-      <a href="{{ url_for('garmin_page.index') }}"
-         class="nav-item {% if request.blueprint == 'garmin_page' %}active{% endif %}">
-        {% include 'icons/_heart.svg' %} Recovery
-      </a>
-      {% endif %}
 
       <div class="nav-section-label">Activity</div>
       <a href="{{ url_for('dashboard.activities_page') }}"
@@ -52,10 +45,20 @@
         {% include 'icons/_photo.svg' %} Gallery
       </a>
       {% endif %}
-      {% if feature('analytics') %}
-      <a href="{{ url_for('data.index') }}"
-         class="nav-item {% if request.blueprint == 'data' %}active{% endif %}">
-        {% include 'icons/_bars.svg' %} Analytics
+      {% if feature('gear') %}
+      <a href="{{ url_for('gear.index') }}"
+         class="nav-item {% if request.blueprint == 'gear' %}active{% endif %}">
+        {% include 'icons/_gear.svg' %} Gear
+      </a>
+      {% endif %}
+
+      {% if feature.any('training', 'goals', 'challenges', 'analytics', 'coach') %}
+      <div class="nav-section-label">Progress</div>
+      {% endif %}
+      {% if feature('training') %}
+      <a href="{{ url_for('training.index') }}"
+         class="nav-item {% if request.blueprint in ('training', 'ai_page') %}active{% endif %}">
+        {% include 'icons/_pulse.svg' %} Training
       </a>
       {% endif %}
       {% if feature('goals') %}
@@ -64,16 +67,37 @@
         {% include 'icons/_target.svg' %} Goals
       </a>
       {% endif %}
-      {% if feature('training') %}
-      <a href="{{ url_for('training.index') }}"
-         class="nav-item {% if request.blueprint == 'training' %}active{% endif %}">
-        {% include 'icons/_pulse.svg' %} Training
-      </a>
-      {% endif %}
       {% if feature('challenges') %}
       <a href="{{ url_for('challenges.index') }}"
          class="nav-item {% if request.blueprint == 'challenges' %}active{% endif %}">
         {% include 'icons/_trophy.svg' %} Challenges
+      </a>
+      {% endif %}
+      {% if feature('analytics') %}
+      <a href="{{ url_for('data.index') }}"
+         class="nav-item {% if request.blueprint == 'data' %}active{% endif %}">
+        {% include 'icons/_bars.svg' %} Analytics
+      </a>
+      {% endif %}
+      {% if feature('coach') and not feature('training') %}{# with Training on, it is one of the Training pages (_training.html) #}
+      <a href="{{ url_for('ai_page.index') }}"
+         class="nav-item {% if request.blueprint == 'ai_page' %}active{% endif %}">
+        {% include 'icons/_spark.svg' %} AI Coach
+      </a>
+      {% endif %}
+
+      {% if feature.any('routes', 'segments', 'heatmap', 'zwift') or (feature('planner') and not demo_mode) %}
+      <div class="nav-section-label">Maps</div>
+      {% endif %}
+      {% if feature('routes') %}
+      <a href="{{ url_for('saved_routes.index') }}"
+         class="nav-item {% if request.blueprint in ('saved_routes', 'route_builder') %}active{% endif %}">
+        {% include 'icons/_route.svg' %} Routes
+      </a>
+      {% elif feature('planner') and not demo_mode %}{# the Routes page has the way to the planner, so the planner is here only without it; the demo has no BRouter #}
+      <a href="{{ url_for('route_builder.index') }}"
+         class="nav-item {% if request.blueprint == 'route_builder' %}active{% endif %}">
+        {% include 'icons/_road.svg' %} Route planner
       </a>
       {% endif %}
       {% if feature('segments') %}
@@ -82,10 +106,10 @@
         {% include 'icons/_flag.svg' %} Segments
       </a>
       {% endif %}
-      {% if feature('routes') %}
-      <a href="{{ url_for('saved_routes.index') }}"
-         class="nav-item {% if request.blueprint == 'saved_routes' %}active{% endif %}">
-        {% include 'icons/_route.svg' %} Routes
+      {% if feature('heatmap') %}
+      <a href="{{ url_for('heatmap.index') }}"
+         class="nav-item {% if request.blueprint == 'heatmap' %}active{% endif %}">
+        {% include 'icons/_pin.svg' %} Heatmap
       </a>
       {% endif %}
       {% if feature('zwift') %}
@@ -94,39 +118,21 @@
         {% include 'icons/_screen.svg' %} Zwift
       </a>
       {% endif %}
-      {% if feature('planner') and not demo_mode %}{# the demo has no BRouter to find a route with #}
-      <a href="{{ url_for('route_builder.index') }}"
-         class="nav-item {% if request.blueprint == 'route_builder' %}active{% endif %}">
-        {% include 'icons/_road.svg' %} Route planner
-      </a>
-      {% endif %}
-      {% if feature('gear') %}
-      <a href="{{ url_for('gear.index') }}"
-         class="nav-item {% if request.blueprint == 'gear' %}active{% endif %}">
-        {% include 'icons/_gear.svg' %} Gear
-      </a>
-      {% endif %}
-      {% if feature('heatmap') %}
-      <a href="{{ url_for('heatmap.index') }}"
-         class="nav-item {% if request.blueprint == 'heatmap' %}active{% endif %}">
-        {% include 'icons/_pin.svg' %} Heatmap
-      </a>
-      {% endif %}
       {# Roughness is hidden until it works (it has a feature switch too); its page is still at /roughness.
       <a href="{{ url_for('roughness.index') }}"
          class="nav-item {% if request.blueprint == 'roughness' %}active{% endif %}">
         {% include 'icons/_road.svg' %} Roughness
       </a>
       #}
-      {% if feature('coach') %}
-      <a href="{{ url_for('ai_page.index') }}"
-         class="nav-item {% if request.blueprint == 'ai_page' %}active{% endif %}">
-        {% include 'icons/_spark.svg' %} AI Coach
-      </a>
-      {% endif %}
 
-      {% if feature.any('nutrition', 'steps', 'weight') %}
+      {% if feature.any('recovery', 'nutrition', 'steps', 'weight') %}
       <div class="nav-section-label">Health</div>
+      {% endif %}
+      {% if feature('recovery') %}
+      <a href="{{ url_for('garmin_page.index') }}"
+         class="nav-item {% if request.blueprint == 'garmin_page' %}active{% endif %}">
+        {% include 'icons/_heart.svg' %} Recovery
+      </a>
       {% endif %}
       {% if feature('nutrition') %}
       <a href="{{ url_for('nutrition.index') }}"
