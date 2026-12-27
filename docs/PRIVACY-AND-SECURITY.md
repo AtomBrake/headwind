@@ -18,6 +18,7 @@
 | The CDN of Zwift (`cdn.zwift.com`) | The map of a Zwift world. The server downloads it the first time that Headwind draws it. | A request for the map image |
 | Map tile hosts: Esri, OpenTopoMap, CyclOSM (OpenStreetMap France), Waymarked Trails, and Thunderforest or Ordnance Survey if you save a key | Map tiles in your browser, for the map type that you select. For the HD export of the heatmap, the server downloads the tiles of the screen (but the Thunderforest tiles come directly from your browser). When you save under **Settings → Maps and climbs → Extra map types**, the server downloads one tile of London for each key, as a test. | Normal tile requests, which show the IP address of your browser, or of the server for an export. Requests to Thunderforest or OS also contain your key. |
 | GitHub (`api.github.com`) | The update check, one time each day and when you press **Check for update** (**Settings → Updates**). **Check every day** turns the daily check off. | A request for the published releases of this project. On the Dev channel, a request for the last `:dev` image build and a comparison with your commit. The requests contain nothing about you or your data, but GitHub sees the IP address of the server. |
+| The website of an event, if you give its address when you make a training plan | The text about the event, for the plan | A request for that one page. The website sees the IP address of the server. |
 | Your AI provider (if configured) | Coaching, training plans, and food from photos and text | See [What the AI provider gets](#what-the-ai-provider-gets). With Ollama, this goes only to the Ollama server that you set. |
 | Your MQTT broker / Home Assistant (if configured) | Automation | Sensor values and notifications |
 | Nominatim: the server of OpenStreetMap, your own server, or none (**Settings → Maps and climbs → Place search**) | The search for a place name that you type in a "near" box, such as the box in the race picker | The text that you typed. The request comes from the server. |
@@ -41,9 +42,12 @@ Headwind sends data to an AI provider only if you set one in **Settings → AI**
   - the names, dates and figures of your other recent activities, and the names and times of the segments
   - your sleep, resting heart rate, HRV, steps and other recovery data of the days before it, while **Recovery** is on.
 - **A training plan** sends your goal, the options, and a summary: your hours and load of the last six weeks, your thresholds, your best run times and your body weight. When the AI continues a plan or writes it again after a break, Headwind also sends the outline of the plan, and the planned workouts with what you did. If you turn on **Write the plan again after a break** on the Training page, Headwind sends this without a question after a break. This is off at first.
+- **A training plan for an event** also sends the event as you see it on the page **Your event**: its name, date, sport, figures, climbs, and your text about the terrain. The AI gets this again each time that it changes or continues the plan. Headwind asks you before it sends each of these, and sends them one time, for the first draft:
+  - **The line of the route:** a maximum of 200 points with their location and height. Points in your privacy zones are not in it.
+  - **The text of the website.** You can read and change it first.
 - **Food** sends the photos, screenshots and text that you submit.
 
-Headwind does not send tracks, maps or coordinates to the provider. But the name of an activity or a segment, your notes and a photo can show a place or a person.
+Headwind does not send the tracks of your activities, maps or coordinates to the provider. The only exception is the line of an event route, if you permit it. But the name of an activity or a segment, your notes and a photo can show a place or a person.
 
 ### What linked friends get
 

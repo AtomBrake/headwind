@@ -131,13 +131,19 @@ def _clock(secs):
     """'3 h 05 min', or '48:20' for less than an hour."""
     if secs >= 3570:
         m = round(secs / 60)
-        return f'{m // 60} h {m % 60:02d} min'.replace(' ', '\u00a0')           # never on two lines
+        return _whole(f'{m // 60} h {m % 60:02d} min')
     return f'{round(secs) // 60}:{round(secs) % 60:02d}'
 
 
-def _gap(secs):
+def _whole(text):
+    """The text with spaces that never break, so that a number stays with its unit on a narrow screen."""
+    return text.replace(' ', '\u00a0')
+
+
+def _gap(secs, word):
+    """'2 min faster', on one line."""
     secs = abs(secs)
-    return f'{round(secs / 60)} min' if secs >= 90 else f'{round(secs)} s'
+    return _whole((f'{round(secs / 60)} min ' if secs >= 90 else f'{round(secs)} s ') + word)
 
 
 def _event_line(db, rider_id, g, start, today):
@@ -147,13 +153,13 @@ def _event_line(db, rider_id, g, start, today):
     text, target = _clock(now['secs']), g.get('target_minutes')
     if target:
         off = now['secs'] - target * 60
-        text += f'. Your target is {_clock(target * 60)}' + (f', {_gap(off)} faster.' if off >= 30 else f', {_gap(off)} slower.' if off <= -30 else '.')
+        text += f'. Your target is {_clock(target * 60)}' + (f", {_gap(off, 'faster' if off > 0 else 'slower')}." if abs(off) >= 30 else '.')
     else:
         text += '.'
     then = predict(db, rider_id, g, start) if (today - start).days >= TREND_DAYS else None
     if then and then['how'] == now['how'] and now['how'] != 'typical' and abs(then['secs'] - now['secs']) >= 30:
         better = then['secs'] > now['secs']
-        text += f" This is {_gap(then['secs'] - now['secs'])} {'faster' if better else 'slower'} than at the start of the plan."
+        text += f" This is {_gap(then['secs'] - now['secs'], 'faster' if better else 'slower')} than at the start of the plan."
     return {'label': 'Predicted time', 'text': text, 'hint': now['from'], 'pct': None}
 
 
@@ -179,9 +185,9 @@ def lines(db, rider_id, p, g, th):
     if g['kind'] == 'event' and (not g.get('date') or g['date'] >= today.isoformat()):
         out.append(_event_line(db, rider_id, g, start, today))
     if th and g.get('target_ftp'):
-        out.append(_threshold_line(th, 'ftp', 'FTP', g['target_ftp'], lambda v: f'{v:.0f} W', 1, start, today))
+        out.append(_threshold_line(th, 'ftp', 'FTP', g['target_ftp'], lambda v: _whole(f'{v:.0f} W'), 1, start, today))
     if th and g.get('target_pace_s'):
-        out.append(_threshold_line(th, 'run_pace', 'Threshold run pace', 1000 / g['target_pace_s'], units.fmt_pace, 0.01, start, today))
+        out.append(_threshold_line(th, 'run_pace', 'Threshold run pace', 1000 / g['target_pace_s'], lambda v: _whole(units.fmt_pace(v)), 0.01, start, today))
     return [x for x in out if x]
 
 
