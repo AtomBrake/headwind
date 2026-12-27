@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% from '_activity_row.html' import activity_row %}
 {% from '_goals.html' import goal_progress %}
+{% from '_training.html' import plan_progress, workout_status %}
 {% from '_notice_line.html' import notice_line with context %}
 
 {% block title %}Dashboard{% endblock %}
@@ -154,6 +155,23 @@
     <span class="m-value">{{ "%.1f"|format((totals.elev or 0) / 8849) }}&times;</span>
     <span class="m-label">Mt. Everests climbed</span>
   </a>
+  {% endif %}
+</div>
+{% endif %}
+
+<!-- The active training plan and the next workouts (services/plan_progress.card) -->
+{% if training %}
+<div class="card chart-card" id="trainingCard">
+  <div class="recovery-panel-head">
+    <div class="card-title">Training</div>
+    <a href="{{ url_for('training.index') }}">Training &rarr;</a>
+  </div>
+  {% for w in training.next %}
+  <p class="m-0 mb-2"><strong>{% if training.is_today %}Today{% else %}Next, {{ w.day | fmt_date }}{% endif %}:</strong> <a href="{{ url_for('training.workout', wid=w.id) }}">{{ w.icon }} {{ w.title }}</a> <span class="hint">{{ w.secs | fmt_hours }} · load {{ w.load }}</span>{% if w.status in ('done', 'partly') %} {{ workout_status(w) }}{% endif %}</p>
+  {% endfor %}
+  {% if training.plan %}
+  <h3 class="m-0 mb-2 text-lg"><a href="{{ url_for('training.plan', pid=training.plan.id) }}">{{ training.plan.name }}</a></h3>
+  {{ plan_progress(training.plan, training.progress) }}
   {% endif %}
 </div>
 {% endif %}

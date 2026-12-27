@@ -253,7 +253,7 @@ The web part of this section is complete: training load, fitness and zones, plan
 - [ ] **Training plans, the other parts:**
   - [ ] **Test the plans with real AI models.** The tests use a stand-in for the AI. Try Claude, OpenAI and Ollama, and correct the prompt in `services/training_plan.py` if a model often gives a plan that is refused.
   - [ ] **Changes without a question.** Today, Headwind only suggests a change, and the athlete accepts it. Add a setting for automatic changes, with a notification if the session of today changed. Also increase the load when the athlete adapts well, and let the AI make the remaining plan again after a week of illness.
-  - [ ] **More about progress:** the card on the dashboard, a predicted finish time for an event (`SportEffort`), the FTP against its target, and a calorie goal that agrees with a weight target (`services/goal_model.py`).
+  - [ ] **A calorie goal that agrees with a weight target.** A plan can have a goal with a target weight (`target_kg`), but the calorie goal does not use it (`services/goal_model.py`).
   - [ ] **A log for strength:** nothing saves sets, reps or weights of an activity. Add exercises to an activity on the web, the iPhone and the Watch. Then a lift goal follows the best set, and the AI plans the progression from the lifted weights.
   - [ ] A week view of the calendar, and the export of a workout as a FIT workout file or `.zwo` for Garmin and Zwift.
   - [ ] The Wear OS app, when it is available (**Android** below).

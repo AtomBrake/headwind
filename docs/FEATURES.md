@@ -611,6 +611,16 @@ Each badge has a link to the activity that got it. Indoor rides and runs count f
 - The plan is a draft until you select **Use this plan**. You can ask for changes in words. You can have one active plan.
 - Headwind examines each plan. If a plan is not correct, Headwind asks the AI again one time. It never saves a defective plan.
 
+**Progress towards your goals.** The Training page, the page of the plan and the **Training** card of the dashboard show how near you are to each goal of your active plan. The iPhone and Android apps show it in the **Training** tab.
+
+- **A predicted time for an event.** The event needs one sport and a distance. The prediction is for your fitness of today, and not for the day of the event.
+  - For a run or a swim, Headwind uses your best times of the last 90 days and the formula of Riegel. For the part of a run after the half marathon, it adds more time, because the formula is too optimistic there.
+  - For a trail run, a run with much climb, a ride and the other sports, Headwind uses your usual pace for the distance and climb. This time has no stops in it. In a race, you are possibly faster.
+  - An event with more than one sport, such as a triathlon, gets no prediction.
+- **Your FTP or threshold run pace against its target.** The bar shows how much of the way from the start of the plan is done.
+- The AI gets the distance and the targets from your words. To add or correct them, open the plan and select **Distance and target time** or **Targets**.
+- The card on the dashboard also has your next workouts. It shows if you have an active plan, or a workout in the next 7 days.
+
 **Suggestions.** Headwind can suggest a change at the top of the calendar. It does this for a difficult workout of today, if your readiness is low or your fatigue is high. It also does this for an important workout that you missed. Each suggestion shows its reason. Nothing changes until you accept it, and the page of the workout has **Undo the change**. These suggestions use fixed rules, and send nothing to an AI.
 
 **On the page of an activity.** The Training card shows the load, normalised power, intensity and the time in each zone. If the activity was a planned workout, the card shows how much of each step was in its target. If there are three or more similar efforts and no laps of your own, Headwind lists them as intervals.

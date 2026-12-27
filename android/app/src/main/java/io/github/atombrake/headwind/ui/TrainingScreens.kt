@@ -31,6 +31,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -51,9 +52,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import io.github.atombrake.headwind.core.ActivityDates
 import io.github.atombrake.headwind.core.PlannedWorkout
@@ -148,8 +152,26 @@ private fun FormCard(page: TrainingPage) {
                 HorizontalDivider()
                 Text(plan.name, style = MaterialTheme.typography.titleSmall)
                 Small("${plan.done} of ${plan.due} workouts done" + if (plan.daysLeft >= 0) " · ${plan.daysLeft} days left" else "")
+                plan.goals.forEach { GoalLines(it) }
             }
         }
+    }
+}
+
+/** A goal of the plan, with its predicted time or its thresholds. */
+@Composable
+private fun GoalLines(goal: TrainingPage.Goal) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Text(goal.title, style = MaterialTheme.typography.bodyMedium)
+    goal.lines.forEach { line ->
+        Text(buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append("${line.label}: ") }
+            append(line.text)
+        }, style = MaterialTheme.typography.bodySmall)
+        line.pct?.let { pct ->
+            LinearProgressIndicator(progress = { (pct / 100).toFloat().coerceIn(0f, 1f) }, color = LocalStatus.current.good,
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "${Units.whole(pct)}% of the way to the target" })
+        }
+        line.hint?.let { Small(it) }
     }
 }
 
