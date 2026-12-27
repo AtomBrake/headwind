@@ -5,7 +5,13 @@
 ## [Unreleased]
 
 ### Added
-- **A Workout builder, for strength, calisthenics and flexibility.** It is on the **Training** page. Tell Headwind your goals, your equipment, your experience, your days and your time. It then makes the workouts and puts them on your calendar. It uses fixed rules, so it needs no AI and sends no data.
+- **An AI can select the exercises of the Workout builder.** This is optional: the fixed rules stay, and they need no AI. It needs an AI provider in **Settings → AI**, and can cost money.
+  - Write what you want in your own words, for example "I want to do my first pull-up". You can also ask the AI to change the routine that you have.
+  - You see the workouts before they go on the calendar, and you can ask for changes.
+  - The AI uses only the exercises that Headwind knows and that agree with your equipment and the parts of your body that you protect. The progress from week to week, **How was it?** and **Replace** work as before.
+  - The iPhone, Apple Watch and Android apps show these workouts without an update.
+- **The strength workouts of a training plan have real exercises.** If you select **Strength** as a sport, the AI gets the exercises that Headwind knows. Headwind refuses a strength workout without exercises.
+- **A Workout builder, for strength, calisthenics and flexibility.** It is on the **Training** page. Tell Headwind your goals, your equipment, your experience, your days and your time. It then makes the workouts and puts them on your calendar. It uses fixed rules, so it needs no AI.
   - It works with your body weight only, with weights, or with the two together. You can train each day: the muscles change from day to day, and some days are for mobility.
   - Each workout has a warm-up, exercises with sets, repetitions and rests, and stretches. The page of the workout tells you how to do each exercise. You can replace an exercise that you do not want.
   - Three weeks get more difficult slowly, and the fourth is easier. After a workout, tell Headwind if it was too easy or too hard, and the next ones change.
