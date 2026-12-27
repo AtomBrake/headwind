@@ -124,6 +124,9 @@
       <span id="trackCount"></span>
       <button id="exportBtn" data-click="exportHD()" disabled>⬇ Export 3440×1440</button>
     </div>
+    <!-- Activities whose track is not ready, such as during the corrections after an update -->
+    <div class="overlay-row" id="tracksLeft" role="status" style="display:none;"><span class="hint"><span id="tracksLeftText"></span>
+      <a href="{{ url_for('heatmap.index') }}">Load the page again</a> to see the full map.</span></div>
   </div>
   <div id="heatMap"></div>
 </div>
