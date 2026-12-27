@@ -2,7 +2,17 @@
 
 <!-- Write new entries in Simplified Technical English (docs/WRITING.md). Do not change the entries of released versions. -->
 
-## [Unreleased]
+## [1.0.0-beta.6] - 2026-12-27
+
+### TL;DR
+- **New: a Workout builder.** It makes strength, calisthenics and flexibility workouts from your goals, your equipment and your time. It needs no AI, but an AI can help if you want.
+- **New: follow a workout with timers** on your iPhone, Apple Watch or Android phone. Moving pictures show how to do each exercise.
+- **New: training plans for the route of your event.** Give a GPX file or a saved route, and the plan prepares you for its climbs, descents and surface.
+- **New: plan a route through your segments,** for rides, runs, walks and hikes.
+- **Changed: the sidebar has smaller groups in a clearer order.** The AI Coach is now in **Training**, and the route planner is in **Routes**.
+- **Corrected: the Segments page** now also shows the segments that only your friends have done.
+- **Corrected: the average speed of uplift days.** After the update, Headwind calculates your saved uplift days again, one time, in the background.
+- **Update the server before the apps.**
 
 ### Added
 - **Delete the old statistics of goals and challenges in Home Assistant.** When a goal or a challenge goes, Home Assistant keeps its long-term statistics and shows an error for each one. **Settings → Home Assistant → Old statistics** lists them, and deletes the ones that you select.
