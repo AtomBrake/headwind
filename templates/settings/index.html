@@ -13,7 +13,7 @@
       {% for p in pages %}
       {% set st = states.get(p.slug) %}
       <a class="settings-row" href="{{ settings_url(p) }}">
-        <span class="settings-row-title">{{ p.title }}</span>
+        <span class="settings-row-title">{{ p.title }}{% if p.slug == 'status' and startup_unseen and not demo_mode %} <span class="nav-badge" title="Start-up repairs that you have not seen">{{ startup_unseen }} new</span>{% endif %}</span>
         <span class="settings-row-hint">{{ p.hint }}</span>
         {% if st %}<span class="settings-row-state is-{{ st.level }}">{{ st.text }}{% if st.when %} {{ st.when | fmt_when }}{% endif %}</span>{% endif %}
       </a>

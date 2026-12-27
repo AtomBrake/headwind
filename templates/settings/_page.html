@@ -12,7 +12,7 @@
     {% for label, pages in settings_groups() %}
     <div class="settings-nav-label">{{ label }}</div>
     {% for p in pages %}
-    <a href="{{ settings_url(p) }}"{% if p.slug == page.slug %} class="active" aria-current="page"{% endif %}>{{ p.title }}</a>
+    <a href="{{ settings_url(p) }}"{% if p.slug == page.slug %} class="active" aria-current="page"{% endif %}>{{ p.title }}{% if p.slug == 'status' and startup_unseen and not demo_mode %} <span class="nav-badge" title="Start-up repairs that you have not seen">{{ startup_unseen }} new</span>{% endif %}</a>
     {% endfor %}
     {% endfor %}
   </nav>

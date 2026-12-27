@@ -70,6 +70,9 @@
 - **Pictures of the new features in the documentation.** The [README](README.md), [Features](docs/FEATURES.md) and [Every page and feature](docs/SCREENSHOTS.md) now show the Workout builder, Training, Zwift and the Gallery. The parts about training have headings, so you can link to them.
 - **The notes of each release start with a short overview.** `### TL;DR` tells you what is new, before the full list. The release script refuses a release without it, or without new pictures ([Releasing](docs/RELEASING.md#before-every-release)).
 - **Clearer instructions for the route planner.** [docs/INSTALL.md](docs/INSTALL.md#route-planner) now shows the lines to add to your Compose file, with a link to the full example. It also tells you how two or more Headwinds on the same machine can use one BRouter.
+- **You can see why Settings has a number.** The number is the count of start-up repairs that you have not seen. These are corrections that Headwind makes to your saved data after an update.
+  - In Settings, **Status and logs** now has the same number, for example **1 new**. On that page, each repair that you have not seen has the label **New**.
+  - **See what changed** in the notice now opens the list of repairs, and not the top of the page. The number goes when you open the page.
 
 ### Fixed
 - **The average speed of an uplift day is no longer too high if your device paused on the lifts.** Headwind removed the lifts from the moving time two times, so the average speed could be more than the top speed. The moving time now comes from the track without the lifts, and is never more than the recorded time. The climb and the calories had the same fault, and were too low. This applies to rides and to ski days.
