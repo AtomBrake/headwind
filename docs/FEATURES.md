@@ -376,7 +376,7 @@ This page has all activities of all years in one table, with 25, 50, 100 or 250 
 - **Sport filter.** There is a chip for each family. Its checkbox selects or clears all of its sports. Its ▾ lists the sports in the family, and your changes apply when the menu closes. **Only runs**, **Only water sports** and equivalent items show only that family.
 - **Select** bar. You can change many activities at the same time: delete, change the type, set the gear, mark as commutes or uplift days, rename, or download as GPX or TCX files. A slow change to more than 10 activities runs in the background. Its progress shows at the top of each page.
 - **More filters** selects activities by these conditions:
-  - With or without power, heart rate, cadence or a GPS track.
+  - With or without measured power, heart rate, cadence or a GPS track. Measured power comes from a device, such as a power meter, a smart trainer or a watch. An average power that Strava estimates does not count.
   - Indoors or outdoors, or by Zwift world.
   - By source (Garmin, Strava, a file, the phone app, typed in).
   - Uplift days, counted or without an answer.

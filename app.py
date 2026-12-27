@@ -68,6 +68,14 @@ def _track_summaries(app):
                 db.commit()
                 n = tracks.fill(db, on_batch=lambda done, total: tasks.progress(db, task_id, done, total))
                 tasks.finish(db, task_id, f"{n:,} activit{'y' if n == 1 else 'ies'} summarised for the heatmap and new segments")
+            todo = tracks.power_missing(db)     # once after the update that brought the Power filter's column (services/tracks.fill_power)
+            if todo:
+                task_id = tasks.start(db, 'power_found', 'Looking for activities with measured power')
+                tasks.progress(db, task_id, 0, todo)
+                db.commit()
+                tracks.fill_power(db, on_batch=lambda done, total: tasks.progress(db, task_id, done, total))
+                n = db.execute('SELECT COUNT(*) FROM ActivityTrack WHERE power = 1').fetchone()[0]
+                tasks.finish(db, task_id, f"{todo:,} activit{'y' if todo == 1 else 'ies'} looked at: {n:,} with measured power")
     except Exception as e:
         log.warning('Track summaries: %s', e)
     try:                                        # then, once after the update that brought them, every ride's best efforts in km

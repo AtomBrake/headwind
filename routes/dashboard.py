@@ -304,6 +304,7 @@ def _gear_types(db, rid, value, sf, link):
 
 
 UPLIFT_WAIT_S = 8      # the most the "Might be an uplift day" filter spends looking at tracks not worked out yet before the list shows
+POWER_WAIT_S = 8       # the same for the Measured power filter, right after the update that brought it (services/tracks.fill_power)
 
 
 def _page_numbers(page, pages):
@@ -362,7 +363,10 @@ def _activity_list(args, list_path, table=False):
     gf        = _gear_filter(get_db(), rid, args.get('gear', '').strip())    # kept in the dashboard's history tree: a gear filter's list is by month there
     theirs    = _whose_sql(ids)                      # with= and world= offer whoever these riders' activities were done with, and the Zwift worlds they were in
     af        = ActivityFilters(args, together.people(get_db(), *theirs), worlds_been_in(get_db(), *theirs))
-    uplift_left = 0
+    uplift_left = power_left = 0
+    if 'power' in af.data:                              # the activities not looked at for measured power yet
+        from services import tracks
+        power_left = tracks.fill_power(get_db(), seconds=POWER_WAIT_S)
     if af.check == 'uplift':                            # the days the start-up pass and imports haven't worked out yet (services/checks/uplift.fill)
         from services.checks import uplift
         uplift_left = uplift.fill(get_db(), seconds=UPLIFT_WAIT_S)
@@ -428,7 +432,7 @@ def _activity_list(args, list_path, table=False):
         activities=activities,
         grouped=_open_newest(_group_activities(activities)) if not flat else [],
         search_results=activities if flat else [],
-        result_ids=ids, result_total=total, af=af, uplift_left=uplift_left,
+        result_ids=ids, result_total=total, af=af, uplift_left=uplift_left, power_left=power_left,
         narrowed=any([q, date_from, date_to, min_dist, max_dist]) or bool(af.on),     # not merely in another order: "change the type of all results" is offered
         page=page, pages=pages, prev_url=page_url(page - 1) if page > 1 else None, next_url=page_url(page + 1) if page < pages else None,
         page_links=[n and (n, page_url(n)) for n in _page_numbers(page, pages)],
