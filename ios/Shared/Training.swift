@@ -386,6 +386,8 @@ struct TrainingPage: Codable, Sendable, Equatable {
         var title: String
         var plannedLoad: Double
         var doneLoad: Double?
+        /// A sentence about the training that was not planned, in this week only. From api 36.
+        var other: String?
         var workouts: [PlannedWorkout]
         var id: String { start }
     }
