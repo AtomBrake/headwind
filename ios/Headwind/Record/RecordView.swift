@@ -27,6 +27,7 @@ private struct RecordScreen: View {
     @Environment(WatchBridge.self) private var watch
     @Environment(LiveShareController.self) private var live
     @Environment(RouteGuide.self) private var guide
+    @Environment(WorkoutGuide.self) private var workouts
     @Environment(Router.self) private var router
     @Environment(RecordingStarter.self) private var starter
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -42,14 +43,22 @@ private struct RecordScreen: View {
             if sizeClass == .regular {
                 HStack(spacing: 0) {
                     backdrop
-                    ScrollView { panel.padding(16) }
+                    ScrollView { (follows ? AnyView(followPanel) : AnyView(panel)).padding(16) }
                         .frame(width: 380)
                         .background(Color(.systemGroupedBackground))
                 }
             } else {
                 ZStack(alignment: .bottom) {
                     backdrop
-                    panel.padding(16)
+                    if follows {
+                        VStack(spacing: 12) {
+                            ScrollView { followPanel }.scrollBounceBehavior(.basedOnSize)
+                            controls
+                        }
+                        .padding(16)
+                    } else {
+                        panel.padding(16)
+                    }
                 }
             }
         }
@@ -103,6 +112,10 @@ private struct RecordScreen: View {
         }
         .onAppear { recorder.warmUp() }
         .onDisappear { recorder.coolDown() }
+        // The phone lies on the floor during an exercise, and nobody touches it
+        .onChange(of: follows && recorder.state == .recording, initial: true) { _, on in UIApplication.shared.isIdleTimerDisabled = on }
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = follows && recorder.state == .recording }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 
     @ViewBuilder private var backdrop: some View {
@@ -110,6 +123,22 @@ private struct RecordScreen: View {
             RideMap(recorder: recorder)
         } else {
             TimerBackdrop(sport: recorder.sport)
+        }
+    }
+
+    /// A timed recording that follows a workout: the steps then fill the screen.
+    private var follows: Bool { recorder.isRecording && !recorder.sport.usesGPS && workouts.run?.isFinished == false }
+
+    private var controls: some View {
+        RecordControls(recorder: recorder, bikes: session.bikes, kit: session.kit, onStart: startRide) { confirmFinish = true }
+    }
+
+    private var followPanel: some View {
+        VStack(spacing: 12) {
+            WorkoutCard(units: session.units, large: true)
+            if sizeClass == .regular { controls }
+            if recorder.hasSensors { RideStatsPanel(recorder: recorder, units: session.units, showsClock: false) }
+            liveShare
         }
     }
 
@@ -144,7 +173,7 @@ private struct RecordScreen: View {
                 RoutePickerRow(recorder: recorder)
             }
             liveShare
-            RecordControls(recorder: recorder, bikes: session.bikes, kit: session.kit, onStart: startRide) { confirmFinish = true }
+            controls
         }
     }
 

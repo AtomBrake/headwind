@@ -75,7 +75,9 @@ On a server with Training, the tab of the Overview is **Training**. A switch at 
 
 The phone keeps the last copy (`TrainingStore`), thus a workout can start without a signal.
 
-Endpoints: `GET /api/v1/training`, `POST /api/v1/training/suggestion`, `/training/workouts/<id>/skip`, `/unskip`, `/undo`
+During a recording, `WorkoutGuide` (`Shared/Training.swift`) goes from step to step, on the phone and on the Watch. For a timed sport, `WorkoutCard` is large and the screen stays on (`RecordView.follows`). `ExerciseHelp` shows how to do the exercise. Its picture comes from `GET /api/v1/exercises`, if the server has it, and the device keeps it (`Shared/ExercisePicture.swift`).
+
+Endpoints: `GET /api/v1/training`, `GET /api/v1/exercises`, `POST /api/v1/training/suggestion`, `/training/workouts/<id>/skip`, `/unskip`, `/undo`
 
 ### Settings
 Settings shows:
@@ -569,7 +571,7 @@ The UI tests run against a live server. Without one, they skip themselves.
 - `FoodDiaryUITests` (other days, Copy yd, drinks, My Foods, the photo of a food) needs `TEST_RUNNER_HW_DIARY=1` and food that was logged yesterday. The photo search needs a connection.
 - `FriendPhotosUITests` needs a server with two linked friends, and codes that work for only some seconds. The Headwind of one friend must run, and that of the other must not. Refer to its header.
 - `AppearanceUITests` opens each tab in light and in dark mode, and keeps a picture of each. Look at the pictures.
-- `TrainingUITests` does a planned workout with an indoor ride. It needs two workouts for today (`TEST_RUNNER_HW_TRAINING`). Refer to its header.
+- `TrainingUITests` does a planned workout with an indoor ride. It needs two workouts for today (`TEST_RUNNER_HW_TRAINING`). It also follows a strength workout of today on the large screen (`TEST_RUNNER_HW_FOLLOW`). Refer to the comments in the file.
 - `ReadinessUITests` needs a server with readiness on its last day (`TEST_RUNNER_HW_READINESS`).
 - `ExportLogsUITests` opens the share sheet of the log.
 - `MealPhotoUITests` needs a test server with a fake AI, and `TEST_RUNNER_HW_MEAL`. Refer to its header.
@@ -587,6 +589,7 @@ The UI tests of the **HeadwindWatch** scheme use a Watch simulator:
 
 - They record a ride and a run, and examine the map page of each one. Only the ride test turns the crown to zoom the map, and puts the app in the background and opens it again.
 - They record a strength session, which has no map page.
+- They do a planned ride, and a strength workout set by set.
 - They lock the screen during a recording. Look at the picture of the locked screen, because the test cannot examine the lock.
 - With `TEST_RUNNER_HW_SERVER` and `TEST_RUNNER_HW_TOKEN`, the Watch uploads one ride itself. A debug build gets the pairing from `HW_WATCH_SERVER` and `HW_WATCH_TOKEN`, and then does not use its link to the phone. `HW_WATCH_GRACE` decreases the 45 seconds that the Watch gives the phone first.
 

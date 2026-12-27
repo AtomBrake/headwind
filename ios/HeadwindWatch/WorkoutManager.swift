@@ -131,6 +131,7 @@ final class WorkoutManager: NSObject {
         }
         workouts.read = { [weak self] in self?.workoutReading }
         workouts.onEvent = { WKInterfaceDevice.current().play($0 == .finished ? .success : .notification) }
+        workouts.onCue = { WKInterfaceDevice.current().play($0 == .halfway ? .start : .click) }
         workouts.onWarning = { side, _ in WKInterfaceDevice.current().play(side == .low ? .directionUp : .directionDown) }
         phone.onRouteChoice = { [weak self] in self?.phoneChose($0) }
         phone.onRouteFile = { [weak self] in self?.phoneSentRoute($0) }

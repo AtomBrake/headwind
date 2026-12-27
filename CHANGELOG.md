@@ -24,6 +24,13 @@
   - The page shows a moving bar, the time since the start, and what the AI does now. When the plan is ready, the page opens it.
   - If you leave the page, the top of each page shows that the AI works, and then that your plan is ready or that it failed.
   - If the AI cannot write a new plan, the form keeps your goal and your answers, and shows the cause.
+- **Follow a workout on your iPhone, Apple Watch or Android phone, with timers.** Start a workout in the **Training** tab or on the Watch. It works best for strength, calisthenics and flexibility, but indoor rides and other timed sports get the same large screen.
+  - The screen shows the time of the workout, how much is left, the current exercise with a countdown, and the next exercise. For exercises, it also shows the number of the set and how to do the exercise. In a rest, it shows how to do the next one.
+  - A set with repetitions waits until you select **Done**. If you prefer a countdown there also, set **Timer for repetitions** to on before you start. The next step then starts after the usual time of a set.
+  - A sound, or a tap on the Watch, tells you the last three seconds and when to change sides. The screen of the phone stays on.
+  - You can start a step again or go back to the one before it. On a Watch with watchOS 11, a double tap of your fingers also selects **Done**.
+  - Outdoor sports keep the map, and now also show the time that is left and which repeat it is.
+  - Update the server first: `GET /api/v1/training` now gives each set as its own step, and `exercises` (API 37). The recording in the older apps also has the rests between these sets then.
 - **A Workout builder, for strength, calisthenics and flexibility.** It is on the **Training** page. Tell Headwind your goals, your equipment, your experience, your days and your time. It then makes the workouts and puts them on your calendar. It uses fixed rules, so it needs no AI.
   - It works with your body weight only, with weights, or with the two together. You can train each day: the muscles change from day to day, and some days are for mobility.
   - Each workout has a warm-up, exercises with sets, repetitions and rests, and stretches. The page of the workout tells you how to do each exercise. You can replace an exercise that you do not want.

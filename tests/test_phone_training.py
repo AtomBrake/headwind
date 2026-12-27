@@ -160,3 +160,32 @@ def test_with_training_off_it_is_refused(phone, plan):
     r = phone.get('/api/v1/training', headers=phone.H)
     assert r.status_code == 403 and r.get_json()['feature_off'] == 'training'
     assert _post(phone, f'workouts/{wid}/skip').status_code == 403
+
+
+def test_each_set_is_a_step_with_its_rest_and_says_how_to_do_it(phone, plan):
+    wid = plan(sport='Strength', steps=[
+        {'kind': 'warmup', 'name': 'Leg swings, change sides halfway', 'secs': 40},
+        {'repeat': 2, 'steps': [{'kind': 'work', 'name': 'Press-up', 'reps': 10, 'target': {'metric': 'effort', 'low': 6, 'high': 8}},
+                                {'kind': 'recovery', 'name': 'Rest', 'secs': 60}]},
+        {'kind': 'work', 'name': 'Reverse lunge, each side', 'reps': 8, 'sets': 3, 'kg': 10, 'rest': 45}])
+    w = _workouts(_get(phone))[wid]
+    assert [(s['label'], s['round'], s['amount'], s['about_secs']) for s in w['steps']] == [
+        ('Leg swings, change sides halfway', None, '40 s', 40),
+        ('Press-up', 'Set 1 of 2', '10 repetitions', 40), ('Rest', None, '1 min', 60),
+        ('Press-up', 'Set 2 of 2', '10 repetitions', 40), ('Rest', None, '1 min', 60),
+        ('Reverse lunge, each side', 'Set 1 of 3', '8 repetitions at 10 kg', 64), ('Rest', None, '45 s', 45),
+        ('Reverse lunge, each side', 'Set 2 of 3', '8 repetitions at 10 kg', 64), ('Rest', None, '45 s', 45),
+        ('Reverse lunge, each side', 'Set 3 of 3', '8 repetitions at 10 kg', 64)]               # no rest after the last one
+    assert w['steps'][1]['text'] == '10 repetitions, effort 6–8 of 10'
+    assert [s['halfway'] for s in w['steps']] == [True] + [False] * 9
+    assert [e['id'] for e in w['exercises']] == ['leg_swings', 'press_up', 'reverse_lunge'] and all(e['how'] and e['muscles'] for e in w['exercises'])
+    assert w['steps'][1]['exercise'] == 'press_up' and w['steps'][2]['exercise'] is None
+    assert len(w['outline']) == 5                                           # to read, the sets stay together
+
+
+def test_the_repeats_of_a_ride_say_which_one_it_is(phone, plan):
+    wid = plan()
+    w = _workouts(_get(phone))[wid]
+    steps = w['steps']
+    assert [s['round'] for s in steps] == [None] + ['1 of 4', None, '2 of 4', None, '3 of 4', None, '4 of 4', None]
+    assert all(s['about_secs'] == s['secs'] for s in steps) and w['exercises'] == []

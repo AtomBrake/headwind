@@ -39,6 +39,7 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | Readiness and the vitals in the night, on Overview | ✓ | ✓ |
 | Training on Today: the next workouts and the plan, or the buttons to make one on the web | ✓ | ✓ |
 | Training: the form, suggestions and planned workouts, and a workout step by step in a recording (on Android, heart rate and power targets show without your reading, because the app has no sensors yet) | ✓ | ✓ |
+| Follow a workout on a large screen, with the time of the workout, the countdown of the step, the next exercise and how to do it | ✓ | ✓ |
 | Share on an activity: a link that any person can open, or the GPX file; the current links, to send again or switch off | ✓ | ✓ |
 | Share on a saved route | ✓ | ✓ |
 | Follow a route: the next turn, the distance to go, the finish time, and alerts for a turn and off the route | ✓ | ✓ |
@@ -117,6 +118,7 @@ These arguments are not the id of an activity:
 | `hw_food` | `1` to run the food tests, which write to the food diary, or `online` to include a search and a barcode (Open Food Facts) |
 | `hw_record` | `1` to run the Record tests, which give the app positions in place of the GPS of the emulator, and make activities on the server. They also follow a route of the server, and add and remove a contact |
 | `hw_training` | `<ride id>,<other id>`: two planned workouts of today. The first is an indoor ride (`VirtualRide`) with three steps: **Warm-up** of 20 seconds, **Work** of 60 seconds with a target, and **Cool-down** of 60 seconds. The test discards its recording |
+| `hw_follow` | the id of a planned Strength workout of today with named exercises: first a step with a time, then a set with repetitions, and then a rest. The test discards its recording |
 | `hw_meal` | `ai` if a stand-in AI is behind the server, with the answers in `MealPhotoUITests.swift` |
 
 Start each `./gradlew` through `python3 ../scripts/one_at_a_time.py`. The builds and test runs on the same computer then wait for each other, and no Gradle daemon stays in memory ([docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md)).

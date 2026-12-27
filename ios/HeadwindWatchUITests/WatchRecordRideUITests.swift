@@ -77,6 +77,41 @@ final class WatchRecordRideUITests: XCTestCase {
         _ = launch()       // discards it
     }
 
+    /// A strength workout, set by set: repetitions wait for Done, a rest counts down, and Back goes to the set again.
+    func testAStrengthWorkoutSetBySet() throws {
+        let day = Date.now.formatted(.iso8601.year().month().day().dateSeparator(.dash))
+        let set = { (n: Int) in #"{"kind":"work","label":"Press-up","text":"10 repetitions","amount":"10 repetitions","round":"Set \#(n) of 2","reps":10,"aboutSecs":40,"exercise":"press_up"}"# }
+        let rest = #"{"kind":"recovery","label":"Rest","text":"40 s","amount":"40 s","secs":40,"aboutSecs":40}"#
+        let json = #"[{"id":9002,"day":"\#(day)","sport":"Strength","sportLabel":"Strength","title":"Push","important":false,"hard":false,"#
+            + #""secs":120,"load":3,"status":"today","statusText":"Today","skipped":false,"canUndo":false,"outline":[],"steps":[\#(set(1)),\#(rest),\#(set(2))],"#
+            + #""exercises":[{"id":"press_up","name":"Press-up","muscles":"Chest, triceps, core","how":"Lower your chest to the floor, then push up."}]}]"#
+        let app = XCUIApplication()
+        app.launchArguments += ["-planned-workouts", "<" + Data(json.utf8).map { String(format: "%02x", $0) }.joined() + ">"]
+        app.launch()
+        let picker = app.buttons["watch-workout-picker"]
+        for _ in 0..<6 where !(picker.exists && picker.isHittable) { app.swipeUp() }
+        picker.tap()
+        XCTAssertTrue(app.switches["watch-hands-free"].waitForExistence(timeout: 5), "No timer for repetitions")
+        app.buttons["watch-workout-9002"].tap()
+        let start = app.buttons["watch-start-ride"]
+        for _ in 0..<6 where !(start.exists && start.isHittable) { app.swipeDown() }
+        start.tap()
+        let step = app.staticTexts["watch-step"]
+        waitUntilItRuns(app, sport: "Strength", showing: step)
+        XCTAssertEqual(app.staticTexts["watch-step-left"].label, "10 repetitions")
+        XCTAssertTrue(app.staticTexts["watch-workout-total-left"].exists, "No time for all the workout")
+        snapshot(app, "strength-set")
+        press("watch-step-skip", in: app)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "identifier == 'watch-step' AND label == 'Rest'")).firstMatch.waitForExistence(timeout: 5))
+        app.swipeDown()
+        snapshot(app, "strength-rest")
+        press("watch-step-back", in: app)               // more than 3 seconds in the rest starts it again, and the second press goes back
+        press("watch-step-back", in: app)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "identifier == 'watch-step' AND label == 'Press-up'")).firstMatch.waitForExistence(timeout: 5))
+        app.terminate()
+        _ = launch()                                    // discards it
+    }
+
     /// A planned workout: chosen on the start screen, its steps change at their time, by hand and with a minute added. The workout comes from
     /// the launch arguments, where UserDefaults also looks for what the phone sent (WatchWorkouts).
     func testAPlannedWorkoutOnTheWatch() throws {

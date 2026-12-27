@@ -24,6 +24,30 @@ struct PlannedWorkout: Codable, Sendable, Identifiable, Equatable, Hashable {
         var metres: Double?
         var reps: Int?
         var target: Target?
+        /// From api 37: the text without the target, "Set 2 of 3", and how long the step takes, an estimate if it has no secs.
+        var amount: String?
+        var round: String?
+        var aboutSecs: Double?
+        /// Change sides in the middle of its time.
+        var halfway: Bool?
+        /// An id in the exercises of the workout.
+        var exercise: String?
+
+        var isRest: Bool { kind == "recovery" }
+        var usualSecs: Double? { secs ?? aboutSecs }
+
+        /// "Press-up, 10 repetitions, set 2 of 3".
+        var words: String {
+            let set = round.flatMap { $0.hasPrefix("Set") ? $0.lowercased() : nil }
+            return [label, amount ?? text, set].compactMap(\.self).joined(separator: ", ")
+        }
+    }
+
+    struct Exercise: Codable, Sendable, Equatable, Hashable, Identifiable {
+        var id: String
+        var name: String
+        var muscles: String
+        var how: String
     }
 
     /// A line of the workout to read: a repeat is one line, and its steps are inside it.
@@ -61,7 +85,11 @@ struct PlannedWorkout: Codable, Sendable, Identifiable, Equatable, Hashable {
     var activity: Done?
     var outline: [Line]
     var steps: [Step]
+    /// How to do each exercise in it. From api 37.
+    var exercises: [Exercise]?
 
+    /// It has repetitions with a usual time, thus the athlete can select a timer for them.
+    var canTimeRepetitions: Bool { steps.contains { $0.reps != nil && $0.aboutSecs != nil } }
     /// What to record it as; nil for a sport that the apps do not record.
     var recordAs: Sport? { Sport(planned: sport) }
     /// Still to do: it can be started. A partly done one also, because a short commute of that day can look like it.
@@ -100,8 +128,15 @@ struct WorkoutRun: Sendable, Equatable {
         case byHand
     }
 
+    /// What to tell in the middle of a step: its last three seconds, and the time to change sides.
+    enum Cue: Sendable, Equatable { case tick, halfway }
+
     /// What "+1 min" adds.
     static let extraTime: TimeInterval = 60
+    /// Back in the first seconds of a step goes to the one before it.
+    static let again: TimeInterval = 3
+    /// A shorter step has no countdown.
+    static let ticksFrom: TimeInterval = 10
 
     let workout: PlannedWorkout
     private(set) var index = 0
@@ -112,8 +147,12 @@ struct WorkoutRun: Sendable, Equatable {
     private(set) var startedMetres = 0.0
     private(set) var extra: TimeInterval = 0
 
-    init(workout: PlannedWorkout) {
+    /// Repetitions end by themselves after their usual time. Else the athlete says when they are done.
+    let handsFree: Bool
+
+    init(workout: PlannedWorkout, handsFree: Bool = false) {
         self.workout = workout
+        self.handsFree = handsFree
     }
 
     var step: PlannedWorkout.Step? { workout.steps.indices.contains(index) ? workout.steps[index] : nil }
@@ -124,9 +163,59 @@ struct WorkoutRun: Sendable, Equatable {
 
     var left: Left? {
         guard let step else { return nil }
-        if let secs = step.secs { return .time(max(0, startedAt + secs + extra - elapsed)) }
+        if let end = end(of: step) { return .time(max(0, end - elapsed)) }
         if let metres = step.metres { return .distance(max(0, startedMetres + metres - distance)) }
         return .byHand
+    }
+
+    /// How long a step takes, if it ends by its time.
+    private func time(of step: PlannedWorkout.Step) -> TimeInterval? { step.secs ?? (handsFree && step.reps != nil ? step.aboutSecs : nil) }
+
+    private func end(of step: PlannedWorkout.Step) -> TimeInterval? { time(of: step).map { startedAt + $0 + extra } }
+
+    /// The usual time that is left for repetitions that end by hand; 0 when it is over.
+    var usualLeft: TimeInterval? { left == .byHand ? step?.aboutSecs.map { max(0, $0 - into) } : nil }
+
+    /// What is left of all the workout; nil if the server did not say how long each step takes (before api 37).
+    var totalLeft: TimeInterval? {
+        guard let step else { return 0 }
+        let now: TimeInterval? = switch left {
+        case .time(let s): s
+        case .distance(let m): step.aboutSecs.map { $0 * m / max(step.metres ?? 1, 1) }
+        case .byHand, nil: usualLeft
+        }
+        guard var sum = now else { return nil }
+        for s in workout.steps.dropFirst(index + 1) {
+            guard let secs = s.usualSecs else { return nil }
+            sum += secs
+        }
+        return sum
+    }
+
+    /// totalLeft is an estimate: a step to come has no time of its own.
+    var isEstimate: Bool { workout.steps.dropFirst(index).contains { $0.secs == nil } }
+
+    /// How much of the workout is done, from 0 to 1.
+    var progress: Double? { totalLeft.map { elapsed + $0 > 0 ? elapsed / (elapsed + $0) : 0 } }
+
+    /// "12:40 left" of all the workout, or "about 12:40 left".
+    var totalLeftText: String? { totalLeft.map { "\(isEstimate ? "about " : "")\(Units.clock(seconds: $0.rounded(.up))) left" } }
+
+    /// What comes after a rest that is next: "Next: Rest, 40 s", then this.
+    var afterRest: PlannedWorkout.Step? { next?.isRest == true && workout.steps.indices.contains(index + 2) ? workout.steps[index + 2] : nil }
+
+    /// The exercise of the step. In a rest it is the one to come, thus the athlete can prepare.
+    var exercise: PlannedWorkout.Exercise? {
+        guard let id = (step?.isRest == true ? next : step)?.exercise else { return nil }
+        return workout.exercises?.first { $0.id == id }
+    }
+
+    /// What to tell between `before` and now. A change of step has its own alert.
+    func cue(since before: WorkoutRun) -> Cue? {
+        guard let step, let end = end(of: step), before.index == index, before.startedAt == startedAt, before.extra == extra else { return nil }
+        func passed(_ at: TimeInterval) -> Bool { before.elapsed < at && elapsed >= at }
+        if step.halfway == true, passed((startedAt + end) / 2) { return .halfway }
+        return end - startedAt >= Self.ticksFrom && (1...3).contains { passed(end - Double($0)) } ? .tick : nil
     }
 
     /// The recording is at `elapsed` active seconds and `distance` metres. Returns the change, if a step ended. After a time asleep it goes past
@@ -136,8 +225,7 @@ struct WorkoutRun: Sendable, Equatable {
         self.distance = distance
         var event: Event?
         while let step {
-            if let secs = step.secs {
-                let end = startedAt + secs + extra
+            if let end = end(of: step) {
                 guard elapsed >= end else { break }
                 event = advance(at: end, metres: distance)
             } else if let metres = step.metres {
@@ -156,13 +244,20 @@ struct WorkoutRun: Sendable, Equatable {
         return advance(at: elapsed, metres: distance)
     }
 
-    /// More time in this step; only for a step with a time.
-    mutating func extend() {
-        if step?.secs != nil { extra += Self.extraTime }
+    /// Start this step again, or go to the one before it if this one started just now or the workout is done.
+    mutating func back() -> Event? {
+        go(to: index > 0 && (isFinished || into < Self.again) ? index - 1 : index, at: elapsed, metres: distance)
     }
 
-    private mutating func advance(at time: TimeInterval, metres: Double) -> Event {
-        index += 1
+    /// More time in this step; only for a step that ends by its time.
+    mutating func extend() {
+        if case .time = left { extra += Self.extraTime }
+    }
+
+    private mutating func advance(at time: TimeInterval, metres: Double) -> Event { go(to: index + 1, at: time, metres: metres) }
+
+    private mutating func go(to: Int, at time: TimeInterval, metres: Double) -> Event {
+        index = to
         startedAt = time
         startedMetres = metres
         extra = 0
@@ -174,7 +269,7 @@ struct WorkoutRun: Sendable, Equatable {
         var out: [(after: TimeInterval, event: Event)] = []
         var end = startedAt + extra
         for i in index..<max(index, workout.steps.count) {
-            guard out.count < limit, let secs = workout.steps[i].secs else { break }
+            guard out.count < limit, let secs = time(of: workout.steps[i]) else { break }
             end += secs
             out.append((end - elapsed, i + 1 < workout.steps.count ? .step(workout.steps[i + 1]) : .finished))
         }
@@ -260,18 +355,23 @@ final class WorkoutGuide {
     private(set) var reading: Reading?
     private(set) var check = TargetCheck()
     private var kept: Kept?
+    /// Repetitions end by themselves after their usual time. The device keeps this selection.
+    var handsFree: Bool { didSet { defaults.set(handsFree, forKey: Self.handsFreeKey) } }
 
     @ObservationIgnored var read: (() -> Reading?)?
     @ObservationIgnored var onEvent: ((WorkoutRun.Event) -> Void)?
+    /// The last seconds of a step, or the time to change sides.
+    @ObservationIgnored var onCue: ((WorkoutRun.Cue) -> Void)?
     @ObservationIgnored var onWarning: ((TargetCheck.Side, PlannedWorkout.Target) -> Void)?
     /// The times of the steps to come changed, or the recording paused or ended (run nil, or not running).
     @ObservationIgnored var onPlan: ((WorkoutRun?) -> Void)?
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private let defaults: UserDefaults
-    private static let key = "workout-chosen"
+    private static let key = "workout-chosen", handsFreeKey = "workout-hands-free"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        handsFree = defaults.bool(forKey: Self.handsFreeKey)
         kept = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(Kept.self, from: $0) }
     }
 
@@ -293,16 +393,22 @@ final class WorkoutGuide {
         recording = id
         check = TargetCheck()
         reading = nil
-        run = workout(for: sport).map(WorkoutRun.init(workout:))
+        run = workout(for: sport).map { WorkoutRun(workout: $0, handsFree: handsFree) }
         guard run != nil else { return }
         onPlan?(run)
         ticker?.cancel()
         ticker = Task { [weak self] in
             while !Task.isCancelled {
                 self?.tick()
-                try? await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(for: .seconds(self?.untilTheNextSecond ?? 1))
             }
         }
+    }
+
+    /// The seconds of the step, and not of the clock: the countdown and its sounds then change together.
+    private var untilTheNextSecond: TimeInterval {
+        guard let run, reading?.running == true else { return 1 }
+        return 1.01 - run.into.truncatingRemainder(dividingBy: 1)
     }
 
     func tick() {
@@ -314,16 +420,22 @@ final class WorkoutGuide {
         guard var r = run else { return }
         let was = reading?.running ?? true
         reading = now
+        let before = r
         let event = r.update(elapsed: now.elapsed, distance: now.distance)
         run = r
         if now.running != was { onPlan?(now.running ? r : nil) }
-        if let event { changed(event) }
+        if let event { changed(event) } else if let cue = r.cue(since: before) { onCue?(cue) }
         guard now.running, let target = r.step?.target else { return }
         if let side = check.update(value: now.value(for: target.metric), target: target, into: r.into) { onWarning?(side, target) }
     }
 
-    func skip() {
-        guard var r = run, let event = r.skip() else { return }
+    func skip() { move { $0.skip() } }
+
+    /// Start the step again, or go to the one before it.
+    func back() { move { $0.back() } }
+
+    private func move(_ how: (inout WorkoutRun) -> WorkoutRun.Event?) {
+        guard var r = run, let event = how(&r) else { return }
         run = r
         changed(event)
         if reading?.running ?? true { onPlan?(r) }
@@ -459,13 +571,18 @@ struct TrainingPage: Codable, Sendable, Equatable {
 }
 
 extension WorkoutRun {
+    /// The step ends by its time.
+    var isTimed: Bool { if case .time = left { true } else { false } }
+
+    var skipWords: String { next == nil ? "End the workout" : left == .byHand && step?.reps != nil ? "Done" : "Next step" }
+
     /// What is left of the step: "4:32", "350 m" or "8 repetitions".
     @MainActor
     func leftText(_ units: Units) -> String {
         switch left {
         case .time(let s): Units.clock(seconds: s.rounded(.up))
         case .distance(let m): units.nearby(metres: m)
-        case .byHand: step?.text ?? ""
+        case .byHand: step.map { $0.amount ?? $0.text } ?? ""
         case nil: ""
         }
     }
