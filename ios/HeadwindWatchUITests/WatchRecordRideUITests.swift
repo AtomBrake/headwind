@@ -233,7 +233,8 @@ final class WatchRecordRideUITests: XCTestCase {
 
     private func launch(_ environment: [String: String] = [:], arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments += arguments
+        // The Watch keeps a chosen workout for the day. An argument hides the one that another test chose: it would add a page to this recording.
+        app.launchArguments += ["-workout-chosen", "none"] + arguments
         app.launchEnvironment = environment
         app.launch()
         // A ride left over from an earlier run would show its recovery prompt first.
