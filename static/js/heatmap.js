@@ -128,6 +128,9 @@ function loadRange(from, to) {
       document.getElementById('trackCount').textContent =
         d.count.toLocaleString() + (d.count !== 1 ? ' activities' : ' activity');
       document.getElementById('exportBtn').disabled = d.count === 0;
+      document.getElementById('tracksLeftText').textContent =
+        'Headwind still examines ' + d.left.toLocaleString() + ' more activit' + (d.left === 1 ? 'y' : 'ies') + ' for a track.';
+      document.getElementById('tracksLeft').style.display = d.left ? '' : 'none';
     })
     .catch(function() {
       if (thisLoad !== loadNumber) return;

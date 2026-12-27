@@ -54,6 +54,7 @@ The heatmap shows all the places where you did an activity. You can filter it by
 - Where tracks are on top of each other, such as a regular commute, you get a list of them all. The newest is first.
 - You can show your activities, the activities of one friend, or the activities of all persons together. Each person has a different colour.
 - Zwift rides and runs show only if you include them. They show on the map of their Zwift world.
+- After an update, the heatmap opens while Headwind still corrects your activities. If some tracks are not ready, the map tells you how many activities it still examines.
 
 <img src="screenshots/heatmap.jpg" alt="Heatmap" width="900">
 

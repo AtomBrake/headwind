@@ -117,9 +117,10 @@ def in_zwift_sql(rider):
 
 def worlds_been_in(db, where='1', params=()):
     """[(slug, name)] of the worlds the virtual activities matching where (SQL on Activity a) were in, by name: the world= choices. Virtual
-    activities that have arrived since the tracks were last summarised are summarised first, so a new one counts straight away."""
+    activities that have arrived since the tracks were last summarised are summarised first, so a new one counts straight away,
+    except where that takes too long for a page (tracks.fill_for_page)."""
     virtual = sports.virtual_sql('a.sportType')
-    tracks.fill(db, where=virtual)
+    tracks.fill_for_page(db, where=virtual)
     found = {r[0] for r in db.execute(f'SELECT DISTINCT {world_case()} FROM Activity a JOIN ActivityTrack t ON t.activityId = a.id '
                                       f'WHERE {where} AND {virtual}', list(params))}
     return sorted(((w['slug'], w['name']) for w in zwift.WORLDS if w['slug'] in found), key=lambda w: w[1])
