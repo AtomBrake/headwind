@@ -4,7 +4,7 @@ import logging
 
 from flask import Blueprint, Response, abort, jsonify, redirect, render_template, request, url_for
 from database import get_db, query_db
-from services import planned_routes, route_planner, route_time, segment_route, segments, sports, tracks
+from services import planned_routes, route_planner, route_time, segment_access, segment_route, segments, sports, tracks
 from services import whose
 
 log = logging.getLogger(__name__)
@@ -84,14 +84,17 @@ def _segments(ids):
     return out
 
 
-def _on_segments(wps):
-    return _segments([w['seg'] for w in wps if 'seg' in w])
+def _on_segments(wps, opts):
+    """The segments that the waypoints name, with how to get to each and away from it (services/segment_access.py)."""
+    segs = _segments([w['seg'] for w in wps if 'seg' in w])
+    segment_access.add(get_db(), whose.rider_id(), segs, (wps[0]['lat'], wps[0]['lng']), **opts)
+    return segs
 
 
 def _planned(data):
     """(waypoints, options, plan) from what the page sent; plan is None when every line is straight. Raises ValueError or PlannerError."""
     wps, opts = route_planner.waypoints(data.get('waypoints')), route_planner.options(data)
-    segs = _on_segments(wps)
+    segs = _on_segments(wps, opts)
     if not segs and (not route_planner.address() or all(w.get('straight') for w in wps[1:])):
         return wps, opts, None
     return wps, opts, route_planner.plan(wps, **opts, segs=segs)
@@ -117,7 +120,7 @@ def plan_route():
     data = request.get_json(silent=True) or {}
     try:
         wps, opts = route_planner.waypoints(data.get('waypoints')), route_planner.options(data)
-        got = route_planner.plan(wps, **opts, segs=_on_segments(wps))
+        got = route_planner.plan(wps, **opts, segs=_on_segments(wps, opts))
     except (ValueError, route_planner.PlannerError) as e:
         return _refused(e)
     got.pop('track')
@@ -170,13 +173,16 @@ def route_segments():
         part = segment_route.inside([segs[i]['line'] for i in ids])
         inside = {ids[i]: ids[j] for i, j in part.items()}
         ids, back = [i for i in ids if i not in inside], bool(data.get('back'))
+        segs = {i: segs[i] for i in ids}
+        segment_access.add(get_db(), whose.rider_id(), segs, start, **opts)
+        lines = {i: route_planner.whole_line(segs[i]) for i in ids}
         got = {'sure': True, 'links': None, 'asked': None}
         if data.get('order') == 'best' and len(ids) > 1:
-            got = segment_route.best(tuple(start), [segs[i]['line'] for i in ids], back, **opts, sport=_sport(data, opts))
+            got = segment_route.best(tuple(start), [lines[i] for i in ids], back, **opts, sport=_sport(data, opts))
             ids = [ids[k] for k in got.pop('order')]
     except (ValueError, route_planner.PlannerError) as e:
         return _refused(e)
-    return jsonify(waypoints=segment_route.waypoints(start, [(i, segs[i]['line']) for i in ids], back), segments=ids, inside=inside, **got)
+    return jsonify(waypoints=segment_route.waypoints(start, [(i, lines[i]) for i in ids], back), segments=ids, inside=inside, **got)
 
 
 @bp.route('/map')
