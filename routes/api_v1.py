@@ -205,7 +205,8 @@ def ping():
     # 35: zwift_route in /activities/<id>, and world= on GET /activities, with world_choices on its first page.
     # 36: goals in the plan of /training, with the predicted time of an event and the thresholds against their targets; and other in its
     # first week, the training that was not planned.
-    return jsonify({'ok': True, 'api': 36, 'ai': get_chat() is not None,
+    # 37: the exercises of a workout and the exercise of a step, in /training. 38: GET /exercises, with the pictures.
+    return jsonify({'ok': True, 'api': 38, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -1376,6 +1377,16 @@ def training():
     if not rider:
         return jsonify({'error': 'no rider'}), 409
     return jsonify(phone_training.page(get_db(), rider['id']))
+
+
+@bp.route('/exercises')
+def exercise_list():
+    """How to do exercises, with a moving picture of each (api 38): {exercises: [{id, name, muscles, how, hold, each_side, picture}]}, for ?ids=
+    (with commas, from the steps of a workout) or for all of them. exercise_pictures.data says how to draw a picture. An id that Headwind does not
+    know is left out. The answer changes only with a new version of Headwind, so an app can keep it."""
+    from services import exercise_pictures
+    ids = request.args.get('ids')
+    return jsonify({'exercises': exercise_pictures.for_apps(None if ids is None else ids.split(','))})
 
 
 @bp.route('/training/suggestion', methods=['POST'])

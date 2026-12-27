@@ -44,3 +44,4 @@
 </div>
 {% endif %}
 {% endblock %}
+{% block scripts %}{% if guide %}<script src="{{ url_for('static', filename='js/exercise_pictures.js') }}"></script>{% endif %}{% endblock %}
