@@ -2,7 +2,7 @@
 
 <!-- Write new entries in Simplified Technical English (docs/WRITING.md). Do not change the entries of released versions. -->
 
-## [Unreleased]
+## [1.0.0-beta.6] - 2026-12-27
 
 ### TL;DR
 - **New: a Workout builder.** It makes strength, calisthenics and flexibility workouts from your goals, your equipment and your time. It needs no AI, but an AI can help if you want.
