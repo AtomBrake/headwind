@@ -64,7 +64,7 @@ def test_the_picker_race_these_and_the_segment_page_leave_a_private_one_out(clie
     assert [s['id'] for s in picker(client)['segments']] == [far]
     assert picker(client, f'segment={hill}')['picks'] == []
     page = client.get(f'/segments/{hill}').get_data(as_text=True)
-    assert 'raceDraftData' not in page and f'segment={hill}"' not in page
+    assert 'raceDraftData' not in page and f'segment={hill}"' not in page.replace(f'/planner/?segment={hill}"', '')     # the planner is the athlete's own
     assert 'disabled\n     title="This segment is private, and a race sends its segments to all people in it' in page
     assert '<b>🔒 Private.</b>' in page and 'Share with friends' in page
     assert '🔒' in client.get('/segments').get_data(as_text=True).split('Hill</a>', 1)[1].split('</div>', 1)[0]

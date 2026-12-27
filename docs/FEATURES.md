@@ -969,6 +969,23 @@ On the **Route planner** page, click the map to add waypoints. Headwind joins th
 - The page shows the distance, climb, time and elevation profile, and how much of the route is on paths and on hard surfaces.
 - **Save** keeps the route with your other routes. You can then follow it in the apps, send it to Garmin, share it or download it.
 
+### Plan a route through segments
+On the **Route planner** page, open **Go through segments**. It works for rides, and for runs, walks and hikes. **By bike** shows the segments for rides, and **On foot** shows the segments on foot.
+
+1. Click the map where the route starts.
+2. Select a maximum of 12 segments, on the map or in the list. You can also select **⋯** and then **Plan a route** on the page of a segment.
+3. Select the order:
+   - **As in this list** keeps your order. The arrows move a segment up or down.
+   - **The best order, with the least distance and climb** lets Headwind find the order.
+4. Select where the route finishes: back at the start, or at the end of the last segment.
+5. Select **Make the route**. You can then change the route between the segments, and save it, as any other route.
+
+The route always goes through a segment from its start to its finish. If a segment is part of a longer one that you selected, the route goes there only once.
+
+**The best order.** Headwind compares the distance and the climb between the segments. One metre of climb counts as the distance on the flat that takes the same time. This is approximately 35 m for a road ride, and 8 m for a run or a walk. The page then shows the difference from your own order. This usually takes less than 10 seconds. After 25 seconds, Headwind stops the search and uses the best order that it found. The page tells you if this occurs.
+
+**The line.** The route follows the roads and paths of the segment. If the map has no such way that you may use, the route follows the line of the segment, and the page shows the length of these parts in purple. Without BRouter, straight lines join the segments. The order then uses only the distance.
+
 ### Where a planned route can go
 The planner uses the access that OpenStreetMap records, and the rules of the place:
 
