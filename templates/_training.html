@@ -17,10 +17,18 @@
 </ul>
 {% endmacro %}
 
+{# The moving figure of an exercise. A tap stops it and starts it again (static/js/exercise_pictures.js). #}
+{% macro exercise_picture(id) %}
+{% set p = exercise_svg(id) %}
+{% if p %}<button type="button" class="picture-button" data-click="playPicture(this)" aria-label="Stop or start the picture"><svg class="exercise-picture" viewBox="0 0 {{ p.width }} {{ p.height }}" aria-hidden="true">
+{% for l in p.lines %}<polyline class="{{ l.part }}" stroke-width="{{ l.width }}" points="{{ l.points }}">{% if l.values %}<animate attributeName="points" dur="{{ p.secs }}s" repeatCount="indefinite" values="{{ l.values }}"/>{% endif %}</polyline>{% endfor %}
+</svg></button>{% endif %}
+{% endmacro %}
+
 {# How to do the exercises of a workout. swap: the id of the workout, where the athlete can ask for a different exercise. #}
 {% macro exercise_guide(guide, swap=none) %}
 <ul class="exercise-guide">
-  {% for e in guide %}<li><div><strong>{{ e.name }}</strong> <span class="hint">{{ e.muscles }}</span><p class="m-0 mt-1">{{ e.how }}</p></div>
+  {% for e in guide %}<li>{{ exercise_picture(e.id) }}<div class="how"><strong>{{ e.name }}</strong> <span class="hint">{{ e.muscles }}</span><p class="m-0 mt-1">{{ e.how }}</p></div>
     {% if swap %}<form method="POST" action="{{ url_for('training.builder_exercise') }}" data-confirm="Use a different exercise and not {{ e.name }}? This changes all the coming workouts of your routine. You can permit it again on the Workout builder page.">
       <input type="hidden" name="exercise" value="{{ e.id }}"><input type="hidden" name="workout" value="{{ swap }}"><button class="btn btn-secondary btn-sm" type="submit" aria-label="Replace {{ e.name }}">Replace</button></form>{% endif %}</li>{% endfor %}
 </ul>

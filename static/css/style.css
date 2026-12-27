@@ -1630,6 +1630,19 @@ path.crop-off-case { stroke: var(--black); }
 .exercise-guide li { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding: 0.6rem 0; border-top: 1px solid var(--divider); }
 .exercise-guide li:first-child { border-top: 0; }
 .exercise-guide form { flex: none; }
+.exercise-guide .how { flex: 1; min-width: 0; }
+.picture-button { flex: none; padding: 0; border: 0; background: none; cursor: pointer; }
+.exercise-picture { display: block; width: 9rem; height: auto; }
+.exercise-picture polyline { fill: none; stroke: var(--text); stroke-linecap: round; stroke-linejoin: round; }
+.exercise-picture .place { stroke: var(--border-strong); }
+.exercise-picture .gear { stroke: var(--accent); }
+.exercise-picture .far { stroke: var(--text-muted); opacity: 0.6; }
+.exercise-picture .edge { stroke: var(--card-bg); }
+@media (max-width: 600px) {
+  .exercise-guide li { flex-wrap: wrap; }
+  .exercise-guide .how { flex-basis: calc(100% - 8rem); }
+  .exercise-picture { width: 7rem; }
+}
 .feel-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .workout-status { display: inline-block; font-size: 0.75rem; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--border); color: var(--text-muted); }
 .workout-status.is-done { background: var(--success-soft); color: var(--success-text); }
