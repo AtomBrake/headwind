@@ -19,6 +19,7 @@
     <fieldset class="wide"><legend>Days on which you can train</legend>
       <div class="checks">{% for n in day_names %}<label class="check"><input type="checkbox" name="days" value="{{ loop.index0 }}"{{ ' checked' if loop.index0 | string in days }}> {{ n }}</label>{% endfor %}</div>
     </fieldset>
+    <p class="hint wide m-0">Do you want strength workouts also? Use the <a href="{{ url_for('training.builder') }}">Workout builder</a>. It puts one or more strength or calisthenics workouts in each week, around the hard workouts of this plan.</p>
     <fieldset class="wide"><legend>Sports</legend>
       {% for f in sport_tree %}{% if f.sports %}
       <div class="sport-pick-row"><span class="sport-pick-group">{{ f.icon }} {{ f.label }}</span>
@@ -35,7 +36,7 @@
       <label class="wide">Website of the event<input type="text" inputmode="url" name="url" maxlength="1000" value="{{ url }}" placeholder="https://"><span class="hint">Give the page that describes the route. Your server reads this one page. The website sees the IP address of your server.</span></label>
     </div>
   </fieldset>
-  <p class="hint">Headwind sends your goal, these options and a summary of your training to the AI provider that you use in Settings. The summary has your hours and load of the last six weeks, your thresholds, your best run times and your body weight. It does not have names, places or maps. For an event, Headwind asks you before it sends the route or the text of the website.</p>
+  <p class="hint">Headwind sends your goal, these options and a summary of your training to the AI provider that you use in Settings. The summary has your hours and load of the last six weeks, your thresholds, your best run times and your body weight. If you use the Workout builder, it also has the days and the time of those workouts. It does not have names, places or maps. For an event, Headwind asks you before it sends the route or the text of the website.</p>
   <p class="hint">The AI writes the first {{ block }} weeks in detail and an outline of the other weeks. The plan is a draft until you use it. A plan is not medical advice.</p>
   <div class="form-actions"><button class="btn btn-primary" type="submit"{{ ' disabled' if no_ai }}>Create plan</button></div>
 </form>

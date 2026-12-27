@@ -82,7 +82,7 @@ Analytics shows speed (or pace) over time, monthly distance, year-on-year data, 
 <img src="promo/performance-context.jpg" alt="The rest of the day counts too: recovery, sleep, weight and a food diary beside your training" width="900">
 
 ### Training
-Training has a calendar for planned workouts, plans from the AI, your fitness and form, your power curve and your zones. See [Training in detail](#training-in-detail).
+Training has a calendar for planned workouts, a builder for strength and calisthenics workouts, plans from the AI, your fitness and form, your power curve and your zones. See [Training in detail](#training-in-detail).
 
 ### Nutrition
 The food diary is made for speed. It has a barcode scanner, recent foods for each meal, saved meals, hydration, macro rings, and calorie goals that include the calories that you burn in training.
@@ -613,10 +613,29 @@ Each badge has a link to the activity that got it. Indoor rides and runs count f
 
 **The calendar.** Drag a workout to move it. On a phone, open the workout and select **Edit**. Headwind compares a workout with an activity of the same type of sport on the same day. If you did 80% of the time or distance, the workout is done. Less is partly done. **Skip** tells Headwind that you will not do it.
 
+**The Workout builder.** It makes strength, calisthenics and flexibility workouts from your answers, with fixed rules. It does not use an AI. Open **Training → Workout builder** and give these:
+
+- your goals: strength, muscle, flexibility, fitness, or support for your other sports. You can select more than one.
+- the type of exercises, and your equipment. Without equipment, the workouts use the floor, a wall, a stair and a chair.
+- your experience, your days, and the minutes for each workout
+- the parts of your body to protect. Headwind then leaves out the exercises that load them most. This is not medical advice.
+
+**Show the workouts** shows the first 7 days and saves nothing. **Add to the calendar** starts your routine, and Headwind keeps the next four weeks on the calendar. **Add only the first workout** adds one workout and no routine.
+
+- **The week.** If you train on days after each other, each day has different muscles. If you train on five days or more, there are also days for mobility or a circuit. If you train on a maximum of three separate days, each workout is for the full body.
+- **The progress.** In the first three weeks, the repetitions and times increase. The fourth week has fewer sets. After four weeks of workouts that you did, the exercises become more difficult. For example, an incline press-up becomes a press-up, and later a decline press-up.
+- **How was it?** Open a workout after you did it, and select **Too easy**, **Good** or **Too hard**. The next workouts for the same muscles then change. If there is no recording of the workout, your answer also adds an activity with the planned time.
+- **Weights.** Headwind does not know your weights. It gives an effort from 1 to 10. Select a weight with which you could do some more repetitions.
+- **Replace** on the page of a workout takes an exercise out of your routine. The Workout builder page lists these exercises, and you can permit them again.
+- **With a training plan.** You can have a routine and a plan at the same time. Headwind tries to put no leg exercises on the day before a hard run, ride, or other hard or long workout.
+- **Your own changes stay.** Headwind does not change a workout that you edited, moved, skipped or did. A workout that you delete does not come back, unless you change the answers of your routine.
+
+The workouts are also in the **Training** tab of the iPhone and Android apps, where you can record them set by set. To change the routine, use the web page.
+
 **Plans from the AI.** This needs an AI provider in **Settings → AI**.
 
 - Write your goals in your own words. Select the sports, the days, the hours each week and the number of weeks.
-- Headwind sends these, and a summary of your training, to your AI provider. The summary has your hours and load of the last six weeks, your thresholds, your best run times and your body weight.
+- Headwind sends these, and a summary of your training, to your AI provider. The summary has your hours and load of the last six weeks, your thresholds, your best run times and your body weight. If you have a routine from the Workout builder, it also has its days and minutes.
 - The AI writes the first four weeks in detail, and an outline of the other weeks. **Write the next weeks** continues the plan, and uses the results of your last workouts.
 - The plan is a draft until you select **Use this plan**. You can ask for changes in words. You can have one active plan.
 - Headwind examines each plan. If a plan is not correct, Headwind asks the AI again one time. It never saves a defective plan.
@@ -645,7 +664,7 @@ The page **Your event** then shows what Headwind found. Nothing went to the AI y
 - The AI gets the distance and the targets from your words. To add or correct them, open the plan and select **Distance and target time** or **Targets**.
 - The card on the dashboard also has your next workouts. It shows if you have an active plan, or a workout in the next 7 days.
 
-**Suggestions.** Headwind can suggest a change at the top of the calendar. It does this for a difficult workout of today, if your readiness is low, your fatigue is high, or you did hard training yesterday or today that was not in the plan. It also does this for an important workout that you missed. Each suggestion shows its reason. If you adapt well to your plan, Headwind suggests more load. Nothing changes until you accept it, and the page of the workout has **Undo the change**. These suggestions use fixed rules, and send nothing to an AI.
+**Suggestions.** Headwind can suggest a change at the top of the calendar. It does this for a difficult workout of today, if your readiness is low, your fatigue is high, or you did hard training yesterday or today that was not in the plan. It also does this for an important workout that you missed. A strength workout keeps its exercises, with approximately half of the sets. Each suggestion shows its reason. If you adapt well to your plan, Headwind suggests more load. Nothing changes until you accept it, and the page of the workout has **Undo the change**. These suggestions use fixed rules, and send nothing to an AI.
 
 - **More load** makes the steady parts of your workouts of the next 7 days approximately 10% longer. Repeats, hard workouts and strength exercises do not change.
 - You get this suggestion a maximum of one time in two weeks. You must do a minimum of 90% of the workouts of the last two weeks, and not be tired.

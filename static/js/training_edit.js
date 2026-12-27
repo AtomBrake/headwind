@@ -29,7 +29,7 @@ function stepRow(s) {
   const by = 'reps' in s ? 'reps' : 'metres' in s ? 'metres' : 'secs', t = s.target || {};
   const row = el('div', { class: 'step-row' },
     select('kind', 'Type of step', WORKOUT.kinds, s.kind),
-    input('name', 'Name (optional)', s.name, { inputmode: 'text', maxlength: 80 }),
+    input('name', 'Name (optional)', s.name, { inputmode: 'text', maxlength: 80, list: 'exerciseNames' }),
     input('length', 'Length', by === 'secs' ? (s.secs ? minutes(s.secs) : '') : s[by], { required: true, class: 'short' }),
     select('by', 'Unit', LENGTHS, by),
     el('span', { class: 'only-reps' }, input('sets', 'Sets', s.sets, { class: 'short' }), input('kg', 'kg', s.kg, { class: 'short' }), input('rest', 'Rest (s)', s.rest, { class: 'short' })),
