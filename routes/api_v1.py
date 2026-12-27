@@ -931,6 +931,8 @@ def activity_detail(rid):
     except Exception:
         streams = {}
     from services.checks import distance as _distance_check     # without what a faulty speed sensor made up, as distance_m is (unless kept)
+    from services import sensor_distance
+    streams = sensor_distance.with_distance(streams, r.get('sportType'), r.get('distance'))       # as the web page
     streams = _distance_check.shown_streams(get_db(), r.get('id'), streams, r.get('sportType'))
     coords = (streams.get('latlng') or {}).get('data') or []
     if not coords and r.get('summaryPolyline'):

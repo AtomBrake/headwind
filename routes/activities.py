@@ -127,7 +127,9 @@ def chart_detail(rid):
     except ValueError:
         streams = {}
     from services import units, activity_detail
-    from services.checks import distance as _distance_check     # the same streams as the page's
+    from services import sensor_distance                        # the same streams as the page's
+    from services.checks import distance as _distance_check
+    streams = sensor_distance.with_distance(streams, activity['sportType'], activity['distance'])
     streams = _distance_check.shown_streams(get_db(), activity['id'], streams, activity['sportType'])
     n = max((len((s or {}).get('data') or []) for s in streams.values() if isinstance(s, dict)), default=0)
     if not n:
@@ -246,6 +248,7 @@ def detail(rid):
             log.warning('Activity streams are not valid JSON', exc_info=True)
     from services import sensor_distance
     from services.checks import distance as _distance_check     # without what a faulty speed sensor made up, as the distance is (unless kept)
+    streams = sensor_distance.with_distance(streams, activity['sportType'], activity['distance'])       # a Zwift ride's file has none
     recorded, streams = streams, _distance_check.shown_streams(get_db(), activity['id'], streams, activity['sportType'])
 
     # Prefer the raw latlng GPS stream — it's the same source the segment
