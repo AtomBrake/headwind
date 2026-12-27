@@ -7,7 +7,7 @@
 {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
 {% if no_ai %}<div class="flash flash-warning">{{ no_ai }} You can always <a href="{{ url_for('training.new_workout') }}">add workouts</a> by hand.</div>{% endif %}
 {% if job %}{{ plan_job(job) }}{% else %}
-<form class="card mb-4" method="POST" data-busy="Sending…">
+<form class="card mb-4" method="POST" enctype="multipart/form-data" data-busy="Reading…">
   <div class="form-group">
     <label for="planGoal">What do you want to achieve?</label>
     <textarea id="planGoal" name="goal" rows="4" maxlength="2000" required placeholder="For example: finish a 100 mile ride on 14 June, and run 5 km in less than 25 minutes.">{{ goal }}</textarea>
@@ -26,7 +26,16 @@
       {% endif %}{% endfor %}
     </fieldset>
   </div>
-  <p class="hint">Headwind sends your goal, these options and a summary of your training to the AI provider that you use in Settings. The summary has your hours and load of the last six weeks, your thresholds, your best run times and your body weight. It does not have names, places or maps.</p>
+  <fieldset class="mb-4"><legend>Is it for an event?</legend>
+    <p class="hint m-0 mb-3">For a race, a sportive, a trail run or another event, give what you have. All fields are optional. Headwind then shows you what it found, and asks you what it can send to the AI.</p>
+    <div class="form-grid">
+      <label>Date of the event<input type="date" name="date" min="{{ tomorrow }}" value="{{ date }}"></label>
+      <label>GPX file of the route<input type="file" name="gpx" accept=".gpx,application/gpx+xml"><span class="hint">Headwind saves it on the Routes page.</span></label>
+      {% if routes %}<label>Or a saved route<select name="route"><option value="">None</option>{% for r in routes %}<option value="{{ r.id }}"{{ ' selected' if r.id == route_id }}>{{ r.name }}{% if r.distance %} ({{ r.distance | fmt_dist }}){% endif %}</option>{% endfor %}</select></label>{% endif %}
+      <label class="wide">Website of the event<input type="text" inputmode="url" name="url" maxlength="1000" value="{{ url }}" placeholder="https://"><span class="hint">Give the page that describes the route. Your server reads this one page. The website sees the IP address of your server.</span></label>
+    </div>
+  </fieldset>
+  <p class="hint">Headwind sends your goal, these options and a summary of your training to the AI provider that you use in Settings. The summary has your hours and load of the last six weeks, your thresholds, your best run times and your body weight. It does not have names, places or maps. For an event, Headwind asks you before it sends the route or the text of the website.</p>
   <p class="hint">The AI writes the first {{ block }} weeks in detail and an outline of the other weeks. The plan is a draft until you use it. A plan is not medical advice.</p>
   <div class="form-actions"><button class="btn btn-primary" type="submit"{{ ' disabled' if no_ai }}>Create plan</button></div>
 </form>

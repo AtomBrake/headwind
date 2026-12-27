@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% from '_training.html' import event_facts %}
+{% block title %}Your event{% endblock %}
+{% block page_title %}Your event{% endblock %}
+{% block parent %}<a href="{{ url_for('training.build') }}">Make a plan</a>{% endblock %}
+{% block content %}
+{% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+<p class="hint mb-3">Nothing went to the AI yet. Make sure that this is correct, then select what the AI can get.</p>
+<form method="POST" action="{{ url_for('training.build') }}" data-busy="Sending…">
+  <input type="hidden" name="event" value="1">
+  <input type="hidden" name="goal" value="{{ goal }}">
+  <input type="hidden" name="hours" value="{{ options.hours }}">
+  <input type="hidden" name="url" value="{{ url }}">
+  {% if route %}<input type="hidden" name="route" value="{{ route.id }}">{% endif %}
+  {% for d in options.days %}<input type="hidden" name="days" value="{{ d }}">{% endfor %}
+  {% for s in options.sports %}<input type="hidden" name="sports" value="{{ s }}">{% endfor %}
+  <div class="card mb-4">
+    <div class="card-title">The event</div>
+    <div class="form-grid">
+      <label>Name<input type="text" name="name" maxlength="120" value="{{ name or '' }}"></label>
+      <label>Date<input type="date" name="date" min="{{ tomorrow }}" value="{{ day }}"></label>
+      <label>Weeks of the plan<input type="number" name="weeks" min="1" max="{{ max_weeks }}" step="1" value="{{ options.weeks }}" required></label>
+      <label>Sport<select name="sport"><option value="">More than one sport</option>{% for s in sport_tree %}<optgroup label="{{ s.label }}">{% for v, lab in s.sports %}<option value="{{ v }}"{{ ' selected' if v == sport }}>{{ lab }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+      <label>Distance ({{ units.dist }})<input type="text" inputmode="decimal" name="distance" value="{{ typed.distance }}"></label>
+      <label>Climb ({{ units.elev }})<input type="text" inputmode="decimal" name="climb" value="{{ typed.climb }}"></label>
+      <label>Target time<input type="text" name="time" value="{{ typed.time }}" placeholder="3:45:00"></label>
+      <label class="wide">Terrain and surface<textarea name="terrain" rows="2" maxlength="500" placeholder="For example: gravel roads with 10 km of cobbles, and a technical descent at the end.">{{ terrain or '' }}</textarea>
+        <span class="hint">Write what you know. If you leave this empty, the AI estimates it from the other data.</span></label>
+    </div>
+  </div>
+  {% if found %}
+  <div class="card mb-4">
+    <div class="card-title">From the route: {{ route.name }}</div>
+    {{ event_facts(found) }}
+    {% if found.climb_m is none %}<p class="hint m-0">This route has no heights that Headwind can use. If you know the climb, write it above.</p>{% elif not found.climbs %}<p class="hint m-0">Headwind found no long climbs.</p>{% endif %}
+  </div>
+  {% endif %}
+  <div class="card mb-4">
+    <div class="card-title">What can the AI get?</div>
+    <p class="m-0 mb-3">Headwind sends your goal, the summary of your training, and the event as you see it above{% if found and found.climbs %}, with its climbs{% endif %}. Select what else it can send. Headwind asks this for each new plan.</p>
+    {% if line %}
+    <label class="check"><input type="checkbox" name="send_line"{{ ' checked' if send_line }}> <span>Send the line of the route</span></label>
+    <p class="hint mt-0 mb-3">The AI then gets {{ line }} points with their location and height. It can use them to find where the route goes, and estimate the terrain and the surface. Do not select this if the route starts at your home. Headwind never sends points in your privacy zones.</p>
+    {% endif %}
+    {% if url %}
+    <label class="check"><input type="checkbox" name="send_page"{{ ' checked' if send_page }}> <span>Send the text of the website</span></label>
+    <p class="hint mt-0 mb-2">The AI then gets the text below. You can change it, or paste text into it.</p>
+    <textarea name="page" rows="8" aria-label="Text of the website">{{ page.text }}</textarea>
+    {% endif %}
+    {% if not line and not url %}<p class="hint m-0">There is no route and no website to send.</p>{% endif %}
+  </div>
+  <div class="form-actions"><button class="btn btn-primary" type="submit">Create plan</button> <a class="btn btn-secondary" href="{{ url_for('training.build') }}">Cancel</a></div>
+</form>
+{% endblock %}
