@@ -103,6 +103,8 @@ The sequence is: the dev branch and the channels, the new name, then the first s
 
 ### Activities and stats
 
+- [ ] **On a phone, the map buttons cover the filters of the Heatmap.** `#mapOverlay` (`templates/heatmap.html`) is at the top right and is almost as wide as a phone. The zoom and map type buttons are at the top left (`static/js/heatmap.js`), above the filters. They cover "All Time", "30 Days" and the start date, as `docs/screenshots/m-heatmap.jpg` shows. Put the buttons below the filters on a narrow screen, or let the athlete fold the filters.
+
 - [ ] **Show the same point on all the charts of an activity in the iPhone and Android apps** (asked 2026-12-26). The web has this (`static/js/chart_link.js`). In the apps, the charts of an activity do not react to touch: `SeriesChart` in `ios/Headwind/Activities/ActivityDetailView.swift`, and `ActivitySeriesChart` in `ActivityDetailScreen.kt` in `android/`.
   - [ ] When you drag on a chart, show the values at that point on all the charts, and a dot on the map. The page must still scroll.
   - [ ] Do the same on the comparison with a friend (`TogetherView.swift`, `TogetherScreen.kt`).
@@ -366,6 +368,8 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] **Measure on real data.** The performance work of 2026-10 was measured on a synthetic history of 1.4 GB. Measure the same pages on a copy of a real one (for example, from the Pi), to find what the synthetic one does not have (friend riders, Garmin health days, a large food log).
 
 ### Activities and stats
+
+- [ ] **Buttons with the full width have their text at the left.** `.btn` is a flex box without `justify-content`, and only `.btn-block` (`static/css/style.css`) puts the text in the centre. These buttons set only the width: **Sign in** (`templates/login.html`), **Continue** in the setup (`.submit-btn`, `templates/setup.html`) and the segment buttons (`templates/activity.html`). Use `.btn-block`, or its rule, for each of them.
 
 - [ ] **Same route: what is left.** `services/matched.py` and the Same route card of the activity page are done.
   - [ ] The rank uses only the moving time. A route that matches at ±12% could use the speed. A "fair" comparison could include the wind (`weatherWindRel` shows but is not used).
