@@ -312,7 +312,7 @@ def builder_ai():
     change to the draft or the routine that `words` describes."""
     from services.ai import get_chat, missing_key_message
     db, rid, f = get_db(), _me(), request.form
-    job, error = plan_progress.writing(db, rid, workout_ai.JOB, 'Headwind could not make the workouts. The log has the cause.')
+    job, error = plan_progress.writing(db, rid, workout_ai.JOB, 'the workouts')
     if request.method == 'POST' and not job:
         words, options = ' '.join((f.get('words') or '').split())[:workout_ai.MAX_WORDS], None
         try:
