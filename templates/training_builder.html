@@ -46,4 +46,4 @@
 </section>
 {% endif %}
 {% endblock %}
-{% block scripts %}{% if workouts %}<script src="{{ url_for('static', filename='js/training_builder.js') }}"></script>{% endif %}{% endblock %}
+{% block scripts %}{% if workouts %}<script src="{{ url_for('static', filename='js/training_builder.js') }}"></script><script src="{{ url_for('static', filename='js/exercise_pictures.js') }}"></script>{% endif %}{% endblock %}
