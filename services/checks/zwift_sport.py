@@ -37,7 +37,7 @@ def _put_back(db, act_id, change):
     from services import convert
     from services.start_times import move_local
     before = change['before']
-    convert.change_sport(db, None, act_id, before['sportType'], keep_parked=True, any_sport=True, by=KIND)
+    convert.change_sport(db, None, act_id, before['sportType'], any_sport=True, by=KIND)
     if before.get('startDateLocal') and change['after'].get('startDateLocal'):
         move_local(db, act_id, change['after']['startDateLocal'], before['startDateLocal'], zone=before.get('timezone'))
         return {'start'}, None, False
@@ -47,7 +47,7 @@ def _put_back(db, act_id, change):
 def put_back_parsed(db, act_id, f):
     """A file read again for an activity kept as an outdoor one (auto.saved): its sport back."""
     from services import convert
-    convert.change_sport(db, None, act_id, (f.get('before') or {}).get('sportType'), keep_parked=True, any_sport=True, by=KIND)
+    convert.change_sport(db, None, act_id, (f.get('before') or {}).get('sportType'), any_sport=True, by=KIND)
 
 
 def undo(db, act_id, rider_id, change):
