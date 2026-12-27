@@ -1,6 +1,8 @@
 """The release scripts (docs/RELEASING.md): which image tags a build gets (scripts/image_tags.py), the GitHub Release's notes and flags
-(scripts/github_release.py), and the checks and CHANGELOG changes of scripts/release.py. Only the parts that don't touch git or GitHub."""
+(scripts/github_release.py), and the checks and CHANGELOG changes of scripts/release.py. Only `cut --from` touches git, in repositories that
+the test makes. Nothing asks GitHub."""
 import importlib.util
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -196,3 +198,107 @@ def test_count_steps():
     import database
     with open(database.__file__, encoding='utf-8') as f:
         assert release.count_steps(f.read()) == database.LATEST
+
+
+# ---------------------------------------------------------------- cut --from: a beta without the newest work of dev
+
+EARLIER = """# Changelog
+
+## [Unreleased]
+
+### Added
+- **Old feature.** Text.
+  - More text.
+
+### Fixed
+- **Old fix.**
+
+## [1.0.0-beta.1] - 2026-12-10
+
+### Fixed
+- **Out already.**
+"""
+LATER = EARLIER.replace('### Added\n', '### Added\n- **New feature.**\n  - Its text.\n').replace(
+    '### Fixed\n- **Old fix.**\n', '### Fixed\n- **Old fix.**\n- **New fix.**\n')
+
+
+def test_later_entries_stay_unreleased():
+    out = release.split_unreleased(LATER, EARLIER, '1.0.0-beta.2', '2026-12-30')
+    assert out == EARLIER.replace('## [Unreleased]\n', '## [Unreleased]\n\n### Added\n- **New feature.**\n  - Its text.\n\n### Fixed\n'
+                                  '- **New fix.**\n\n## [1.0.0-beta.2] - 2026-12-30\n')
+
+
+def test_no_unreleased_section_if_nothing_is_left():
+    assert release.split_unreleased(EARLIER, EARLIER, '1.0.0-beta.2', 'd') == release.name_unreleased(EARLIER, '1.0.0-beta.2', 'd')
+
+
+def test_an_entry_that_changed_after_the_commit_is_refused():
+    with pytest.raises(release.Refused, match='Old feature'):
+        release.split_unreleased(LATER.replace('More text', 'Other text'), EARLIER, '1.0.0-beta.2', 'd')
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    """A clone with v1.0.0-beta.1 on main, and two later states of dev: the first is tagged `earlier` here, and is not on GitHub."""
+    for k, v in {'GIT_AUTHOR_NAME': 'Sam', 'GIT_AUTHOR_EMAIL': 'sam@example.com', 'GIT_COMMITTER_NAME': 'Sam',
+                 'GIT_COMMITTER_EMAIL': 'sam@example.com', 'GIT_CONFIG_GLOBAL': str(tmp_path / 'none'), 'GIT_CONFIG_NOSYSTEM': '1'}.items():
+        monkeypatch.setenv(k, v)
+    origin, work = tmp_path / 'origin.git', tmp_path / 'work'
+    subprocess.run(['git', 'init', '-q', '--bare', str(origin)], check=True)
+    subprocess.run(['git', 'init', '-q', '-b', 'dev', str(work)], check=True)
+
+    def git(*args):
+        return release.git(*args, cwd=str(work))
+
+    def commit(log, code, message):
+        # the file is in the repository of the test: written in two parts, because tests/test_app_checked.py looks for tests that read a document
+        for name, text in {'CHANGELOG' + '.md': log, 'code.py': code, 'version.py': '__version__ = "1.0.0-beta.1"\n'}.items():
+            (work / name).write_text(text, encoding='utf-8', newline='\n')
+        git('add', '.')
+        git('commit', '-q', '-m', message)
+
+    git('config', 'core.autocrlf', 'false')
+    git('remote', 'add', 'origin', str(origin))
+    commit('# Changelog\n\n## [1.0.0-beta.1] - 2026-12-10\n\n### Fixed\n- **Out already.**\n', 'a = 0\n', 'Release 1.0.0-beta.1')
+    git('tag', 'v1.0.0-beta.1')
+    git('push', '-q', 'origin', 'dev', 'dev:main', 'v1.0.0-beta.1')
+    commit(EARLIER, 'a = 1\n', 'Old work')
+    git('branch', 'earlier')
+    commit(LATER, 'a = 2\n', 'New work')
+    git('push', '-q', 'origin', 'dev')
+    monkeypatch.setattr(release, 'ROOT', str(work))
+    monkeypatch.setattr(release, 'zwift_routes_note', lambda text: 'routes')
+    return git
+
+
+def test_cut_from_an_earlier_commit(repo, capsys):
+    before = repo('ls-remote', 'origin')
+    release.main(['cut', '--from', 'earlier', '--dry-run', '--no-ci-check'])
+    out = capsys.readouterr().out
+    assert 'would release 1.0.0-beta.2' in out and 'New work' in out and '**New feature.**' in out and 'Old feature' not in out
+    assert repo('ls-remote', 'origin') == before                       # a dry run pushes nothing
+
+    release.main(['cut', '--from', 'earlier', '--no-ci-check'])
+    repo('fetch', 'origin', '--tags')
+    assert repo('rev-parse', 'origin/main') == repo('rev-parse', 'v1.0.0-beta.2')
+    assert repo('rev-parse', 'origin/main^') == repo('rev-parse', 'earlier')
+    assert repo('show', 'origin/main:code.py') == 'a = 1' and repo('show', 'origin/dev:code.py') == 'a = 2'
+    assert 'New' not in repo('show', 'origin/main:CHANGELOG.md')
+    assert '1.0.0-beta.2' in repo('show', 'origin/dev:version.py')
+    log = repo('show', 'origin/dev:CHANGELOG.md')
+    assert log.index('**New feature.**') < log.index('## [1.0.0-beta.2]') < log.index('**Old feature.**')
+    repo('merge-base', '--is-ancestor', 'origin/main', 'origin/dev')   # so the next cut can fast-forward main
+    assert repo('worktree', 'list').count('\n') == 0
+
+
+@pytest.mark.parametrize('commit, why', [('origin/dev', 'head of dev'), ('side', 'never the head of dev'), ('v1.0.0-beta.1', 'Unreleased')])
+def test_cut_from_refuses(repo, commit, why):
+    repo('branch', 'side', repo('commit-tree', 'earlier^{tree}', '-p', 'earlier', '-m', 'Side'))
+    with pytest.raises(SystemExit, match=why):
+        release.main(['cut', '--from', commit, '--no-ci-check'])
+
+
+def test_cut_from_needs_a_commit():
+    for argv in (['cut', '--from'], ['cut', '--from', '--dry-run'], ['promote', '--from', 'x']):
+        with pytest.raises(SystemExit, match='release.py cut'):
+            release.main(argv)
