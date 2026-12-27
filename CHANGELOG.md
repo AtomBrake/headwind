@@ -11,6 +11,10 @@
   - **A Training card on the dashboard,** with your plan, your progress and the next workouts. It shows only if you have a plan, or a workout in the next 7 days.
   - The AI gets the distance and the targets from your words when it writes a plan. To add or correct them, open the plan and select **Distance and target time** or **Targets**.
   - Update the server before the apps: the plan in `GET /api/v1/training` now has `goals` (API 36).
+- **Point at one chart to see that moment on all the charts of an activity.** Before, only that chart and the map showed the point. Now each chart shows its values there, for example your speed, power and heart rate on the same hill.
+  - It works for all sports, against distance or time, and on a phone when you tap a chart.
+  - Activities without a map, such as an indoor session, have it too.
+  - It also works on **Compare side by side**, where the chart now shows the two recordings together, and on the page that compares your activity with that of a friend.
 - **Merge two segments by hand.** Headwind combines your segment and the same one from a friend, but it can miss one that your friend drew longer, or with a different finish. On the page of a segment, select **⋯**, and then the other segment below **Merge with…**. It works for the segments of all sports.
   - Your own segment stays, with its line, efforts and PRs. The times on the other line go, because they are for a different distance. A race keeps the line that it started with.
   - The segments stay merged at the next sync. **Not the same** makes them separate again. If one friend has two copies in a segment, there is now one button for each copy.
