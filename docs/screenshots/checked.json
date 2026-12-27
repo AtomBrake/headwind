@@ -1,8 +1,8 @@
 {
  "after": "1.0.0-beta.5",
- "commit": "52dce7f288b2c58042facba21fe4263c1fd47690",
+ "commit": "d674ca419c61f48cbd9b041e342468641706f231",
  "pages": {
-  "templates": "6ab3141921ded79f860bea7325f81cec78008509",
+  "templates": "5ed5ccbcf2c077234ef8ca0478c674a125b4bd69",
   "static": "c3d48217bc8c9405fc2abda294cc3341166c9424"
  }
 }
