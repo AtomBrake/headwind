@@ -1,10 +1,11 @@
 {% extends 'base.html' %}
-{% from '_training.html' import training_nav, training_pending, workout_status, plan_job, plan_progress %}
+{% from '_training.html' import training_nav, training_pending, workout_status, plan_job, plan_progress, plan_start %}
 {% block title %}Training{% endblock %}
 {% block page_title %}Training{% endblock %}
 {% block topbar_actions %}
-<a class="btn btn-secondary" href="{{ url_for('training.build') }}">Make a plan</a>
-<a class="btn btn-primary" href="{{ url_for('training.new_workout') }}">Add workout</a>
+{% set inviting = start and start.state in ('new', 'failed') %}{# then the card has Make a plan, as the main action of the page #}
+{% if not inviting %}<a class="btn btn-secondary" href="{{ url_for('training.build') }}">Make a plan</a>{% endif %}
+<a class="btn {{ 'btn-secondary' if inviting else 'btn-primary' }}" href="{{ url_for('training.new_workout') }}">Add workout</a>
 {% endblock %}
 {% block content %}
 {{ training_nav('training.index') }}
@@ -14,6 +15,8 @@
 {% if draft and not job %}
 <div class="flash flash-warning">The plan “{{ draft.name }}” is a draft. <a href="{{ url_for('training.plan', pid=draft.id) }}">Read it</a>, then use it or delete it.</div>
 {% endif %}
+
+{% if start and start.state in ('new', 'failed') %}<div class="card mb-4" id="planStart">{{ plan_start(start) }}</div>{% endif %}
 
 {% for s in suggestions %}
 <form class="card suggestion mb-4" method="POST" action="{{ url_for('training.suggestion') }}">

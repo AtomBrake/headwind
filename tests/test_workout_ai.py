@@ -132,6 +132,8 @@ def test_the_ai_makes_a_draft_and_the_athlete_puts_it_on_the_calendar(client, db
     activity(db, 'run', day(-3), sport='Run')
     prompts = coach(answer())
     assert client.post('/training/builder/ai', data={**FORM, 'words': 'My first pull-up'}).status_code == 302
+    waits = client.get('/training/builder/ai').data
+    assert b'data-secs="' in waits and b'Headwind starts the work.' in waits and b'when your plan is ready' not in waits
     assert b'The AI makes your workouts' in client.get('/training/builder/ai').data and b'The AI makes your workouts now' in client.get('/training/builder').data
     coach.work()
     assert 'My first pull-up' in prompts[0] and 'press_up | Press-up' in prompts[0] and 'pull_up |' not in prompts[0] and 'Run 1 time' in prompts[0]

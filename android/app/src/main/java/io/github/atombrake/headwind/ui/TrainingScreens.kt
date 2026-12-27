@@ -115,9 +115,10 @@ private fun TrainingScreen(onOpen: (Int) -> Unit) {
         else CardPage(training::load, Modifier.testTag("training-screen")) {
             if (training.error != null) Small("No connection. This is the last copy.")
             page.suggestions.forEach { SuggestionCard(it) }
+            page.start?.let { CardContent("Plan") { TrainingStart(it) } }
             FormCard(page)
             page.weeks.filter { it.workouts.isNotEmpty() }.forEach { WeekCard(it, page.today, onOpen) }
-            if (page.workouts.isEmpty()) EmptyPanel("No planned workouts", "Make a workout or a plan on the Training page of the web. It then shows here.")
+            if (page.workouts.isEmpty() && page.start == null) EmptyPanel("No planned workouts", "Make a workout or a plan on the Training page of the web. It then shows here.")
         }
     }
 }

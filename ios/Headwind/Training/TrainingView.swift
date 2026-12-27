@@ -60,9 +60,10 @@ private struct TrainingView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         ForEach(page.suggestions) { SuggestionCard(suggestion: $0) }
+                        if let start = page.start { Card(title: "Plan") { TrainingStartView(start: start) } }
                         FormCard(page: page)
                         ForEach(page.weeks) { WeekCard(week: $0, today: page.today) }
-                        if page.workouts.isEmpty {
+                        if page.workouts.isEmpty, page.start == nil {
                             ContentUnavailableView("No planned workouts", systemImage: "calendar",
                                                    description: Text("Make a workout or a plan on the Training page of the web. It then shows here and on your Apple Watch."))
                         }

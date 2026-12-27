@@ -1615,6 +1615,17 @@ path.crop-off-case { stroke: var(--black); }
 .form-figures b { color: var(--text-strong); font-size: 1.5rem; }
 .plan-bar { height: 0.5rem; border-radius: 999px; background: var(--border); overflow: hidden; }
 .plan-bar > span { display: block; height: 100%; background: var(--success); }
+.working-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.working-bar, .task-pill-bar.is-working { overflow: hidden; }          /* work with no known end: a piece that moves */
+.working-bar { height: 0.5rem; border-radius: 999px; background: var(--border); }
+.working-bar > span { display: block; width: 35%; height: 100%; border-radius: inherit; background: var(--accent); }
+.working-bar > span, .task-pill-bar.is-working div { animation: working 1.6s ease-in-out infinite; }
+.is-over .working-bar { visibility: hidden; }
+@keyframes working { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+@media (prefers-reduced-motion: reduce) {
+  .working-bar > span, .task-pill-bar.is-working div { width: 100% !important; animation: working-fade 2s ease-in-out infinite alternate; }
+}
+@keyframes working-fade { from { opacity: 0.35; } to { opacity: 1; } }
 .plan-goals { list-style: none; margin: 0.6rem 0 0; padding: 0; }
 .plan-goals li { padding: 0.2rem 0; }
 .goal-line { padding: 0.2rem 0 0.2rem 0.75rem; }
