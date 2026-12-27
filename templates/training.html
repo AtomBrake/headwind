@@ -19,7 +19,7 @@
 <form class="card suggestion mb-4" method="POST" action="{{ url_for('training.suggestion') }}">
   <input type="hidden" name="id" value="{{ s.id }}"><input type="hidden" name="action" value="{{ s.action }}">
   <div><strong>{{ s.title }}</strong><p class="m-0 mt-1">{{ s.reason }} {{ s.text }}</p></div>
-  <button class="btn btn-secondary btn-sm" type="submit">{% if s.action == 'move' %}Move to {{ s.to | fmt_date }}{% else %}Make it easy{% endif %}</button>
+  <button class="btn btn-secondary btn-sm" type="submit">{% if s.action == 'move' %}Move to {{ s.to | fmt_date }}{% elif s.action == 'more' %}Make them longer{% elif s.action == 'rebuild' %}Write it again{% else %}Make it easy{% endif %}</button>
 </form>
 {% endfor %}
 
@@ -74,6 +74,14 @@
   {% endfor %}
 </div>
 <p class="hint mt-2">Drag a workout to a different day to move it. Select a date to add a workout. Headwind compares each workout with an activity of the same type of sport on the same day. The load is 100 for one hour at your threshold.</p>
+
+<form class="card mt-4" id="automatic" method="POST" action="{{ url_for('training.save_automatic') }}">
+  <div class="card-title">Automatic changes</div>
+  <p class="hint m-0 mb-3">Headwind suggests a change when your training or your recovery is not as planned. Select the changes that it can make without a question. You can undo each change.</p>
+  <label class="check"><input type="checkbox" name="rules" value="1"{{ ' checked' if auto.rules }}> <span>Change workouts<span class="hint feature-hint">Makes a hard workout easier or moves it if you are tired, moves an important workout that you missed, and makes workouts longer when you adapt well. You get a notification if the workouts of today change. This sends nothing to an AI.</span></span></label>
+  <label class="check mt-2"><input type="checkbox" name="ai" value="1"{{ ' checked' if auto.ai }}> <span>Write the plan again after a break<span class="hint feature-hint">When you start again after a week or more with no training, for example after an illness, the AI writes the remaining workouts again. This sends your goal and a summary of your training to your AI provider, which can cost money.{% if no_ai %} {{ no_ai }}{% endif %}</span></span></label>
+  <div class="form-actions mt-3"><button class="btn btn-primary" type="submit">Save</button></div>
+</form>
 {% endblock %}
 {% block scripts %}
 {% if job %}<script src="{{ url_for('static', filename='js/training_plan.js') }}"></script>{% endif %}

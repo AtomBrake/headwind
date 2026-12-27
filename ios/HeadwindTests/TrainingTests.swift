@@ -17,6 +17,7 @@ struct TrainingTests {
     @Test func theServersPageIsRead() throws {
         let page = try page()
         #expect(page.weeks.map(\.title) == ["This week", "Next week"] && page.suggestions.count == 1)
+        #expect(page.weeks.map(\.other) == ["Other training this week: Mountain bike ride, with a load of 110.", nil])
         let w = try intervals()
         #expect(w.steps.count == 10 && w.outline.count == 5 && w.recordAs == .ride && w.isOpen)
         #expect(w.steps[1].target?.low == 190 && w.steps[1].target?.unit == "W" && w.steps[0].target == nil)
@@ -26,6 +27,9 @@ struct TrainingTests {
         #expect(commute.isOpen)
         #expect(done.status == "done" && !done.isOpen && done.steps[0].target?.low == nil)
         #expect(try JSONDecoder().decode(TrainingPage.self, from: JSONEncoder().encode(page)) == page)      // as the phone and the Watch keep it
+        let goals = try #require(page.plan?.goals)
+        #expect(goals.map(\.title) == ["Autumn 10K · 28 days to go", "Raise the FTP"] && goals[0].lines[0].label == "Predicted time")
+        #expect(goals[0].lines[0].pct == nil && goals[1].lines[0].pct == 50 && goals[1].lines[0].hint == nil)
         let pending = try self.page("training_pending")
         #expect(pending.pending && pending.form == nil && pending.workouts.count == 4)
     }

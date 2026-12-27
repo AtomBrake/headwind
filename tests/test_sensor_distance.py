@@ -212,3 +212,31 @@ def test_the_top_speed_check_reads_the_same_way():
     paused = {'time': {'data': [0, 1, 1801, 1802]}, 'latlng': {'data': [[50.6, -3.5], [50.6, -3.5], [50.6 + 200 / 111_320.0, -3.5]] * 1 + [[50.6 + 201 / 111_320.0, -3.5]]},
               'distance': {'data': [0.0, 1.0, 1200.0, 1201.0]}}                              # 1.2 km round a lake in 30 min, 200 m as the crow flies
     assert not sensor_fault(paused, 'Walk')
+
+
+# ---------- a recording with no distance along the way ----------
+
+def _no_distance(n=600):
+    return {'time': {'data': list(range(n))}, 'latlng': {'data': [[51.0 + i * 5 / 111_195, -1.0] for i in range(n)]}}
+
+
+def test_a_track_with_no_distance_gets_one_for_the_charts():
+    s = _no_distance()
+    d = sensor_distance.with_distance(s, 'VirtualRide', 3300)['distance']['data']             # 2,995 m of track, for a ride of 3,300 m
+    assert len(d) == 600 and d[0] == 0 and d[-1] == 3300 and abs(d[300] - 3300 * 300 / 599) < 1
+    assert 'distance' not in s                                                    # a copy: what was recorded stays
+    assert abs(sensor_distance.with_distance(s, 'Run', 9000)['distance']['data'][-1] - 2995) < 5     # the track is of a part: as measured
+    assert abs(sensor_distance.with_distance(s, 'Run', None)['distance']['data'][-1] - 2995) < 5
+
+
+def test_with_no_track_it_comes_from_the_speed():
+    s = {'time': {'data': [0, 1, 2, 600, 601]}, 'velocity_smooth': {'data': [5, 5, 5, 5, 5]}}
+    assert sensor_distance.with_distance(s, 'VirtualRide', 0)['distance']['data'] == [0, 5, 10, 10, 15]       # nothing over the stop
+    assert sensor_distance.with_distance(s, 'Swim', 0) is s                                                    # a pool swim has its lengths
+
+
+def test_what_has_a_distance_or_nothing_to_go_by_stays():
+    for s, sport in (({'time': {'data': [0, 1]}, 'distance': {'data': [0, 5]}, 'velocity_smooth': {'data': [9, 9]}}, 'Ride'),
+                     ({'time': {'data': [0, 1]}, 'heartrate': {'data': [90, 91]}}, 'VirtualRide'), (_no_distance(), 'Yoga'),
+                     ({'time': {'data': [0, 1]}, 'latlng': {'data': [[51.0, -1.0]] * 2}}, 'Ride'), ({}, 'Ride')):
+        assert sensor_distance.with_distance(s, sport, 1000) is s

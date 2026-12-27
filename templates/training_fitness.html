@@ -27,7 +27,7 @@
     <div class="table-wrap"><table class="table table-compact">
       <thead><tr><th>Time</th><th class="num">Last 90 days</th><th class="num">Best</th><th>Best ride</th></tr></thead>
       <tbody>{% for c in best %}<tr><td>{% if c.secs < 60 %}{{ c.secs }} s{% elif c.secs < 3600 %}{{ c.secs // 60 }} min{% else %}{{ c.secs // 3600 }} h{% endif %}</td>
-        <td class="num">{% set r = recent_by.get(c.secs) %}{{ (r.watts | round | int ~ ' W') if r else '—' }}</td><td class="num">{{ c.watts | round | int }} W</td>
+        <td class="num">{% set r = recent_by.get(c.secs) %}{% if r %}<a href="{{ url_for('activities.detail', rid=r.id) }}" title="{{ r.day | fmt_date }}">{{ r.watts | round | int }} W</a>{% else %}—{% endif %}</td><td class="num">{{ c.watts | round | int }} W</td>
         <td><a href="{{ url_for('activities.detail', rid=c.id) }}">{{ c.day | fmt_date }}</a></td></tr>{% endfor %}</tbody>
     </table></div></details>
   <p class="hint m-0">Your best average power for each time. E-bike rides do not count.</p>

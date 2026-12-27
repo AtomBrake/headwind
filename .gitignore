@@ -33,6 +33,16 @@ AGENTS.md
 .DS_Store
 *.swp
 
+# Test instances and backups beside the code, some with real data: never commit. The same for activity files and archives.
+/headwind-*/
+/*.fit
+/*.gpx
+/*.tcx
+/*.zip
+/*.tar
+/*.tar.gz
+/*.tgz
+
 # Generated demo data
 demo_gpx/
 demo_gpx2/

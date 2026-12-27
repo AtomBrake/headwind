@@ -19,6 +19,31 @@
   <p class="hint m-0 mb-2">Your goal: {{ plan.goalText }}</p>
   {% if progress %}{{ plan_progress(plan, progress) }}{% elif plan.goals %}
   <ul class="plan-goals">{% for g in plan.goals %}<li>{{ g.text }}{% if g.date %} <span class="hint">{{ g.date | fmt_date }}</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+  {% if plan.state != 'ended' and not job %}
+  {% for g in plan.goals if g.kind != 'weight' %}{% set f = figures[plan.goals.index(g)] %}
+  <details class="more-about mt-2">
+    <summary>{{ 'Distance and target time' if g.kind == 'event' else 'Targets' }}: {{ g.text }}</summary>
+    <form class="mt-2" method="POST" action="{{ url_for('training.goal_figures', pid=plan.id, n=plan.goals.index(g)) }}">
+      <div class="form-grid">
+        {% if g.kind == 'event' %}
+        <label>Sport<select name="sport"><option value="">More than one sport</option>{% for s in sport_tree %}<optgroup label="{{ s.label }}">{% for v, lab in s.sports %}<option value="{{ v }}"{{ ' selected' if v == f.sport }}>{{ lab }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+        <label>Distance ({{ units.dist }})<input type="text" inputmode="decimal" name="distance" value="{{ f.distance }}"></label>
+        <label>Climb ({{ units.elev }})<input type="text" inputmode="decimal" name="climb" value="{{ f.climb }}"></label>
+        <label>Target time<input type="text" name="time" value="{{ f.time }}" placeholder="3:45:00"></label>
+        {% endif %}
+        <label>Target FTP (W)<input type="text" inputmode="numeric" name="ftp" value="{{ f.ftp }}"></label>
+        <label>Target threshold run pace ({{ units.pace }})<input type="text" name="pace" value="{{ f.pace }}" placeholder="5:30"></label>
+      </div>
+      <p class="hint">{% if g.kind == 'event' %}With a sport and a distance, Headwind predicts your time. {% endif %}You can leave all fields empty.</p>
+      <div class="form-actions"><button class="btn btn-secondary btn-sm" type="submit">Save</button></div>
+    </form>
+  </details>
+  {% endfor %}{% endif %}
+  {% if restore and not job %}
+  <form class="mt-3" method="POST" action="{{ url_for('training.change_plan', pid=plan.id, what='restore') }}" data-confirm="Go back to the workouts of {{ plan.name }} from before the break? The new workouts leave the calendar. Your activities stay. You cannot undo this.">
+    <p class="m-0 mb-2">On {{ plan.was.at | fmt_date }}, the AI wrote the remaining workouts again, because you did no training from {{ plan.was.since | fmt_date }} to {{ plan.was.until | fmt_date }}.</p>
+    <button class="btn btn-secondary btn-sm" type="submit">Go back to the workouts from before</button></form>
+  {% endif %}
   {% if more and not job %}
   <form class="mt-3" method="POST" action="{{ url_for('training.change_plan', pid=plan.id, what='extend') }}" data-busy="Sending…"><button class="btn btn-secondary btn-sm" type="submit">Write the next weeks</button>
     <p class="hint m-0 mt-1">The AI writes the next weeks from the outline and from the results of your last workouts.</p></form>

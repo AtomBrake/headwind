@@ -13,7 +13,7 @@ from bisect import bisect_left
 
 from services import sports
 from services import streams as _streams
-from services.best_efforts import AHEAD_M, CEILING_MPS, SENSOR_FAULT_M, _haversine
+from services.best_efforts import AHEAD_M, CEILING_MPS, SENSOR_FAULT_M, _gps_ok, _haversine
 
 OTHER_CEILING_MPS = 30.0      # any other sport (a ski, a paddle): 108 km/h, as the top speed's limit
 
@@ -110,6 +110,48 @@ def for_display(streams, sport):
     when there's nothing to put right; a copy otherwise."""
     fixed = checked_stream(streams, sport) if streams else None
     return dict(streams, distance=dict(streams['distance'], data=fixed)) if fixed else streams
+
+
+STOP_S = 30               # with_distance: a step in time this long is a stop, or a gap in the recording: the speed isn't carried over it
+TOTAL_WITHIN = 0.2        # ... and the distance worked out is stretched to the activity's own when it's within a fifth of it
+
+
+def with_distance(streams, sport, total_m):
+    """The streams with a distance channel for the charts, splits and map markers of an activity recorded without one (Zwift's files have none, nor
+    do many trainers'): along the GPS track, or from the speed when there's no track, and stretched to the activity's distance (`total_m`), as
+    the two cut corners. Further from it than TOTAL_WITHIN, the track is of only a part, or the total is wrong, so it stays as measured. The same
+    dict when there's a distance, or nothing to work one out from; a copy otherwise. Not saved: the streams keep what was recorded."""
+    from services.parser import distance_of_track
+    if not streams or sport in sports.NO_DISTANCE or any((streams.get('distance') or {}).get('data') or []):
+        return streams
+    t = (streams.get('time') or {}).get('data') or []
+    ll = (streams.get('latlng') or {}).get('data') or []
+    if ll:
+        if not _gps_ok(ll, t):
+            return streams
+        out = {'latlng': {'data': ll}}
+        distance_of_track(out, sport)
+        d = (out.get('distance') or {}).get('data')
+    else:
+        d = None if sports.stat_group(sport) == 'swim' else _from_speed(streams, t)       # a pool swim has its lengths
+    if not d or not d[-1]:
+        return streams
+    if total_m and abs(d[-1] / total_m - 1) <= TOTAL_WITHIN:
+        d = [round(v * total_m / d[-1], 1) for v in d]
+    return dict(streams, distance={'data': d})
+
+
+def _from_speed(streams, t):
+    v = (streams.get('velocity_smooth') or {}).get('data') or []
+    if len(v) != len(t) or len(t) < 2 or None in t:
+        return None
+    d, acc = [0.0], 0.0
+    for i in range(1, len(t)):
+        dt = t[i] - t[i - 1]
+        if 0 < dt < STOP_S:
+            acc += (v[i] or 0) * dt
+        d.append(round(acc, 1))
+    return d
 
 
 def checked_laps(laps, recorded, shown):

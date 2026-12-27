@@ -135,7 +135,7 @@
                             News page: {count: how many aren't put away, notices: [{key ('check:uplift', 'gear', 'update', ...), level ('broken',
                             'person', 'news', 'todo' or 'info'), text, hint, count, hidden: put away, action: {url: a path here, or a whole
                             address with external true, label, external}, away: {label: 'Not now' or 'Dismiss', mark}}], most urgent first,
-                            news: [{id, kind ('goal', 'challenge' or 'race'), title, body, at (UTC), seen}], 90 days, newest first} (api 16)
+                            news: [{id, kind ('goal', 'challenge', 'race' or 'training'), title, body, at (UTC), seen}], 90 days, newest first} (api 16)
   POST /api/v1/notices/away   Not now, or Dismiss on the news: JSON {key, mark}, as its away gave it. Replies as GET does (api 16)
   POST /api/v1/news/<id>/open   marks an item seen; replies {url}, the path of the page it's about (api 16)
 The nutrition endpoints the app also uses (/nutrition/api/log, /water, /search, /lookup/<barcode>, /recent, /favourites, /saved-meals,
@@ -203,7 +203,9 @@ def ping():
     # 31: GET /gallery. 32: done_on in a challenge's standings. 33: POST /activities/<id>/photos takes a video.
     # 34: photo_span in /activities/<id>, and taken_ms of its photos: for the photos on the phone that were taken during it.
     # 35: zwift_route in /activities/<id>, and world= on GET /activities, with world_choices on its first page.
-    return jsonify({'ok': True, 'api': 35, 'ai': get_chat() is not None,
+    # 36: goals in the plan of /training, with the predicted time of an event and the thresholds against their targets; and other in its
+    # first week, the training that was not planned.
+    return jsonify({'ok': True, 'api': 36, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -930,6 +932,8 @@ def activity_detail(rid):
     except Exception:
         streams = {}
     from services.checks import distance as _distance_check     # without what a faulty speed sensor made up, as distance_m is (unless kept)
+    from services import sensor_distance
+    streams = sensor_distance.with_distance(streams, r.get('sportType'), r.get('distance'))       # as the web page
     streams = _distance_check.shown_streams(get_db(), r.get('id'), streams, r.get('sportType'))
     coords = (streams.get('latlng') or {}).get('data') or []
     if not coords and r.get('summaryPolyline'):
@@ -1365,7 +1369,7 @@ def route_detail(route_id):
 @bp.route('/training')
 def training():
     """The Training tab (api 29): {pending, today, form {fitness, fatigue, form, words}, plan {id, name, days_left, due, done}, suggestions [{id,
-    title, reason, text, action ('move' or 'ease'), to}], weeks}, with this week and the next (phone_training.page, and .workout for each
+    title, reason, text, action ('move', 'ease', 'more' or 'rebuild'), to}], weeks}, with this week and the next (phone_training.page, and .workout for each
     workout). form and plan can be null."""
     from services import phone_training
     rider = whose.rider()

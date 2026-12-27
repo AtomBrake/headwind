@@ -1,6 +1,7 @@
 """Training: load and thresholds (services/training_load.py), readiness and vitals (readiness.py), intervals (intervals.py), planned workouts and
 the AI's plans (training_plan.py), the weigh-in verdict (weighin.py), and the pages. Throwaway databases, and a stand-in for the AI."""
 import json
+import re
 from datetime import date, timedelta
 
 import pytest
@@ -397,6 +398,20 @@ def test_the_pages_open(client, db):
     page = c.get('/activities/a').get_data(as_text=True)
     assert 'id="trainingCard"' in page and 'Planned workout' in page
     assert c.get('/training/workout/999').status_code == 404
+
+
+def test_each_figure_of_the_power_curve_opens_its_ride(client, db):
+    activity(db, 'old', day(-200), watts=300)
+    activity(db, 'new', day(-5), watts=200)
+    page = client.get('/training/fitness').get_data(as_text=True)
+    assert re.search(r'<a href="/activities/new" title="[^"]+">200 W</a>', page)
+    assert '<td class="num">300 W</td>' in page and '<a href="/activities/old">' in page
+
+
+def test_the_power_curve_has_no_link_without_a_recent_ride(client, db):
+    activity(db, 'old', day(-200), watts=300)
+    page = client.get('/training/fitness').get_data(as_text=True)
+    assert '<td class="num">—</td>' in page and '<a href="/activities/old">' in page
 
 
 def test_a_workout_by_hand_from_the_form(client, db):

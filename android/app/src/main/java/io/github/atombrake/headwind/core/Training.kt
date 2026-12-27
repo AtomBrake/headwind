@@ -66,7 +66,25 @@ data class TrainingPage(
     val suggestions: List<Suggestion> = emptyList(), val weeks: List<Week> = emptyList(),
 ) {
     @Serializable data class Form(val fitness: Double, val fatigue: Double, val form: Double, val words: String)
-    @Serializable data class Plan(val id: Int, val name: String, val daysLeft: Int, val due: Int, val done: Int)
+    @Serializable data class Plan(
+        val id: Int, val name: String, val daysLeft: Int, val due: Int, val done: Int,
+        /** From api 36. */
+        val goals: List<Goal> = emptyList(),
+    )
+
+    /** A goal of the plan, with what the server says about it: the predicted time of an event, or a threshold against its target. */
+    @Serializable data class Goal(val text: String, /** Until its date; null without one. */ val days: Int? = null, val lines: List<Line> = emptyList()) {
+        /** pct: how much of the way from the start of the plan to the target is done, if it is known. */
+        @Serializable data class Line(val label: String, val text: String, val hint: String? = null, val pct: Double? = null)
+
+        /** "Autumn 10K · 28 days to go". */
+        val title: String get() = when {
+            days == null || days < 0 -> text
+            days == 0 -> "$text · today"
+            else -> "$text · $days day${if (days == 1) "" else "s"} to go"
+        }
+    }
+
     @Serializable data class Suggestion(
         val id: Int, val title: String, val reason: String, val text: String,
         /** move or ease. */
@@ -76,6 +94,8 @@ data class TrainingPage(
     @Serializable data class Week(
         val start: String, val end: String, val title: String, val plannedLoad: Double, val doneLoad: Double? = null,
         val workouts: List<PlannedWorkout> = emptyList(),
+        /** A sentence about the training that was not planned, in this week only. From api 36. */
+        val other: String? = null,
     )
 
     val workouts: List<PlannedWorkout> get() = weeks.flatMap { it.workouts }

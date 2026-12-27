@@ -4,6 +4,7 @@ device's laps and a pool swim's lengths (Activity.laps, services/parser.fit_laps
 - view(sport): which page an activity gets. 'ride'; 'foot' (walk, run, hike): pace, splits per mile or km, cadence in steps a minute;
   'swim': pace per 100 m, splits per 100 m, and a pool swim's lengths in sets; 'ski' (downhill): runs and lift time read off the altitude;
   'tour' (ski touring): each climb and descent, climbed on skis and not by a lift;
+  'nordic' (cross-country ski): splits per mile or km, as speed, which is how every other page shows the sport (sports.rate_style);
   'water' (paddle, surf, kitesurf, wing foil, sail, row, windsurf): speed, no climbing; 'other'.
 - splits(): one row per mile, km or 100 m, from the distance and time streams. The time is moving time, as Strava's splits are: a stop (or a
   pause the device skipped over) isn't in it.
@@ -18,14 +19,14 @@ from bisect import bisect_left
 
 from services import sports, units
 
-VIEWS = ('ride', 'foot', 'swim', 'ski', 'tour', 'water', 'other')
+VIEWS = ('ride', 'foot', 'swim', 'ski', 'tour', 'nordic', 'water', 'other')
 _DOWNHILL = {'alpineski', 'ski', 'snowboard', 'downhillski', 'resortskiing', 'resortski'}     # 'Ski' is Garmin's, which a cross-country ski can be
 SWIM_SPLIT_M = 100
 SKI_MIN_DROP_M = 30          # a descent smaller than this is a dip on a run or a flat bit, not a run of its own
 SKI_TURN_M = 15              # hysteresis: the altitude has to turn by this much before a run or a climb counts as over (GPS altitude wanders)
 TOUR_MIN_M = 30              # a ski tour's climb or descent is at least this, and the altitude has to turn by this much to end one
 TOUR_MOVING_MPS = 0.3        # slower than this is standing: skins on or off, lunch. Lower than on a run, as a steep climb on skins is slow
-_MOVING_MPS = {'foot': 0.3, 'swim': 0.1}
+_MOVING_MPS = {'foot': 0.3, 'swim': 0.1, 'nordic': 0.3}
 _MIN_PACE_MPS = {'foot': 0.5, 'swim': 0.2}    # slower than this is standing about: left off the pace chart, which would otherwise be all spike
 
 
@@ -39,6 +40,8 @@ def view(sport):
         return 'swim'
     if 'backcountry' in s and 'ski' in s:
         return 'tour'
+    if 'ski' in s and ('nordic' in s or 'crosscountry' in s):
+        return 'nordic'
     if s in _DOWNHILL or 'alpine' in s or 'snowboard' in s:
         return 'ski'
     if sports.on_water(sport) or 'kite' in s:
@@ -51,7 +54,7 @@ def _data(streams, key):
 
 
 def splits(streams, view_, system=None):
-    """[{n, dist_m, secs, mps, up_m, down_m, hr}] per mile or km on foot (per 100 m swimming), from the distance and time streams. The last split
+    """[{n, dist_m, secs, mps, up_m, down_m, hr}] per mile or km (per 100 m swimming), from the distance and time streams. The last split
     is the part left over, shown when it's at least a tenth of one. [] when the streams don't have both."""
     dist, time = _data(streams, 'distance'), _data(streams, 'time')
     n = min(len(dist), len(time))
@@ -421,6 +424,8 @@ def for_activity(activity, streams, system=None):
         out['pace'] = pace_series(streams, v, system)
     elif v == 'ski':
         out['ski'] = ski_runs(streams)
+    elif v == 'nordic':
+        out['splits'] = splits(streams, v, system)
     elif v == 'tour':
         out['tour'] = tour_legs(streams)
     if out['splits'] and out['laps'] and _auto_laps(out['laps'], out['splits'][0]['dist_m']):

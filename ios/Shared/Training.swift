@@ -368,6 +368,30 @@ struct TrainingPage: Codable, Sendable, Equatable {
         var daysLeft: Int
         var due: Int
         var done: Int
+        /// From api 36.
+        var goals: [Goal]?
+    }
+
+    /// A goal of the plan, with what the server says about it: the predicted time of an event, or a threshold against its target.
+    struct Goal: Codable, Sendable, Equatable {
+        struct Line: Codable, Sendable, Equatable {
+            var label: String
+            var text: String
+            var hint: String?
+            /// How much of the way from the start of the plan to the target is done, if it is known.
+            var pct: Double?
+        }
+
+        var text: String
+        /// Until its date; nil without one.
+        var days: Int?
+        var lines: [Line]
+
+        /// "Autumn 10K · 28 days to go".
+        var title: String {
+            guard let days, days >= 0 else { return text }
+            return text + (days == 0 ? " · today" : " · \(days) day\(days == 1 ? "" : "s") to go")
+        }
     }
 
     struct Suggestion: Codable, Sendable, Equatable, Identifiable {
@@ -386,6 +410,8 @@ struct TrainingPage: Codable, Sendable, Equatable {
         var title: String
         var plannedLoad: Double
         var doneLoad: Double?
+        /// A sentence about the training that was not planned, in this week only. From api 36.
+        var other: String?
         var workouts: [PlannedWorkout]
         var id: String { start }
     }

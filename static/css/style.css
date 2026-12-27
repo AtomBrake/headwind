@@ -1617,6 +1617,7 @@ path.crop-off-case { stroke: var(--black); }
 .plan-bar > span { display: block; height: 100%; background: var(--success); }
 .plan-goals { list-style: none; margin: 0.6rem 0 0; padding: 0; }
 .plan-goals li { padding: 0.2rem 0; }
+.goal-line { padding: 0.2rem 0 0.2rem 0.75rem; }
 .workout-steps { list-style: none; margin: 0; padding: 0; }
 .workout-steps li { padding: 0.35rem 0.6rem; border-left: 3px solid var(--border-strong); margin-bottom: 0.25rem; }
 .workout-steps li span { color: var(--text-muted); }

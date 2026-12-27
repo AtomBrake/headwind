@@ -127,7 +127,7 @@ The dashboard shows lifetime totals, a 12-week chart, your goals and your recent
 ### Activity detail
 The page has a map with wind, direction and distance markers. Its charts show elevation, heart rate, speed or pace, power and cadence against distance or time. The page also shows the weather at the start, and tells you if you had a headwind or a tailwind. It ranks the activity against the other times that you did the same route.
 
-**Each page is correct for its sport.** A run has splits, a pool swim has SWOLF, a ski day shows each run, and a ski tour shows each climb and descent. For a bike park day or a ski day, the time, climb and speed do not include the lifts.
+**Each page is correct for its sport.** A run and a Nordic ski have splits, a pool swim has SWOLF, a ski day shows each run, and a ski tour shows each climb and descent. For a bike park day or a ski day, the time, climb and speed do not include the lifts.
 
 **Share**, on the web or in the phone apps, makes a link to the track of an activity or to a saved route. Any person with the link can open it. Headwind removes your privacy zones from it.
 
@@ -184,7 +184,7 @@ This page shows speed or pace over time, monthly distance, a comparison of years
 <img src="docs/promo/performance-context.jpg" alt="The rest of the day counts too: recovery, sleep, weight and a food diary beside your training" width="900">
 
 ### Training
-The **Training** page has a calendar with your planned workouts adjacent to your activities. Make workouts by hand, or write your goals in your own words and let the AI write a plan. Headwind shows which workouts you did, and suggests a change after a bad night or a missed workout. You decide if it changes anything. In the iPhone, Apple Watch and Android apps, you can start a planned workout, and the app takes you through its steps.
+The **Training** page has a calendar with your planned workouts adjacent to your activities. Make workouts by hand, or write your goals in your own words and let the AI write a plan. Headwind shows which workouts you did, and suggests a change after a bad night or a missed workout. You decide if it changes anything, or you let Headwind change the plan automatically. In the iPhone, Apple Watch and Android apps, you can start a planned workout, and the app takes you through its steps.
 
 It also shows your fitness, fatigue and form, your power curve, and your zones. The page of each activity shows its training load.
 
