@@ -71,7 +71,7 @@ def test_the_event_line_has_the_target_and_the_change_since_the_start(db):
     assert 'start of the plan' not in lines(db, pid)[0]['text']             # no change: only the first run
     best(db, 'now', day(-1), 10000, 2820)
     line, = lines(db, pid)
-    assert line['text'] == '47:00. Your target is 45:00, 2 min faster. This is 3 min faster than at the start of the plan.'
+    assert line['text'] == '47:00. Your target is 45:00, 2\xa0min\xa0faster. This is 3\xa0min\xa0faster than at the start of the plan.'
     over = plan(db, {'sport': 'Run', 'distance_km': 10, 'date': day(-1)})
     assert lines(db, over) == []                                            # the event was yesterday
 
@@ -81,7 +81,7 @@ def test_the_ftp_and_the_run_pace_against_their_targets(db):
     training_load.set_threshold(db, 1, 'ftp', 225, day(-3))
     pid = plan(db, {'kind': 'fitness', 'target_ftp': 250, 'target_pace_s': 240})
     ftp, pace = lines(db, pid)
-    assert ftp['pct'] == 50 and ftp['text'] == '225 W. Your target is 250 W. It was 200 W at the start of the plan.' and ftp['hint'] is None
+    assert ftp['pct'] == 50 and ftp['text'] == '225\xa0W. Your target is 250\xa0W. It was 200\xa0W at the start of the plan.' and ftp['hint'] is None
     assert pace['pct'] is None and 'does not know your threshold run pace' in pace['text']
     training_load.set_threshold(db, 1, 'ftp', 255, day())
     assert lines(db, pid)[0]['pct'] == 100 and 'You reached' in lines(db, pid)[0]['text']
@@ -144,4 +144,4 @@ def test_the_apps_get_the_same_lines(phone):  # noqa: F811
         training_load.set_threshold(db, 1, 'ftp', 225, day(-3))
         plan(db, {'kind': 'fitness', 'target_ftp': 250}, start=-2)
     g, = _get(phone)['plan']['goals']
-    assert g == {'text': 'The race', 'days': None, 'lines': [{'label': 'FTP', 'text': '225 W. Your target is 250 W.', 'hint': None, 'pct': 0}]}
+    assert g == {'text': 'The race', 'days': None, 'lines': [{'label': 'FTP', 'text': '225\xa0W. Your target is 250\xa0W.', 'hint': None, 'pct': 0}]}
