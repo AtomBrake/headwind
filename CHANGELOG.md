@@ -5,6 +5,25 @@
 ## [Unreleased]
 
 ### Added
+- **Your progress towards the goals of a training plan.** The Training page, the page of the plan, and the **Training** tab of the iPhone and Android apps show it. It works for the plans that you have already, after you add the figures below.
+  - **A predicted time for an event,** with your target time and the change since the start of the plan. For a run or a swim, it comes from your best times of the last 90 days. For a ride and other sports, it is your usual pace for the distance and climb, without stops.
+  - **Your FTP or threshold run pace against its target,** with the figure from the start of the plan.
+  - **A Training card on the dashboard,** with your plan, your progress and the next workouts. It shows only if you have a plan, or a workout in the next 7 days.
+  - The AI gets the distance and the targets from your words when it writes a plan. To add or correct them, open the plan and select **Distance and target time** or **Targets**.
+  - Update the server before the apps: the plan in `GET /api/v1/training` now has `goals` (API 36).
+- **Point at one chart to see that moment on all the charts of an activity.** Before, only that chart and the map showed the point. Now each chart shows its values there, for example your speed, power and heart rate on the same hill.
+  - It works for all sports, against distance or time, and on a phone when you tap a chart.
+  - Activities without a map, such as an indoor session, have it too.
+  - It also works on **Compare side by side**, where the chart now shows the two recordings together, and on the page that compares your activity with that of a friend.
+- **Training plans can change themselves.** Before, Headwind only suggested a change. Below the calendar on the **Training** page, **Automatic changes** has two settings. Both are off until you select them. They work for all sports.
+  - **Change workouts** makes a hard workout easier or moves it if you are tired, and moves an important workout that you missed. You get a notification if the workouts of today change.
+  - **Write the plan again after a break** lets the AI write the remaining workouts when you train again after a week or more without training, for example after an illness. This sends data to your AI provider, which can cost money.
+  - You can undo each change. Headwind then leaves that workout as it is.
+- **Training plans take hard training in other sports into account.** For example, after a hard mountain bike ride, Headwind suggests that you move the hard run of the next day, or make it easier. Before, it looked only at your readiness and at the load of the last 7 days.
+  - A planned workout that you do as planned does not cause this. Headwind must know your power, your heart rate or the pace of a run, or the load of the day must be much higher than usual.
+  - The plan shows your other training of this week and its load. The iPhone and Android apps also show it. Update the server first: the first week of `GET /api/v1/training` now has `other` (API 36).
+- **Two new suggestions for training plans,** also in the iPhone and Android apps. If you did almost all the workouts of the last two weeks and you are not tired, Headwind suggests that you make the next ones approximately 10% longer. After a week without training, it suggests that the AI writes the remaining workouts again, with an easy start. You can go back to the workouts from before on the page of the plan.
+  - Database step 79 adds `Settings.trainingAuto`, `Settings.trainingAutoAi`, `TrainingPlan.was` and `PlannedWorkout.keep`.
 - **Merge two segments by hand.** Headwind combines your segment and the same one from a friend, but it can miss one that your friend drew longer, or with a different finish. On the page of a segment, select **⋯**, and then the other segment below **Merge with…**. It works for the segments of all sports.
   - Your own segment stays, with its line, efforts and PRs. The times on the other line go, because they are for a different distance. A race keeps the line that it started with.
   - The segments stay merged at the next sync. **Not the same** makes them separate again. If one friend has two copies in a segment, there is now one button for each copy.
@@ -63,6 +82,9 @@
 - **Readiness and the vitals of the night in the Android app.** The **Recovery** card of **Overview** shows your readiness from Headwind, with what moved it, if there is no Body Battery from Garmin. It also tells you when a vital is out of your usual range.
 - **Light or dark in the Android app.** **Settings → Appearance** has **Auto**, **Light** and **Dark**. Auto follows the phone, as before. The text in orange, green and red is easier to read in the two modes. The orange buttons, links and symbols have a darker orange in light mode and a lighter orange in dark mode. The maps and charts keep their orange.
 - **Open a segment from the map of a segment race.** Click a line or its number on the map to open the page of that segment. If more than one segment is there, select one from the list. This applies to races for all sports.
+- **Splits for Nordic skiing.** The page of a Nordic ski now has a **Splits** table, for each mile or km. Each split has its time, speed, climb, descent and heart rate, and the fastest one has a different colour. The time does not include stops.
+  - If your watch made a lap at each mile or km, the page shows only the splits.
+  - Activities that you already have also show their splits. They must have a distance and a time in their recording.
 
 ### Changed
 - **The pages open immediately after an update.** Before, no page opened until Headwind corrected all your saved activities. Headwind now makes these corrections in the background, and a bar at the top of each page shows the progress.
@@ -86,11 +108,13 @@
 - **The phone API accepts a session without a track for all sports.** `GET /api/v1/ping` now has the list of sports (`sports`).
 - **Android:** a photo that loads shows a progress circle, and not "Photo unavailable". Photos that you saw a moment ago do not load again when you scroll back.
 - **A goal for the past 7 or 28 days shows "Currently met", and not "Done".** These days move on each day, thus a goal that you meet today is possibly not met tomorrow. This applies to all sports, on the dashboard and the Goals page. The iPhone and Android apps show it instead of "Reached". Goals for a calendar week, a calendar month or a year do not change.
+- **The figures below "Last 90 days" are links.** On **Training → Fitness and zones**, open **The figures** below the power curve and click a figure to open the ride that it comes from. The power curve is for rides only.
 
 ### Fixed
 - **The power filter finds only activities with measured power.** Strava gives almost each ride an average power that it estimates. Thus **More filters → Power → With** showed almost all rides. The filter is now **Measured power**. It finds the activities with power data in their recording, for example from a power meter, a smart trainer or a watch. It works for all sports.
   - After the update, Headwind looks one time for power data in the activities that you already have, in the background.
   - The **Power** column and its sort sequence still use the average power, which can be an estimate from Strava.
+- **More activities have the Distance / Time switch above their charts.** Some recordings have no distance along the way, such as a Zwift ride, and their charts showed only time. Headwind now calculates the distance from the track, or from the speed if there is no track. Runs of this kind now also have a pace chart and splits. You do not have to import them again.
 - **A friend can change their name.** Before, a friend who changed the name on their profile no longer sent you activities, because Headwind looked for them by their old name.
 - **The maps of four Zwift worlds are the correct way up.** In Scotland, France, Makuri Islands and Paris, the track did not follow the roads, because the pictures from Zwift have north on the right. Headwind now turns them, also for the heatmap and the phone apps. Paris also has its new map, with the roads to Montmartre.
 - **The map of a Zwift activity shows again when Heatmap is off.** With **Heatmap** off in **Settings → Features and sports**, the page of a Zwift ride or run had a track without the map of its world.

@@ -97,13 +97,9 @@ The sequence is: the dev branch and the channels, the new name, then the first s
 
 ### Activities and stats
 
-- [ ] **Show the same point on all the charts of an activity** (asked 2026-12-26). When you point at a chart, that chart shows its values and the map shows a dot. The other charts show nothing, so you cannot compare the speed, power and heart rate at one moment.
-  - **What is there now:** `onHover` in `linkChart` (`static/js/activity.js`) only calls `showOnMap`. The other direction works: when you point at the track, `at` marks the point and shows the values on each chart in `_linkedCharts`.
-  - [ ] Move the part of `at` that marks the charts into a function that the two directions use. `chartToCoord` and `coordToChart` find the same point in each chart. Do this a maximum of one time for each frame, as the map does. Clear all the charts when the pointer leaves the chart.
-  - [ ] Make it work without a map. `linkChart` stops if the activity has no track, so the charts of an indoor session are not linked. Match their points by `idx`, the position in the recording.
-  - [ ] Make sure that it works against distance and against time, with the phone sensor charts, and while you make a segment. Try it with touch on a phone also.
-  - [ ] Do the same on **Compare side by side** (`static/js/ride_duplicate.js`), which has the same gap in its own `linkChart`.
-  - [ ] **The iPhone and Android apps:** the charts of an activity do not react to touch at all (`SeriesChart` in `ios/Headwind/Activities/ActivityDetailView.swift`, `ActivitySeriesChart` in `ActivityDetailScreen.kt` in `android/`). Add the point to all the charts and the map there also.
+- [ ] **Show the same point on all the charts of an activity in the iPhone and Android apps** (asked 2026-12-26). The web has this (`static/js/chart_link.js`). In the apps, the charts of an activity do not react to touch: `SeriesChart` in `ios/Headwind/Activities/ActivityDetailView.swift`, and `ActivitySeriesChart` in `ActivityDetailScreen.kt` in `android/`.
+  - [ ] When you drag on a chart, show the values at that point on all the charts, and a dot on the map. The page must still scroll.
+  - [ ] Do the same on the comparison with a friend (`TogetherView.swift`, `TogetherScreen.kt`).
 
 - [ ] **Check recorded elevation against the ground, and offer the calculated one.** This is built: refer to **Check climbs against the map** in the changelog (`services/elevation.py`, `tests/test_elevation.py`). For the phone apps, refer to **Climbs to check in the iPhone and Android apps** (the `findings` of the API, `tests/test_phone_findings.py`). It uses Open-Meteo: Copernicus GLO-90, a point each 90 m, 100 for each request, and a maximum of 500 requests each UTC day for the checks. The GPX export of the planner and the Garmin courses are not in that limit. What is left:
   - [ ] Optional: a GLO-90 selection, for a smaller download of the terrain on this server (`services/dem_tiles.py`). Its squares have approximately a ninth of the size (`copernicus-dem-90m`, `Copernicus_DSM_COG_30_...`), and gave the same results. A download of a region before a trip is not necessary (decided 2026-12-22).
@@ -251,9 +247,8 @@ The web part of this section is complete: training load, fitness and zones, plan
   - Not necessary: `WorkoutTombstone`, where upstream records deleted workouts, thus its Android app does not bring them back with a second try. Here, `clientId` identifies uploads.
 
 - [ ] **Training plans, the other parts:**
-  - [ ] **Test the plans with real AI models.** The tests use a stand-in for the AI. Try Claude, OpenAI and Ollama, and correct the prompt in `services/training_plan.py` if a model often gives a plan that is refused.
-  - [ ] **Changes without a question.** Today, Headwind only suggests a change, and the athlete accepts it. Add a setting for automatic changes, with a notification if the session of today changed. Also increase the load when the athlete adapts well, and let the AI make the remaining plan again after a week of illness.
-  - [ ] **More about progress:** the card on the dashboard, a predicted finish time for an event (`SportEffort`), the FTP against its target, and a calorie goal that agrees with a weight target (`services/goal_model.py`).
+  - [ ] **Test the plans with real AI models.** The tests use a stand-in for the AI. Try Claude, OpenAI and Ollama, and correct the prompt in `services/training_plan.py` if a model often gives a plan that is refused. Also try the new plan after a break (`_rebuild`).
+  - [ ] **A calorie goal that agrees with a weight target.** A plan can have a goal with a target weight (`target_kg`), but the calorie goal does not use it (`services/goal_model.py`).
   - [ ] **A log for strength:** nothing saves sets, reps or weights of an activity. Add exercises to an activity on the web, the iPhone and the Watch. Then a lift goal follows the best set, and the AI plans the progression from the lifted weights.
   - [ ] A week view of the calendar, and the export of a workout as a FIT workout file or `.zwo` for Garmin and Zwift.
   - [ ] The Wear OS app, when it is available (**Android** below).
@@ -263,7 +258,6 @@ The web part of this section is complete: training load, fitness and zones, plan
   - After the update, make sure that readiness uses the HRV of the night, and that the hours of sleep of the last weeks agree with the Health app.
 - [ ] **Examine the vitals of Garmin with real data.** `services/garmin.py` reads them from the sleep answer of Garmin (`averageRespirationValue`, `averageSpO2Value`, `avgSkinTempDeviationC`). Nobody has seen the last two names in a real answer. If a name is incorrect, its chart does not show.
 
-- [ ] **Laps and intervals:** Nordic skiing gets the simple page (`view` in `services/activity_detail.py` gives `other`), thus it has no splits.
 - [ ] `match_segment` in `services/segments.py` (simple loops along the track) could use numpy, which is now a dependency.
 
 ### Data and import

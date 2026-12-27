@@ -14,7 +14,7 @@
   {% if w.why %}<p class="m-0 mt-2">{{ w.why }}</p>{% endif %}
   {% if w.was %}
   <form class="mt-3" method="POST" action="{{ url_for('training.change_workout', wid=w.id, what='undo') }}">
-    <p class="m-0 mb-2">You accepted a suggestion for this workout: {{ w.changed }}{% if w.was.day != w.day %} It was on {{ w.was.day | fmt_date }}.{% endif %}</p>
+    <p class="m-0 mb-2">{{ 'Headwind changed this workout automatically:' if w.was.auto else 'You accepted a suggestion for this workout:' }} {{ w.changed }}{% if w.was.day != w.day %} It was on {{ w.was.day | fmt_date }}.{% endif %}</p>
     <button class="btn btn-secondary btn-sm" type="submit">Undo the change</button>
   </form>
   {% endif %}

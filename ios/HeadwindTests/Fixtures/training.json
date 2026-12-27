@@ -6,7 +6,39 @@
   "words": "Not sufficient training to show your form yet"
  },
  "pending": false,
- "plan": null,
+ "plan": {
+  "id": 1,
+  "name": "Faster by February",
+  "days_left": 28,
+  "due": 6,
+  "done": 5,
+  "goals": [
+   {
+    "text": "Autumn 10K",
+    "days": 28,
+    "lines": [
+     {
+      "label": "Predicted time",
+      "text": "47:00. Your target is 45:00, 2 min faster. This is 3 min faster than at the start of the plan.",
+      "hint": "From your best time for 5 km in the last 90 days.",
+      "pct": null
+     }
+    ]
+   },
+   {
+    "text": "Raise the FTP",
+    "days": null,
+    "lines": [
+     {
+      "label": "FTP",
+      "text": "225 W. Your target is 250 W. It was 200 W at the start of the plan.",
+      "hint": null,
+      "pct": 50
+     }
+    ]
+   }
+  ]
+ },
  "suggestions": [
   {
    "action": "move",
@@ -25,6 +57,7 @@
    "planned_load": 72,
    "start": "2026-12-21",
    "title": "This week",
+   "other": "Other training this week: Mountain bike ride, with a load of 110.",
    "workouts": [
     {
      "activity": {

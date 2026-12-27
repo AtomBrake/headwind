@@ -776,14 +776,14 @@
 <div id="matchedCard"></div>
 {% endif %}
 
-<!-- What fits the sport (services/activity_detail): splits on foot and in open water, a pool swim's sets, a ski day's runs, a ski tour's climbs and descents, the device's laps -->
+<!-- What fits the sport (services/activity_detail): splits on foot, on Nordic skis and in open water, a pool swim's sets, a ski day's runs, a ski tour's climbs and descents, the device's laps -->
 {% if detail.splits %}
 <div class="card mt-4" style="overflow-x:auto;" id="splitsCard">
   <div class="card-title">Splits <span class="text-xs" style="font-weight:400; color:var(--text-muted);">per {{ '100 m' if view == 'swim' else U.dist }}, moving time</span></div>
-  {% set fastest = detail.best_split.mps if detail.best_split else None %}
+  {% set fastest = detail.best_split.mps if detail.best_split else None %}{% set split_speed = view == 'nordic' %}
   <table class="table table-compact sortable" data-sort-name="splits">
     <thead><tr>
-      <th aria-sort="ascending" data-col="n">{{ '100 m' if view == 'swim' else U.dist | capitalize }}</th><th class="num">Time</th><th class="num">Pace</th>
+      <th aria-sort="ascending" data-col="n">{{ '100 m' if view == 'swim' else U.dist | capitalize }}</th><th class="num">Time</th><th class="num" data-col="rate"{% if split_speed %} data-first="desc"{% endif %}>{{ 'Speed' if split_speed else 'Pace' }}</th>
       {% if has_climbing and view != 'swim' %}<th class="num" data-first="desc">Up</th><th class="num" data-first="desc">Down</th>{% endif %}<th class="num">HR</th>
     </tr></thead>
     <tbody>
@@ -791,7 +791,8 @@
     <tr{% if fastest and sp.mps == fastest %} style="color:var(--accent);"{% endif %}>
       <td data-sort="{{ loop.index }}">{% if loop.last and sp.dist_m < detail.splits[0].dist_m %}{{ (sp.dist_m | int ~ ' m') if view == 'swim' else sp.dist_m | fmt_dist(2) }}{% else %}{{ sp.n }}{% endif %}</td>
       <td class="num" data-sort="{{ sp.secs }}">{{ sp.secs | fmt_duration }}</td>
-      <td class="num" data-sort="{{ (1 / sp.mps) if sp.mps else '' }}">{{ sp.mps | fmt_swim_pace if view == 'swim' else sp.mps | fmt_pace }}</td>
+      {% if split_speed %}<td class="num" data-sort="{{ sp.mps or '' }}">{{ sp.mps | fmt_speed if sp.mps else '—' }}</td>
+      {% else %}<td class="num" data-sort="{{ (1 / sp.mps) if sp.mps else '' }}">{{ sp.mps | fmt_swim_pace if view == 'swim' else sp.mps | fmt_pace }}</td>{% endif %}
       {% if has_climbing and view != 'swim' %}<td class="num" data-sort="{{ sp.up_m }}">{{ sp.up_m | fmt_elev }}</td><td class="num" data-sort="{{ sp.down_m }}">{{ sp.down_m | fmt_elev }}</td>{% endif %}
       <td class="num">{{ sp.hr or '—' }}</td>
     </tr>
@@ -905,7 +906,7 @@
     <thead><tr>
       <th aria-sort="ascending">Lap</th><th class="num" data-first="desc">Distance</th><th class="num">Time</th><th class="num" data-col="rate"{% if not lap_pace %} data-first="desc"{% endif %}>{{ 'Pace' if lap_pace else 'Speed' }}</th>
       {% if has_climbing and view not in ('swim',) %}<th class="num" data-first="desc">Up</th>{% endif %}
-      {% if any_hr %}<th class="num">HR</th>{% endif %}{% if any_watts %}<th class="num" data-first="desc">Power</th>{% endif %}{% if any_cad %}<th class="num" data-col="cadence">{{ 'Cadence' if view in ('ride', 'foot', 'tour', 'other') else 'Strokes/min' }}</th>{% endif %}
+      {% if any_hr %}<th class="num">HR</th>{% endif %}{% if any_watts %}<th class="num" data-first="desc">Power</th>{% endif %}{% if any_cad %}<th class="num" data-col="cadence">{{ 'Cadence' if view in ('ride', 'foot', 'tour', 'nordic', 'other') else 'Strokes/min' }}</th>{% endif %}
     </tr></thead>
     <tbody>
     {% for l in detail.laps %}
@@ -1173,5 +1174,6 @@
   'sensors': {'series': phone_sensors.series, 'track': phone_sensors.track or [], 'pocket': phone_sensors.mount == 'pocket'} if phone_sensors else none,
   'matchedUrl': url_for('matched.card', rid=activity.id), 'photos': photos,
   'trackColour': track_colour, 'withTracks': with_tracks} | tojson }}</script>
+<script src="{{ url_for('static', filename='js/chart_link.js') }}"></script>
 <script src="{{ url_for('static', filename='js/activity.js') }}"></script>
 {% endblock %}

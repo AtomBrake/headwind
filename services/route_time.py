@@ -216,6 +216,20 @@ def estimate(db, rider_id, sport, distance_m, gain_m):
     return max(60, round((distance_m * r[0] + (gain_m or 0) * r[1]) / 60) * 60) if r else None
 
 
+def for_distance(db, rider_id, sport, distance_m, gain_m=None, today=None):
+    """{secs (to the minute), own (from the athlete's activities, else TYPICAL), n and noun (which those are), guessed (gain_m is None, so it is as
+    hilly as those activities)} for an event that is no saved route, as the athlete was on the day `today`. None where predict has no time."""
+    sport = _own(sport)
+    m = _model(db, rider_id, sport, today or date.today()) if can_predict(sport) else None
+    if not m:
+        return None
+    guessed = gain_m is None and m['climbs']
+    if guessed:
+        gain_m = distance_m * statistics.median((r['totalElevationGain'] or 0) / r['distance'] for r in m['like']) if m['like'] else 0
+    secs = distance_m * m['flat'] + (gain_m or 0) * m['climb']
+    return {'secs': max(60, round(secs / 60) * 60), 'own': m['own'], 'n': len(m['acts']), 'noun': m['noun'], 'guessed': guessed}
+
+
 def _model(db, rider, sport, today):
     """predict's figures for a sport: {flat, climb, own (fitted to the athlete's activities, else TYPICAL), acts (what it's fitted to), noun,
     since, like (the activities a route's missing climb is guessed from, and its length set against), climbs (sports.has_climbing), extra

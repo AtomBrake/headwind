@@ -24,13 +24,13 @@ The dashboard shows:
 The page of an activity shows:
 
 - **A map.** You can select its type (satellite, grey, topographic, cycling). There are switches for direction arrows, distance markers and wind arrows.
-- **Charts** of elevation and heart rate, speed or pace, power, and cadence. When you point at a chart, the map marks the location. When you point at the track on the map, each chart marks the same point.
+- **Charts** of elevation and heart rate, speed or pace, power, and cadence. When you point at a chart, or tap it on a phone, all the charts show their values at that point, and the map marks the location. When you point at the track on the map, the charts do the same. An activity without a map has this for its charts too.
 - **The weather at the start:** the temperature, and the speed and direction of the wind. Headwind calculates from the direction of your route if the wind was a headwind, a tailwind or a crosswind.
 - **A comparison of efforts.**
 
-A **Distance / Time** switch above the charts sets the horizontal axis. Headwind remembers your selection. Against time, a stop shows as a gap. An activity without a distance, such as a pool swim or an indoor session, always uses time.
+A **Distance / Time** switch above the charts sets the horizontal axis. Headwind remembers your selection. Against time, a stop shows as a gap. Some recordings have no distance along the way, such as a Zwift ride. Headwind then calculates it from the track, or from the speed if there is no track. An activity with none of these, such as a pool swim or a yoga session, always uses time.
 
-Each page is applicable to its sport: pace and splits for runs, sets and SWOLF for a pool swim, each run of a ski day, the climbs and descents of a ski tour, and laps from your device. If the file has no climb for the laps, as from Zwift, Headwind calculates it from the altitude of the track.
+Each page is applicable to its sport: pace and splits for runs, speed and splits for a Nordic ski, sets and SWOLF for a pool swim, each run of a ski day, the climbs and descents of a ski tour, and laps from your device. If the file has no climb for the laps, as from Zwift, Headwind calculates it from the altitude of the track.
 
 **Climbs and descents** shows on a ski tour (the sport **Backcountry ski**), if the activity has altitude:
 
@@ -362,7 +362,7 @@ Headwind keeps the better recording. If the distance or the time of that recordi
 - If there is none, and the activity was deleted in Garmin, its other recording comes back as an activity. If you delete the activity, the other recordings go into **Recently deleted** with it. They come back if you restore it.
 - **Different gear.** An example is a Garmin ride on your default bike, with a Strava copy that names the bike that you used. The activity, the dashboard and **Gear → Gear to check** tell you, thus you can select the correct bike.
 - **Different sports.** An example is a Garmin ride that is saved as a usual ride, with a Strava copy that is an e-bike ride. The activity, the dashboard and **To review** tell you. Take the sport of the other recording, or keep the current sport. You can do this for one activity, or for all activities with the same difference.
-- The activity has a link to the recording that was put aside. You can see that recording alone, or the two recordings adjacent to each other with their numbers, their tracks on one map, and their charts on the same clock. When you point at a chart, the map marks the location of each recording. When you point at a track, the charts mark that minute.
+- The activity has a link to the recording that was put aside. You can see that recording alone, or the two recordings adjacent to each other with their numbers, their tracks on one map, and their charts on the same clock. When you point at a chart, all the charts show the values of the two recordings at that minute, and the map marks the location of each recording. When you point at a track, the charts do the same.
 
 ### Start times where each activity happened
 The time zone comes from the location of the start, thus a run in a different country shows local time. If that is not your home zone, the page shows the name of the zone adjacent to the start (10:00 CEST). Each activity keeps its zone, and the phone app gets it too. To set your home time zone, go to **Settings → Display**.
@@ -488,7 +488,7 @@ You can use a Dropbox, Syncthing or NAS folder where Wahoo, Hammerhead, Zwift or
 ## Activity pages and analytics
 
 ### Map and charts
-The page has a map, a wind overlay, and charts of speed, elevation, heart rate, power and cadence. A badge shows each other person who did the same activity with you. When you point at a chart, the map marks the location. When you point at the track on the map, the charts mark the same point.
+The page has a map, a wind overlay, and charts of speed, elevation, heart rate, power and cadence. A badge shows each other person who did the same activity with you. When you point at a chart, all the charts show their values at that point, and the map marks the location. When you point at the track on the map, the charts do the same.
 
 ### Map types
 Each map (activities, segments, heatmap) has a picker with these types:
@@ -505,6 +505,7 @@ If you select a type on one map, all maps use it until you close the browser. Af
 
 ### Pages for each sport
 - On foot: pace and splits for each mile or km.
+- Nordic skis: speed and splits for each mile or km.
 - Swims: pace per 100 m, sets, strokes and SWOLF.
 - Ski days: each run, with its vertical descent.
 - On the water: no climb.
@@ -598,6 +599,8 @@ Each badge has a link to the activity that got it. Indoor rides and runs count f
 
 **Thresholds.** Headwind estimates your FTP, threshold heart rate, maximum heart rate and threshold run pace from your best efforts. If you know a better figure, set it on **Fitness and zones**, with the date from which it applies. Activities before that date keep the earlier figure.
 
+**Power curve.** It shows your best average power for each time from 5 seconds to 2 hours, in the last 90 days and in all your rides. Below it, **The figures** has the same numbers in a table. Click a figure of the last 90 days, or the date of a best ride, to open that ride. E-bike rides do not count.
+
 **Workouts.** A workout has steps: warm-up, work, recovery and cool-down, and repeats of these. Each step has a time, a distance or repetitions. A target is a percentage of your threshold or an effort from 1 to 10. Thus a workout stays correct when your FTP changes.
 
 **The calendar.** Drag a workout to move it. On a phone, open the workout and select **Edit**. Headwind compares a workout with an activity of the same type of sport on the same day. If you did 80% of the time or distance, the workout is done. Less is partly done. **Skip** tells Headwind that you will not do it.
@@ -610,7 +613,37 @@ Each badge has a link to the activity that got it. Indoor rides and runs count f
 - The plan is a draft until you select **Use this plan**. You can ask for changes in words. You can have one active plan.
 - Headwind examines each plan. If a plan is not correct, Headwind asks the AI again one time. It never saves a defective plan.
 
-**Suggestions.** Headwind can suggest a change at the top of the calendar. It does this for a difficult workout of today, if your readiness is low or your fatigue is high. It also does this for an important workout that you missed. Each suggestion shows its reason. Nothing changes until you accept it, and the page of the workout has **Undo the change**. These suggestions use fixed rules, and send nothing to an AI.
+**Progress towards your goals.** The Training page, the page of the plan and the **Training** card of the dashboard show how near you are to each goal of your active plan. The iPhone and Android apps show it in the **Training** tab.
+
+- **A predicted time for an event.** The event needs one sport and a distance. The prediction is for your fitness of today, and not for the day of the event.
+  - For a run or a swim, Headwind uses your best times of the last 90 days and the formula of Riegel. For the part of a run after the half marathon, it adds more time, because the formula is too optimistic there.
+  - For a trail run, a run with much climb, a ride and the other sports, Headwind uses your usual pace for the distance and climb. This time has no stops in it. In a race, you are possibly faster.
+  - An event with more than one sport, such as a triathlon, gets no prediction.
+- **Your FTP or threshold run pace against its target.** The bar shows how much of the way from the start of the plan is done.
+- The AI gets the distance and the targets from your words. To add or correct them, open the plan and select **Distance and target time** or **Targets**.
+- The card on the dashboard also has your next workouts. It shows if you have an active plan, or a workout in the next 7 days.
+
+**Suggestions.** Headwind can suggest a change at the top of the calendar. It does this for a difficult workout of today, if your readiness is low, your fatigue is high, or you did hard training yesterday or today that was not in the plan. It also does this for an important workout that you missed. Each suggestion shows its reason. If you adapt well to your plan, Headwind suggests more load. Nothing changes until you accept it, and the page of the workout has **Undo the change**. These suggestions use fixed rules, and send nothing to an AI.
+
+- **More load** makes the steady parts of your workouts of the next 7 days approximately 10% longer. Repeats, hard workouts and strength exercises do not change.
+- You get this suggestion a maximum of one time in two weeks. You must do a minimum of 90% of the workouts of the last two weeks, and not be tired.
+- You do not get it if an event is less than two weeks away, or if the plan has an easy week next. The workouts stay below the hours that you set for the plan.
+
+**Training in other sports.** Your plan takes all your sports into account. For example, you have a plan for running, and you do a hard mountain bike ride. If you have a hard run on the next day, Headwind suggests that you move it or make it easier. Training is hard in one of these conditions:
+
+- Its load is 40 or more, and its intensity is approximately 85% of your threshold or more. Headwind must know your power, your heart rate or the pace of a run for this.
+- The load of the day is 100 or more, and also 2.5 times your usual day or more.
+
+A planned workout that you do as planned does not cause this suggestion. The plan also shows your other training of this week, with its load. The iPhone and Android apps show it above the workouts of the week.
+
+**After a break.** If you do no training for a week or more, for example because you are ill, Headwind suggests that the AI writes the remaining workouts again. It looks only at the sports of your plan. The new workouts start easy, and the name and the goals of the plan stay. **Go back to the workouts from before** on the page of the plan puts the old workouts back.
+
+**Automatic changes.** Headwind can make these changes without a question. The two settings are below the calendar on the **Training** page, and are off at first:
+
+- **Change workouts** makes the changes from the fixed rules. If the workouts of today change, or your plan gets more load, you get a [notification](#notifications).
+- **Write the plan again after a break** starts the AI after your first activity after the break. It sends the same data as a new plan, and your AI provider can charge you for it. Headwind tries this one time for each break.
+
+Headwind makes no automatic changes before 05:00. If you undo an automatic change, Headwind does not change that workout again. If an activity arrives late, a workout that Headwind moved goes back to its day.
 
 **On the page of an activity.** The Training card shows the load, normalised power, intensity and the time in each zone. If the activity was a planned workout, the card shows how much of each step was in its target. If there are three or more similar efforts and no laps of your own, Headwind lists them as intervals.
 
@@ -1082,7 +1115,7 @@ Indoor activities and typed activities do not count.
 - **Compare speed and heart rate** shows the two activities adjacent to each other:
   - The time together, and the distance, speed or pace and heart rate of each person in that time.
   - The two tracks, with the parts together in bold.
-  - Charts of the two against the time of day, with shading where you were apart.
+  - Charts of the two against the time of day, with shading where you were apart. When you point at one chart, the two charts and the map show that moment.
 - The phone apps show the persons on the activity screen, and have the same map and comparison.
 
 ### Challenges with friends
@@ -1152,6 +1185,7 @@ Notifications go through the companion app of Home Assistant or through [ntfy](h
 - A friend invites you to the challenge of a different person.
 - A person whom a friend invited asks to join your challenge.
 - A person finishes a trail.
+- Headwind changes the workouts of today, adds load to your plan, or gets new workouts from the AI, if you turned on [automatic changes](#training-in-detail).
 
 Home Assistant also gets each synced activity. ntfy also gets the new leaders of a segment race, a backup that is ready, and the notes of the AI coach on a new activity ([Notifications](INTEGRATIONS.md#notifications)).
 
@@ -1162,8 +1196,9 @@ The notices bar and the dashboard show what happened for 7 days, or until you op
 - A friend got ahead of you in a total challenge or a trail challenge.
 - A person finished a trail.
 - A segment race has a new leader.
+- Headwind changed your training plan automatically.
 
-The News page keeps the last 90 days, with the newest first. The dashboard has a link to it. News that you did not see has the mark **New**. While Goals or Challenges is off, Headwind keeps no news for it.
+The News page keeps the last 90 days, with the newest first. The dashboard has a link to it. News that you did not see has the mark **New**. While Goals, Challenges or Training is off, Headwind keeps no news for it.
 
 ## Running it
 
