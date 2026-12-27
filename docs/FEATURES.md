@@ -546,7 +546,7 @@ The **To check** card at the top of the activity asks if it was an uplift day. Y
 
 If you answer yes:
 
-- The moving time, distance, climb, speeds, calories and segment times do not include the lifts.
+- The moving time, distance, climb, speeds, calories and segment times do not include the lifts. The moving time comes from the track, and is never more than the recorded time.
 - The day shows as runs. You see the vertical descent, the time on the bike or skis against the time on the lifts, and the time and speed of each run. You also see the best run of each line that you did more than one time.
 - Headwind compares runs with each other by their ends, length and shape, as it does with segments. Thus two trails from the same lift stay different.
 - A run down one of your segments gets its name. **+ Segment** makes a segment from a run.
