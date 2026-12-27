@@ -144,6 +144,11 @@ struct WorkoutStepPage: View {
             }
         }
         .scenePadding(.horizontal)
+        // Black behind the dots of the pages: they would cover the lowest line. Padding instead cuts off the next step on a 40 mm Watch.
+        .overlay {
+            LinearGradient(colors: [.clear, .black, .black], startPoint: .top, endPoint: .bottom).frame(height: 16)
+                .frame(maxHeight: .infinity, alignment: .bottom).ignoresSafeArea(edges: .bottom).allowsHitTesting(false)
+        }
     }
 
     /// "Set 2 of 3 · usual time 0:24".
