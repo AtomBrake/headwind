@@ -60,12 +60,16 @@
   - **Plan a route** is also in the **⋯** menu on the page of a segment.
 
 ### Changed
+- **Pictures of the new features in the documentation.** The [README](README.md), [Features](docs/FEATURES.md) and [Every page and feature](docs/SCREENSHOTS.md) now show the Workout builder, Training, Zwift and the Gallery. The parts about training have headings, so you can link to them.
+- **The notes of each release start with a short overview.** `### TL;DR` tells you what is new, before the full list. The release script refuses a release without it, or without new pictures ([Releasing](docs/RELEASING.md#before-every-release)).
 - **Clearer instructions for the route planner.** [docs/INSTALL.md](docs/INSTALL.md#route-planner) now shows the lines to add to your Compose file, with a link to the full example. It also tells you how two or more Headwinds on the same machine can use one BRouter.
 
 ### Fixed
 - **The heatmap opens quickly while Headwind corrects your activities after an update.** Before, the page could wait for some minutes, because it made the tracks that the corrections had removed. It now shows the tracks that are ready, and tells you how many activities Headwind still examines. The **Activities** page and the dashboard had the same fault if you have Zwift activities.
+- **The route planner no longer shows a road as a path with unclear access.** This occurred when a part of a route started exactly where two roads or paths meet, for example at the end of a segment. The page then used the access and the surface of the wrong one for the full part. It is correct in new routes. To correct a saved route, open it with **Edit** and save it again.
 - **The route planner no longer says that there is no way between two waypoints when BRouter is busy.** BRouter stops a slow search when a second request arrives. Headwind now asks again.
 - **The text about the import folder no longer says that Coros and Hammerhead can save their files to a folder.** We found no such function in them. The Import page and `docs/FEATURES.md` now name Wahoo, TrainerRoad and Zwift, with the setting that each one needs.
+- **Three small layout corrections.** On a phone, the table of an event's climbs shows all its columns. On the **Make a plan** page, there is space above the **Create plan** button. On the Apple Watch, the dots of the pages no longer cover the lowest line of a workout step.
 
 ## [1.0.0-beta.5] - 2026-12-27
 
