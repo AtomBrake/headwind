@@ -1,6 +1,8 @@
 import hashlib
 import json
 import logging
+import math
+import re
 import threading
 import time
 import urllib.parse
@@ -15,14 +17,16 @@ from database import get_db, query_db
 from services.segments import scan_activity_against_segments, scan_all_activities, _refresh_prs, siblings_of
 from services.limits import LimitExceeded, bounded_lines
 from services.demo import RateLimiter
+from services import addresses, peer_http
 from services.peer_http import open_peer
-from services import elevation, feed_tokens, friend_codes, jobs, logs, nudge, privacy_zones, qr, same_friend, sanity, sports, vault
+from services import elevation, feed_tokens, friend_codes, jobs, logs, nudge, privacy_zones, qr, same_friend, sanity, security_log, sports, token_limit, vault
 from services.whose import owner_rider_id
 from services import streams as _streams
 
 bp = Blueprint('friends', __name__)
 
 BATCH = 50
+MAX_RIDERS = 1 << 20  # bytes of a Headwind's list of athletes
 MAX_IDS = 100        # rides (?ids=) or segments (?segids=) asked for by id in one request: a short URL, and an interrupted request loses little
 NOW_MS = "strftime('%Y-%m-%d %H:%M:%f', 'now')"     # a friend activity's createdAt, to the millisecond: a sync a second after another tells its own apart
 
@@ -32,8 +36,14 @@ def _feed_token():
     returned too, so the friend's Headwind syncs quietly: each endpoint shares nothing with it."""
     row = feed_tokens.lookup(request.headers.get('X-Feed-Token', ''))
     if not row:
-        abort(403)
+        _refuse()
     return row
+
+
+def _refuse():
+    """403 for a code that isn't one of ours or was revoked, and 429 for an address that keeps sending them (services/token_limit.py)."""
+    wait = token_limit.wrong('friend')
+    abort(wait if wait else 403)
 
 
 def _owner():
@@ -383,7 +393,7 @@ def _ask_out_now(friend, now):
     url = friend['url'].rstrip('/') + '/api/out-now'
     headers = {'User-Agent': 'Headwind/1.0', 'X-Feed-Token': friend['token'] or ''}
     try:
-        resp = open_peer(url, headers, timeout=5)
+        resp = open_peer(url, headers, timeout=5, **peer_http.only(friend))
         try:
             data = json.loads(resp.read(65536) or b'{}')
         finally:
@@ -402,7 +412,7 @@ def out_now_friends():
     (OUT_FRESH_S)."""
     from concurrent.futures import ThreadPoolExecutor
     now = time.time()
-    friends = [dict(f) for f in query_db('SELECT id, url, token FROM Friend')]
+    friends = [dict(f) for f in query_db('SELECT id, url, token, publicOnly FROM Friend')]
     result, ask = {}, []
     with _out_lock:
         for f in friends:
@@ -447,7 +457,7 @@ def connect_answer():
     from services import connect
     row = feed_tokens.lookup_pending(request.headers.get('X-Feed-Token', ''))
     if not row:
-        abort(403)
+        _refuse()
     status, answer = connect.answer(get_db(), row, _connect_json())
     return jsonify(answer), status
 
@@ -490,7 +500,7 @@ def connect_reply(req_id, action):
     from services import connect
     db = get_db()
     back = request.form.get('next') or url_for('friends.index')
-    if not back.startswith('/') or back.startswith('//'):
+    if not back.startswith('/') or back.startswith('//') or '\\' in back:
         back = url_for('friends.index')
     if action == 'approve':
         owner = query_db('SELECT name FROM Rider WHERE id=?', [owner_rider_id()], one=True)
@@ -538,6 +548,7 @@ def index():
     from services import segment_sources
     for f in friends:
         f['segments'] = segment_sources.counts(get_db(), f['id'])
+        f['readable'] = addresses.plain_on_the_internet(f['url'])
 
     syncing = syncing_now(get_db())
     from services import external_url
@@ -650,6 +661,7 @@ def new_code(name, form, url):
 def create_token():
     """Returns the new code once, as JSON, with its QR, and when it runs out: expires ('14:32') and expires_in (seconds)."""
     made = new_code(request.form.get('name'), request.form, share_url())
+    security_log.event('friend code made', ok=True)
     made['qr'] = qr.data_url(made['link'])
     return jsonify(made)
 
@@ -681,6 +693,7 @@ def plain_token(tid):
     token = friend_codes.plain_token(get_db(), tid)
     if not token:
         return jsonify(error=_CODE_USED), 409
+    security_log.event('friend token shown', ok=True)
     return jsonify({'url': share_url(), 'token': token})
 
 
@@ -700,6 +713,7 @@ def resume_token(tid):
 @bp.route('/friends/tokens/<int:tid>/revoke', methods=['POST'])
 def revoke_token(tid):
     feed_tokens.revoke(tid)
+    security_log.event('friend code revoked', ok=True)
     from services import connect
     db = get_db()
     connect.forget_token(db, tid)          # a pending one's request is over
@@ -747,14 +761,14 @@ def _here_already(url, riders, but=None):
     return same_friend.refusal(there) if there else None
 
 
-def probe_riders(url, token):
+def probe_riders(url, token, public_only=False):
     """(riders, None) from the friend's /api/riders, or (None, why not)."""
     headers = {'User-Agent': 'Headwind/1.0'}
     if token:
         headers['X-Feed-Token'] = token
     try:
-        resp = open_peer(url + '/api/riders', headers, timeout=10)
-        return json.loads(resp.read()), None
+        resp = open_peer(url + '/api/riders', headers, timeout=10, **({'public_only': True} if public_only else {}))
+        return json.loads(resp.read(MAX_RIDERS)), None
     except urllib.error.HTTPError as e:
         if e.code == 403:
             return None, 'Their Headwind does not accept that feed token. Check the token and try again.'
@@ -841,14 +855,26 @@ def _follow(riders, rider_name):
     return None if one.get('isDefault') else rider_name
 
 
-def add_friend(name, url, token, rider_name, headwind_id=None):
-    """Store the friend and start their first sync. headwind_id: their Headwind's id, when it said (services/same_friend.py). Returns the Friend id."""
+def add_friend(name, url, token, rider_name, headwind_id=None, public_only=False):
+    """Store the friend and start their first sync. headwind_id: their Headwind's id, when it said (services/same_friend.py). public_only: another
+    Headwind sent the address, so it may only be a public one (services/peer_http.py). Returns the Friend id."""
     db = get_db()
-    cur = db.execute('INSERT INTO Friend (name, url, token, riderName, headwindId) VALUES (?,?,?,?,?)',
-                     [name, url, vault.seal(token), rider_name, headwind_id])
+    cur = db.execute('INSERT INTO Friend (name, url, token, riderName, headwindId, publicOnly) VALUES (?,?,?,?,?,?)',
+                     [name, url, vault.seal(token), rider_name, headwind_id, int(public_only)])
     db.commit()
     start_sync(cur.lastrowid, name)
     return cur.lastrowid
+
+
+def link_problem(name, url, token):
+    """Why the address and token that another Headwind sent can't be used for link_friend, or None. For a friend who is here already, the new token
+    must work there first: it takes the place of theirs, and whoever sent it may not be them."""
+    public = peer_http.others_must_be_public()
+    if public and addresses.is_private(url):
+        return peer_http.NOT_PUBLIC
+    if same_friend.already(get_db(), url, name):
+        return probe_riders(url, token, public)[1]
+    return None
 
 
 def link_friend(name, url, token):
@@ -857,8 +883,9 @@ def link_friend(name, url, token):
     db = get_db()
     there = same_friend.already(db, url, name)
     if not there:
-        return add_friend(name, url, token, None)
-    db.execute('UPDATE Friend SET url=?, token=? WHERE id=?', [url, vault.seal(token), there['id']])
+        return add_friend(name, url, token, None, public_only=peer_http.others_must_be_public())
+    db.execute('UPDATE Friend SET publicOnly=CASE WHEN url=? THEN publicOnly ELSE ? END, url=?, token=? WHERE id=?',
+               [url, int(peer_http.others_must_be_public()), url, vault.seal(token), there['id']])
     db.commit()
     start_sync(there['id'], there['name'])
     return there['id']
@@ -1017,7 +1044,7 @@ def set_connection(fid):
             return back
         token = answer['token']
     db = get_db()
-    db.execute('UPDATE Friend SET url=?, token=? WHERE id=?', [url, vault.seal(token), fid])
+    db.execute('UPDATE Friend SET url=?, token=?, publicOnly=0 WHERE id=?', [url, vault.seal(token), fid])     # the owner's own choice now
     db.commit()
     log.info('Friends: connection for "%s" changed%s', friend['name'], f' to {url}' if url != friend['url'] else ' (new token)')
     start_sync(fid, friend['name'])
@@ -1144,6 +1171,9 @@ _SHARED_COLS = ['name', 'type', 'sportType', 'startDate', 'startDateLocal', 'tim
               'averageSpeed', 'maxSpeed', 'averageHeartrate', 'maxHeartrate', 'averageWatts', 'weightedAvgWatts', 'averageCadence', 'calories',
               'startLat', 'startLng', 'streams', 'weatherTempC', 'weatherWindKph', 'weatherGustKph', 'weatherWindDir', 'weatherHumidity',
               'weatherRainMm', 'weatherCode', 'weatherSummary', 'weatherWindRel', 'steps', 'elevationSource']
+_TEXT_COLS = {'name', 'type', 'sportType', 'startDate', 'startDateLocal', 'timezone', 'weatherSummary', 'weatherWindRel', 'elevationSource'}
+_MAX_TEXT = 500
+_REMOTE_ID = re.compile(r'[A-Za-z0-9_.:-]{1,100}')
 _ZERO_IF_MISSING = {'distance', 'movingTime', 'elapsedTime', 'totalElevationGain', 'averageSpeed', 'maxSpeed'}
 
 
@@ -1182,7 +1212,7 @@ def _open_feed(friend, params):
         headers['X-Feed-Token'] = friend['token']
     log.info('Friends sync: streaming feed for "%s" from %s', friend['name'], url)
     try:
-        return open_peer(url, headers, timeout=60), None
+        return open_peer(url, headers, timeout=60, **peer_http.only(friend)), None
     except urllib.error.HTTPError as e:
         log.warning('Friends sync: HTTP %s from %s', e.code, url)
         return None, f'HTTP {e.code} from {url}'
@@ -1280,6 +1310,8 @@ def _read_feed(db, pull, resp):
 
             elif t == 'ride' and pull.rider_id:
                 aid, kind = _store_ride(db, friend_id, pull.rider_id, obj)
+                if aid is None:
+                    continue
                 if kind:
                     sanity.flag(db, aid)                # a ride at 2,500 mph, or from a device whose clock was wrong: out of the analytics here
                 if aid not in pull.rides:
@@ -1325,11 +1357,28 @@ def _store_segment(db, friend_id, obj):
     return segment_sources.store(db, friend_id, obj) is not None
 
 
+def _shared_value(col, v):
+    """One field of a friend's activity as it's stored: text for a text column and a number for the others, whatever their Headwind sent. The
+    pages and the phone apps count on it, and it's another server's word. Anything else counts as not sent."""
+    if col == 'streams':
+        try:
+            return v if isinstance(v, str) and isinstance(json.loads(v), dict) else None
+        except ValueError:
+            return None
+    if col in _TEXT_COLS:
+        return v[:_MAX_TEXT] if isinstance(v, str) else None
+    good = isinstance(v, (int, float)) and math.isfinite(v) and abs(v) < 1e12
+    return (v if good else None) or (0 if col in _ZERO_IF_MISSING else v if good else None)
+
+
 def _store_ride(db, friend_id, rider_id, obj):
     """One of the friend's activities (any sport), new or changed: every field is taken again. srcUpdatedAt '' until it has been matched against the segments,
-    so one stored by a sync that never got that far is asked for again. Returns its local id, and 'new', 'changed' or None (the same as here)."""
+    so one stored by a sync that never got that far is asked for again. Returns its local id, and 'new', 'changed' or None (the same as here); None and None for one
+    whose id isn't one."""
+    if not _REMOTE_ID.fullmatch(str(obj.get('id') or '')):          # it goes in addresses and in what a button calls
+        return None, None
     remote_id = f"f{friend_id}_{obj['id']}"
-    vals = [obj.get(c) or 0 if c in _ZERO_IF_MISSING else obj.get(c) for c in _SHARED_COLS]
+    vals = [_shared_value(c, obj.get(c)) for c in _SHARED_COLS]
     sport = sports.canonical(obj.get('sportType'))                 # a friend on an older Headwind still sends Strava's "Virtual Ride"
     vals[_SHARED_COLS.index('sportType')] = vals[_SHARED_COLS.index('type')] = sport     # the NDJSON routing key took 'type'
     if vals[_SHARED_COLS.index('streams')] in _streams.EMPTY:
@@ -1346,7 +1395,7 @@ def _store_ride(db, friend_id, rider_id, obj):
         ON CONFLICT(id) DO UPDATE SET {', '.join(f'{c}=excluded.{c}' for c in cols)},
             riderId=excluded.riderId, srcUpdatedAt='', updatedAt=datetime('now')
     ''', [remote_id, *(v for c, v in zip(_SHARED_COLS, vals) if c != 'streams'), rider_id])
-    _streams.save(db, remote_id, obj.get('streams'))
+    _streams.save(db, remote_id, vals[_SHARED_COLS.index('streams')])
     return remote_id, kind
 
 
@@ -1365,7 +1414,7 @@ def _sync_avatar(db, friend, pull):
 
     def fetch():
         headers = {'User-Agent': 'Headwind/1.0', 'X-Feed-Token': friend['token'] or ''}
-        resp = open_peer(friend['url'].rstrip('/') + '/api/avatar' + rider, headers, timeout=30)
+        resp = open_peer(friend['url'].rstrip('/') + '/api/avatar' + rider, headers, timeout=30, **peer_http.only(friend))
         try:
             return resp.read(friend_avatars.MAX_BYTES + 1)
         finally:

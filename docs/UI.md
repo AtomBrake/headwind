@@ -321,6 +321,8 @@ templates or in the markup that the scripts build.
   - Put `;` between calls. A call that returns `false` cancels the default action, as `return f()` did.
   - All other code (an assignment, an `if`) goes in a named function in the script of the page. A handler cannot find a function that you declare with
     `let` or `const`. Use `function`.
+- **A name on a map is text.** Leaflet reads the text of a tooltip or popup as HTML. Give it a fixed text, an element, or `HWMap.label(name)` from `maps.js`.
+  A name can come from a friend or from a file. The guard in `tests/test_security_headers.py` fails for all other values.
 - The usual cases do not need a function:
   - `data-confirm="…"` on a form.
   - `data-autosubmit` on a field that submits its form when it changes.

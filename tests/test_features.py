@@ -216,7 +216,7 @@ SIDEBAR = {'nutrition': 'href="/nutrition/"', 'steps': 'href="/nutrition/steps"'
            'zwift': 'href="/zwift"',
            'training': 'href="/training"', 'challenges': 'href="/challenges"'}
 # What stays with every switch off: a new page in the sidebar gets a switch in features.FEATURES, or a place here
-CORE = {'/dashboard', '/activities', '/athletes', '/settings/', '/logout'}
+CORE = {'/dashboard', '/activities', '/athletes', '/settings/'}
 
 
 def test_a_switched_off_feature_leaves_the_sidebar(client):
@@ -264,7 +264,8 @@ def test_the_sidebar_is_in_groups_and_a_group_with_nothing_on_has_no_heading(cli
         ('Progress', ''), ('', '/training'), ('', '/goals'), ('', '/challenges'), ('', '/data'),
         ('Maps', ''), ('', '/routes'), ('', '/segments'), ('', '/heatmap'), ('', '/zwift'),
         ('Health', ''), ('', '/recovery'), ('', '/nutrition'), ('', '/nutrition'), ('', '/nutrition'),
-        ('System', ''), ('', '/athletes'), ('', '/settings'), ('', '/logout'))]
+        ('System', ''), ('', '/athletes'), ('', '/settings'))]
+    assert '<form method="POST" action="/logout"' in _side(client)
     switch(client, *features.NAMES)
     assert re.findall(r'nav-section-label">([^<]+)<', _side(client)) == ['Activity', 'System']
 

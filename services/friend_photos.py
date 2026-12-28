@@ -170,7 +170,8 @@ def fetch(friend, photo_id, full=False):
             raise Unavailable('their Headwind could not be reached a moment ago')
     url = f"{friend['url'].rstrip('/')}/api/feed-photo/{int(photo_id)}" + ('?size=full' if full else '')
     try:
-        resp = peer_http.open_peer(url, {'User-Agent': 'Headwind/1.0', 'X-Feed-Token': friend['token'] or ''}, timeout=TIMEOUT)
+        resp = peer_http.open_peer(url, {'User-Agent': 'Headwind/1.0', 'X-Feed-Token': friend['token'] or ''}, timeout=TIMEOUT,
+                                   **peer_http.only(friend))
         try:
             data = resp.read(MAX_BYTES + 1)
         finally:

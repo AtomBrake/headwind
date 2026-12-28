@@ -5,7 +5,7 @@ import zipfile
 import shutil
 import tempfile
 
-from flask import Blueprint, flash, redirect, render_template, request, session
+from flask import Blueprint, flash, redirect, render_template, request
 from database import get_db, query_db
 from services import homeassistant as ha
 
@@ -39,8 +39,7 @@ def wizard():
             if not name:
                 return _page('1')
             typed = request.form.get('username')
-            problem = _choose_login(name, typed, request.form.get('newPassword', '').strip(),
-                                    request.form.get('confirmPassword', '').strip())
+            problem = _choose_login(name, typed, request.form.get('newPassword', ''), request.form.get('confirmPassword', ''))
             if problem:
                 field, text = problem
                 return _page('1', username_error=text if field == 'username' else None,
@@ -78,18 +77,21 @@ def wizard():
 
 
 def _choose_login(name, typed_username, new_pw, confirm_pw):
-    """Step 1's login: the username they'll sign in with (as typed, as Settings takes it, or made from their name when left blank), and an
-    optional own password in place of the generated one it signed in with. The first sign-in is admin; the athlete's own name replaces it
-    here even when they keep the password. Saved once, with this session kept signed in. Returns (the field, what's wrong), or None."""
-    from services import credentials
+    """Step 1's login: the username they'll sign in with (as typed, as Settings takes it, or made from their name when left blank), and their
+    own password in place of the generated one it signed in with, which the console showed. The first sign-in is admin; the athlete's own name
+    replaces it here. Saved once, with this session kept signed in. Returns (the field, what's wrong), or None."""
+    from services import credentials, security_log, sessions
     cur = credentials.admin_login()
     username = credentials.clean_username(typed_username) or credentials.username_from_name(name)
     if not username:
         return 'username', "Choose a username. Headwind cannot make one from your name, because it has no letters or numbers."
     if new_pw and new_pw != confirm_pw:
         return 'password', 'The passwords do not match.'
-    if new_pw and len(new_pw) < credentials.MIN_PASSWORD:
-        return 'password', f'Choose a password of at least {credentials.MIN_PASSWORD} characters.'
+    if not new_pw and credentials.must_change():
+        return 'password', 'Choose your own password. The generated password is only for the first sign-in.'
+    problem = credentials.password_problem(new_pw, username) if new_pw else None
+    if problem:
+        return 'password', problem
     renamed = username != cur.username
     if not new_pw and not renamed:
         return None
@@ -100,7 +102,10 @@ def _choose_login(name, typed_username, new_pw, confirm_pw):
         return ('password' if new_pw else 'username',
                 "Headwind could not save your login, because it cannot write to its data folder. Continue to sign in as "
                 f"{cur.username} with the password that you used, and change it later in Settings.")
-    session['av'] = credentials.auth_version()   # keep this session signed in
+    db = get_db()
+    db.execute('DELETE FROM WebSession')
+    sessions.start(db)                           # keep this browser signed in, with a new id
+    security_log.event('login changed', 'in the setup wizard', ok=True)
     if renamed:
         flash(f"Your username is now {username}. From now on, use it to sign in. If your browser saved your login as {cur.username}, "
               "change it there.", 'success')

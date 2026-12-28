@@ -584,7 +584,7 @@ function renderSavedRoutes() {
   el.innerHTML = savedRoutes.map(function(r) {
     var meta = [UNITS.toDist(r.distM).toFixed(1) + ' ' + UNITS.dist];
     if (r.gainM != null) meta.push(Math.round(UNITS.toElev(r.gainM)) + ' ' + UNITS.elev + ' climb');
-    meta.push(r.hasTrack ? SOURCES[r.source] || r.source : r.count + ' wpts');
+    meta.push(r.hasTrack ? SOURCES[r.source] || escapeHtml(r.source) : r.count + ' wpts');
     return '<div class="route-row" data-id="' + r.id + '">' +
       '<div class="route-info" data-click="loadSaved(' + r.id + ')" title="Load onto map">' +
         '<div class="route-name">' + escapeHtml(r.name) + '</div>' +

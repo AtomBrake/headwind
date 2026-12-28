@@ -6,16 +6,18 @@ let wbOverwrite = false;
 function localIso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function isoDate(d) { return localIso(d); }
 
+function esc(v) { return String(v || '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])); }
+
 function addRow(dateVal, stVal, lbVal, kgVal) {
   const wrap = document.getElementById('wbRowsWrap');
   const row = document.createElement('div');
   row.className = 'wb-row';
   const weightHtml = wbUnit === 'kg'
-    ? `<input type="number" class="wb-kg" step="0.1" min="20" max="300" placeholder="kg" value="${kgVal||''}">`
-    : `<input type="number" class="wb-st" step="1" min="0" max="60" placeholder="st" value="${stVal||''}">
-       <input type="number" class="wb-lb" step="0.1" min="0" max="13.9" placeholder="lb" value="${lbVal||''}">`;
+    ? `<input type="number" class="wb-kg" step="0.1" min="20" max="300" placeholder="kg" value="${esc(kgVal)}">`
+    : `<input type="number" class="wb-st" step="1" min="0" max="60" placeholder="st" value="${esc(stVal)}">
+       <input type="number" class="wb-lb" step="0.1" min="0" max="13.9" placeholder="lb" value="${esc(lbVal)}">`;
   row.innerHTML = `
-    <input type="date" class="wb-date" value="${dateVal||''}">
+    <input type="date" class="wb-date" value="${esc(dateVal)}">
     ${weightHtml}
     <button class="wb-row-del" type="button">&#x2715;</button>
   `;
@@ -116,9 +118,9 @@ function renderPreview() {
     const cls = r.error ? 'wb-error' : (r.duplicate ? 'wb-duplicate' : '');
     const status = r.error ? r.error : (r.duplicate ? 'Already logged. The import replaces it only if overwrite is on' : 'OK');
     return `<tr class="${cls}">
-      <td>${r.date || r.raw}</td>
+      <td>${esc(r.date || r.raw)}</td>
       <td>${r.weightKg != null ? r.weightKg.toFixed(1) + ' kg' : '—'}</td>
-      <td>${status}</td>
+      <td>${esc(status)}</td>
     </tr>`;
   }).join('');
   card.scrollIntoView({behavior:'smooth', block:'start'});

@@ -174,3 +174,16 @@ function featureGroup(box) {
       document.getElementById('tzBrowser').textContent = ' The time zone of this browser is ' + b.replace(/_/g, ' ') + '.';
   } catch (e) {}
 })();
+
+// ── The password again, before something that gives lasting access (templates/settings/_password_again.html). `id` holds the field. ──
+function passwordField(id) { return document.querySelector('#' + id + ' [data-password-again]'); }
+function passwordAgain(id) { return passwordField(id).querySelector('input').value; }
+function askPassword(id, why) {
+  const field = passwordField(id), input = field.querySelector('input');
+  const typed = input.value;
+  field.hidden = false;
+  input.value = '';
+  input.focus();
+  if (typed) alert(why);              // the first time, the field says it all
+}
+function hidePassword(id) { const field = passwordField(id); field.hidden = true; field.querySelector('input').value = ''; }

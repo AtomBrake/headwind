@@ -114,6 +114,9 @@ jobs:
             ${{ steps.meta.outputs.tags }}
             ${{ steps.hub.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # attached to the image: the list of what is in it (an SBOM), and how it was built (docs/SECURITY-DESIGN.md)
+          sbom: true
+          provenance: mode=max
           pull: true
           build-args: |
             BUILD_KIND=${{ steps.which.outputs.kind }}

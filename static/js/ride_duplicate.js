@@ -27,7 +27,7 @@ const PAGE = JSON.parse(document.getElementById('duplicateData').textContent);
     }
     coords.forEach(function(c, i) {
       if (!c.length) return;
-      var line = L.polyline(c, { color: colours[i], weight: 3, opacity: 0.9 }).addTo(map).bindTooltip(recs[i].label);
+      var line = L.polyline(c, { color: colours[i], weight: 3, opacity: 0.9 }).addTo(map).bindTooltip(HWMap.label(recs[i].label));
       bounds = bounds ? bounds.extend(line.getBounds()) : line.getBounds();
     });
     if (bounds) map.fitBounds(bounds, { padding: [20, 20] });

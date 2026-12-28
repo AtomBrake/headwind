@@ -51,7 +51,7 @@ def net(tmp_path, monkeypatch):
     monkeypatch.setattr(goal_news, '_send', lambda *a: apps.told.append(a))
     apps.told = []
 
-    def get(url, headers, timeout):
+    def get(url, headers, timeout, public_only=False):
         host, path = url.split('://', 1)[1].split('/', 1)
         name = host.split('.')[0].title()
         if name in apps.down:
@@ -61,7 +61,7 @@ def net(tmp_path, monkeypatch):
             raise OSError(f'HTTP {r.status_code}')
         return io.BytesIO(r.data)
 
-    def post(url, headers, payload, timeout=15):
+    def post(url, headers, payload, timeout=15, public_only=False):
         host, path = url.split('://', 1)[1].split('/', 1)
         name = host.split('.')[0].title()
         if path == 'api/nudge' and apps.lose_nudges:

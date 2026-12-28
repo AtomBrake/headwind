@@ -2,8 +2,10 @@
 const STALE_DAYS = document.currentScript.dataset.staleDays;
 if (document.getElementById('phGo')) document.getElementById('phGo').addEventListener('click', async () => {
   const r = await fetch('/phones/create', {method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({name: document.getElementById('phName').value})});
+    body: JSON.stringify({name: document.getElementById('phName').value, password: passwordAgain('phPassword')})});
   const j = await r.json();
+  if (j.need_password) { askPassword('phPassword', j.error); return; }
+  hidePassword('phPassword');
   if (!r.ok) { alert(j.error || 'Could not create token'); return; }
   document.getElementById('phQr').src = j.qr; document.getElementById('phLink').textContent = j.link;
   document.getElementById('phResult').style.display = 'block';

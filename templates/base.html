@@ -163,9 +163,9 @@
         {% include 'icons/_gear.svg' %} Settings{% if startup_unseen and not demo_mode %} <span class="nav-badge" title="Start-up repairs that you have not seen">{{ startup_unseen }}</span>{% endif %}
       </a>
       <div class="nav-divider"></div>
-      <a href="{{ url_for('login.logout') }}" class="nav-item" style="color:var(--text-muted);">
-        {% include 'icons/_logout.svg' %} Logout
-      </a>
+      <form method="POST" action="{{ url_for('login.logout') }}" class="m-0">
+        <button type="submit" class="nav-item nav-button" style="color:var(--text-muted);">{% include 'icons/_logout.svg' %} Logout</button>
+      </form>
     </div>
   </nav>
 
