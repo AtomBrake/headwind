@@ -242,3 +242,34 @@ def test_settings_offers_the_boxes_and_passes_them_on(client, monkeypatch):
     assert 'Include the original files (1,' in html and 'Include the photos (2,' in html
     client.post('/settings/activities/export', data={'originals': '1'})
     assert started[0][2] == {'rider': 1, 'originals': True, 'photos': False}
+
+
+def _paused(client, **cols):
+    """run1 with 20 minutes' pause after point 60, and 20 m of drift across it."""
+    s = json.loads(json.dumps(TRACK))
+    s['time']['data'] = [t + (1200 if i >= 60 else 0) for i, t in enumerate(s['time']['data'])]
+    s['altitude']['data'] = [20 + i * 0.5 for i in range(N)]
+    s['latlng']['data'][60:] = [[lat - 1.8e-4, lng] for lat, lng in s['latlng']['data'][60:]]
+    s['distance']['data'][60:] = [d - 20 for d in s['distance']['data'][60:]]
+    with client.application.app_context():
+        a = dict(activity_export.load(database.get_db(), 'run1'))
+    return {**a, 'streams': json.dumps(s), 'totalElevationGain': 61.0, **cols}
+
+
+def test_a_gpx_keeps_the_pauses_and_the_climb(client):
+    text = activity_export.gpx(_paused(client))
+    root = ET.fromstring(text)
+    ns = {'g': 'http://www.topografix.com/GPX/1/1'}
+    assert [len(seg) for seg in root.findall('.//g:trkseg', ns)] == [60, 60]
+    assert [c.tag.rsplit('}', 1)[1] for c in root.find('g:trk', ns)][-3:] == ['extensions', 'trkseg', 'trkseg']    # the order in GPX's schema
+    assert parse_gpx(text.encode())['totalElevationGain'] == 61.0
+
+
+def test_an_uplift_days_gpx_does_not_give_its_climb(client):
+    assert 'headwind:climb' not in activity_export.gpx(_paused(client, uplift=1))
+
+
+def test_another_files_climb_element_is_not_headwinds(client):
+    text = activity_export.gpx(_paused(client, totalElevationGain=99.0))
+    assert parse_gpx(text.encode())['totalElevationGain'] == 99.0
+    assert parse_gpx(text.replace('creator="Headwind"', 'creator="Other"').encode())['totalElevationGain'] < 90

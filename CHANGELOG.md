@@ -9,6 +9,15 @@
   - In Settings, **Status and logs** now has the same number, for example **1 new**. On that page, each repair that you have not seen has the label **New**.
   - **See what changed** in the notice now opens the list of repairs, and not the top of the page. The number goes when you open the page.
 
+### Fixed
+- **The elevation loss was much too large.** A loop that climbs 1,100 m showed a loss of 1,800 m, because the loss included the noise in the altitude and the climb did not. Headwind now calculates the loss in the same way as the climb. This applies to all sports with a climb.
+  - The same applies to **Up** and **Down** in the **Splits** table of runs, walks and Nordic skis.
+  - Your saved activities show the correct loss immediately after the update. You do not have to import them again.
+- **An exported GPX file keeps the climb and the pauses.** If you imported the file into Headwind again, the climb was too large. The pauses were also lost, thus an app could draw a line across them, or count their distance.
+  - The file now has the climb of the activity, and a new track section after each pause. On an uplift day it does not have the climb, because Headwind does not count the lifts.
+  - A file that you exported before does not change. Export the activity again to get the climb and the pauses.
+- **A second lap that did not exist, in FIT files from the iPhone app of Strava.** The file repeats the last lap after the end of the activity, thus the **Laps** table showed the full distance two times. Headwind now ignores that lap, also for activities that you already have.
+
 ## [1.0.0-beta.6] - 2026-12-27
 
 ### TL;DR
