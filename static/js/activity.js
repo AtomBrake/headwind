@@ -1100,6 +1100,20 @@ function makeChart(id, name, data, colour) {     // name: its key in PAGE.charts
   });
 }
 
+// The heights that the Watch recorded in more than one way (services/altitudes.py), one line each
+function makeHeightsChart(heights) {
+  var sets = [['gps', 'GPS', '--success'], ['altimeter', 'Altimeter', '--danger'], ['pressure', 'Air pressure', '--c-purple']]
+    .filter(function (s) { return heights[s[0]]; })
+    .map(function (s) {
+      return { name: 'heights-' + s[0], series: heights[s[0]], values: heights[s[0]].values,
+               style: { label: s[1] + ' (' + UNITS.elev + ')', borderColor: cssVar(s[2]), fill: false } };
+    });
+  axisChart('heightsChart', sets, {
+    plugins: { legend: { display: false }, tooltip: { mode: 'index', intersect: false } },
+    scales: { y: yScale() }
+  });
+}
+
 // Pace in seconds per mile / km / 100 m: faster at the top, minutes and seconds on the axis. A gap is a stop.
 function makePaceChart(id, data, colour) {
   var mmss = function (v) { v = Math.round(v); return Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0'); };
@@ -1142,6 +1156,7 @@ function makeElevHrChart(id, elevData, hrData, ground) {
   if (c.heartrate && !c.elevation) makeChart('hrChart', 'heartrate', c.heartrate, '--danger');
   if (c.power) makeChart('powerChart', 'power', c.power, '--accent');
   if (c.cadence) makeChart('cadenceChart', 'cadence', c.cadence, '--c-purple');
+  if (PAGE.heights) makeHeightsChart(PAGE.heights);
 })();
 
 (function() {

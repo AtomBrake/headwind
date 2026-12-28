@@ -642,6 +642,8 @@ struct ActivityDetail: Decodable {
     var cadence: Double?
     var calories: Double?
     var steps: Double?
+    /// How a run went, from the Watch (api 39); nil without it, and from an older server.
+    var runningForm: RunningForm?
     var weather: Weather?
     var description: String?
     var notes: String?
@@ -728,6 +730,12 @@ struct ActivityDetail: Decodable {
         var pr: Bool?
         var trend: Trend?
         var id: String { name }
+    }
+
+    struct RunningForm: Decodable {
+        var strideM: Double?
+        var contactMs: Double?
+        var oscillationCm: Double?
     }
 
     struct Weather: Decodable {

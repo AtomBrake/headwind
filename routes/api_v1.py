@@ -207,7 +207,8 @@ def ping():
     # first week, the training that was not planned.
     # 37: exercises in a workout of /training, each set as its own step, and amount, round, about_secs, halfway and exercise in a step.
     # 38: GET /exercises, with the pictures; and start in /training, the way to make a plan when there is none.
-    return jsonify({'ok': True, 'api': 38, 'ai': get_chat() is not None,
+    # 39: running_form in /activities/<id>: stride length, ground contact time and vertical oscillation of a run from the Watch.
+    return jsonify({'ok': True, 'api': 39, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -945,7 +946,7 @@ def activity_detail(rid):
         except Exception:
             coords = []
     dist = (streams.get('distance') or {}).get('data') or []
-    from services import phone_checks, sports, zwift_routes
+    from services import activity_detail as _detail, phone_checks, sports, zwift_routes
     recorded = (streams.get('latlng') or {}).get('data') or []          # not the summary's line, which a link doesn't use
     can_share = not friend and len(recorded) > 1 and not sports.is_virtual(r.get('sportType'))
     can_crop = not friend and len((streams.get('time') or {}).get('data') or []) > 2       # as the web page's menu (activities._can_crop)
@@ -958,6 +959,7 @@ def activity_detail(rid):
             return None
         idx = list(range(len(vals)))
         keep = sorted({*_downsample(idx, 150), *(i for i in phone_checks.spike_points(found, key) if i < len(vals))})
+        keep = [i for i in keep if vals[i] is not None]             # a gap of the sensor: the apps read numbers only
         return [{'d': round(dist[i]) if i < len(dist) else i, 'v': round(vals[i], 2)} for i in keep]
 
     def num(k, nd=None):
@@ -988,7 +990,9 @@ def activity_detail(rid):
         'avg_speed_mps': num('averageSpeed', 2), 'max_speed_mps': num('maxSpeed', 2),
         'avg_hr': num('averageHeartrate', 0), 'max_hr': num('maxHeartrate', 0),
         'avg_watts': num('averageWatts', 0), 'max_watts': num('maxWatts', 0), 'kj': num('kilojoules', 0), 'cadence': num('averageCadence', 0),
-        'calories': num('calories', 0), 'steps': r.get('steps'), 'suffer': num('sufferScore', 0),
+        'calories': num('calories', 0), 'steps': r.get('steps'),
+        'running_form': _detail.running_form(streams, r.get('sportType')),      # {stride_m, contact_ms, oscillation_cm}, or null (api 39)
+        'suffer': num('sufferScore', 0),
         'weather': {'summary': r.get('weatherSummary'), 'temp_c': num('weatherTempC', 1), 'wind_kph': num('weatherWindKph', 0), 'rain_mm': num('weatherRainMm', 1)},
         'description': r.get('description'), 'notes': r.get('notes'), 'kudos': r.get('aiKudos'),
         'analysing': not friend and auto_analyse.is_pending(r['id'], get_db()),      # a new activity's analysis is on its way (api 25)

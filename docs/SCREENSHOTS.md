@@ -2,10 +2,10 @@
 
 [← Headwind](../README.md)
 
-All 102 screens below use the same generated demo data. Open a group to see its screens.
+All 103 screens below use the same generated demo data. Open a group to see its screens.
 
 <details>
-<summary><b>Activities</b> (19 screens)</summary>
+<summary><b>Activities</b> (20 screens)</summary>
 
 **Dashboard: your goals, totals for every sport, gear that needs attention, and a sport filter.**
 
@@ -34,6 +34,10 @@ All 102 screens below use the same generated demo data. Open a group to see its 
 **A run: pace and not speed, splits for each km, and cadence in steps each minute.**
 
 <img src="screenshots/run-detail.jpg" alt="A run: pace and not speed, splits for each km, and cadence in steps each minute." width="800">
+
+**The altitude of the Watch, recorded in more than one way: GPS, altimeter and air pressure, with the climb of each.**
+
+<img src="screenshots/watch-altitudes.jpg" alt="The altitude of the Watch, recorded in more than one way: GPS, altimeter and air pressure, with the climb of each." width="800">
 
 **A pool swim: pace for each 100 m, typed in by hand or from a watch.**
 
