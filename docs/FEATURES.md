@@ -471,7 +471,7 @@ If you use a Cloudflare Tunnel, Cloudflare can refuse a large video that you add
 ### Export
 The **⋯** menu of an activity has these items:
 
-- **Download GPX**, for an activity with a GPS track. The file keeps the sport, thus a run stays a run if you import it into Strava, Garmin Connect or Headwind. It also keeps the heart rate, cadence, power, temperature, description and notes.
+- **Download GPX**, for an activity with a GPS track. The file keeps the sport, thus a run stays a run if you import it into Strava, Garmin Connect or Headwind. It also keeps the heart rate, cadence, power, temperature, description, notes and pauses. Headwind also reads the climb from it.
 - **Download TCX**, for any recording, with or without GPS (an indoor ride, a treadmill run, a pool swim). The file also keeps the laps.
 
 Headwind makes these files from the activity as it is now, with its sport, name, notes and crop. They are not the file that the activity came from.

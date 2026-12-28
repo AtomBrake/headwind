@@ -329,11 +329,7 @@ def detail(rid):
 
     alt_raw = (streams.get('altitude') or {}).get('data') or []
 
-    elev_loss_m = 0
-    for i in range(1, len(alt_raw)):
-        d = alt_raw[i] - alt_raw[i - 1]
-        if d < 0:
-            elev_loss_m += -d
+    elev_loss_m = activity_detail.elevation_loss(streams, activity['totalElevationGain'])
 
     from services import weather as _wx
     seg_family = sports.family_of(get_db(), activity['id'])     # ride / foot / snow / ..., or None: no segments (an indoor ride, a pool swim, ...)

@@ -2,7 +2,7 @@
 runs, the device's laps from a FIT file, and what's hidden where it doesn't fit. Throwaway DB, no network."""
 import json
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -351,3 +351,45 @@ def test_a_new_segments_charts_have_every_point_of_the_streams(client):
     assert client.get('/activities/nothing/charts').status_code == 404
     pace = client.get('/activities/run/charts').get_json()['charts']
     assert 'speed' not in pace
+
+
+def noisy_loop(gain=300, n=3600):
+    """An hour up a hill and back down to the start, a point each second, the altitude 0.6 m up and down on the way."""
+    return {'time': {'data': list(range(n))}, 'distance': {'data': [i * 3.0 for i in range(n)]},
+            'altitude': {'data': [20 + gain * (1 - abs(2 * i / (n - 1) - 1)) + 0.6 * (i % 2) for i in range(n)]}}
+
+
+@pytest.mark.parametrize('way', ['app', 'device', 'other gpx', 'none', 'uplift'])
+def test_a_loop_goes_down_as_much_as_it_went_up(way):
+    from gpxpy.geo import calculate_uphill_downhill
+    alt = noisy_loop()['altitude']['data']
+    saved = {'app': parser._gain_smoothed(alt), 'device': 300, 'other gpx': calculate_uphill_downhill(alt)[0], 'none': None, 'uplift': 40}[way]
+    raw = sum(max(0, a - b) for a, b in zip(alt, alt[1:]))
+    assert raw > 1000                                                            # what the page showed before
+    assert ad.elevation_loss(noisy_loop(), saved) == pytest.approx(saved if way == 'other gpx' else 300, abs=5)
+
+
+def test_a_loss_without_times_or_heights():
+    alt = [100, None, 90, 80, 80.5, 60]
+    assert ad.elevation_loss({'altitude': {'data': alt}}, None) == pytest.approx(40, abs=1)
+    assert ad.elevation_loss({'altitude': {'data': alt}, 'time': {'data': list(range(0, 180, 30))}}, 0) == pytest.approx(40, abs=1)
+    assert ad.elevation_loss({}, 100) == 0 and ad.elevation_loss({'altitude': {'data': [None, 5]}}, 100) == 0
+
+
+def test_a_runs_splits_climb_without_the_noise():
+    got = ad.splits(noisy_loop(), 'foot', 'metric')
+    assert sum(x['up_m'] for x in got) == pytest.approx(300, abs=5) and sum(x['down_m'] for x in got) == pytest.approx(300, abs=5)
+
+
+def test_the_lap_strava_adds_after_the_end_is_left_out():
+    start = datetime(2026, 5, 1, 9, tzinfo=timezone.utc)
+    lap = lambda t, secs, dist: {'start_time': start + timedelta(seconds=t), 'total_timer_time': secs, 'total_distance': dist}
+    twice = [lap(0, 3000.4, 20000.0), lap(3604, 3000.4, 20000.0)]
+    assert parser.fit_laps(twice, [], {}, start, 3600) is None                              # only the one lap is left
+    saved = parser.fit_laps(twice, [], {}, start)                                           # as a version before this saved it
+    for elapsed, n in ((3600, 0), (7300, 2), (None, 2)):                                    # two equal laps inside the activity stay
+        assert len(ad.for_activity({'sportType': 'Ride', 'laps': saved, 'elapsedTime': elapsed}, {})['laps']) == n
+    three = [lap(0, 1000, 5000.0), lap(1000, 1000, 5000.0), lap(2004, 1000, 5000.0)]
+    assert len(json.loads(parser.fit_laps(three, [], {}, start, 2000))['laps']) == 2
+    other = [lap(0, 3000.4, 20000.0), lap(3604, 2, 10.0)]
+    assert len(json.loads(parser.fit_laps(other, [], {}, start, 3600))['laps']) == 2        # a lap of its own
