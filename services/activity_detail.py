@@ -53,6 +53,17 @@ def _data(streams, key):
     return ((streams or {}).get(key) or {}).get('data') or []
 
 
+def _up_down(alt, time):
+    """(the climb, the descent) up to each point, in metres, without the noise in the altitude, as an activity's laps have them (with_climb);
+    ([], []) when the heights or the times are not complete."""
+    from services.gain_loss import climbed
+    from services.parser import heights_without_noise
+    if not alt or len(alt) != len(time) or None in alt or None in time:
+        return [], []
+    smooth = heights_without_noise(alt, time)
+    return climbed(smooth), climbed([-a for a in smooth])
+
+
 def splits(streams, view_, system=None):
     """[{n, dist_m, secs, mps, up_m, down_m, hr}] per mile or km (per 100 m swimming), from the distance and time streams. The last split
     is the part left over, shown when it's at least a tenth of one. [] when the streams don't have both."""
@@ -63,6 +74,7 @@ def splits(streams, view_, system=None):
     unit = SWIM_SPLIT_M if view_ == 'swim' else units.spec(system)['distM']
     alt, hr = _data(streams, 'altitude'), _data(streams, 'heartrate')
     floor = _MOVING_MPS.get(view_, 0.5)
+    up, down = _up_down(alt[:n], time[:n])
     out, cur = [], None
 
     def fresh(start_m):
@@ -81,9 +93,9 @@ def splits(streams, view_, system=None):
         dd, dt = d1 - d0, t1 - t0
         moving = dt if dt > 0 and dd / dt >= floor else 0      # a stop, or a gap the device paused over, isn't moving time
         cur['secs'] += moving
-        if i < len(alt) and prev < len(alt) and alt[i] is not None and alt[prev] is not None:
-            da = alt[i] - alt[prev]
-            cur['up' if da > 0 else 'down'] += abs(da)
+        if up:
+            cur['up'] += up[i] - up[prev]
+            cur['down'] += down[i] - down[prev]
         if i < len(hr) and hr[i]:
             cur['hr_sum'] += hr[i]; cur['hr_n'] += 1
         while d1 - cur['start'] >= unit:                   # crossed a split line: the time for the metres past it goes to the next split
@@ -149,6 +161,7 @@ def speed_series(streams, system=None, window_s=10, points=300):
     return dict(axes(streams, idx, system), values=values, idx=idx) if any(values) else None
 
 
+SAME_CLIMB = 0.1        # elevation_loss: a way of counting that gives a climb this close to the saved one (a share of it) is the way it was counted
 PAUSE_S = 30            # a jump in the time stream at least this long, while hardly moving, is a stop: the device paused, or barely recorded
 PAUSE_MPS = 0.3
 
@@ -176,11 +189,9 @@ def axes(streams, idx, system=None, places=2):
     return {'dist': d, 'secs': t, 'labels': d if d is not None else t if t is not None else list(idx)}
 
 
-def pauses(streams):
-    """[[from, to], ...] seconds since the start: each stop the time stream jumps over (PAUSE_S or more with under PAUSE_MPS covered), which
-    the charts leave a gap for when drawn against time. A stop the device went on recording through isn't one: it shows as itself."""
+def pause_points(streams):
+    """[(the last point before it, the first after it), ...]: the places in the streams of each stop that pauses() describes."""
     dist, time = _data(streams, 'distance'), _data(streams, 'time')
-    t0 = next((t for t in time if t is not None), 0)
     out, prev = [], None
     for i, t in enumerate(time):
         if t is None:
@@ -189,17 +200,53 @@ def pauses(streams):
             d0 = dist[prev] if prev < len(dist) else None
             d1 = dist[i] if i < len(dist) else None
             if d0 is None or d1 is None or (d1 - d0) / (t - time[prev]) < PAUSE_MPS:
-                out.append([round(time[prev] - t0), round(t - t0)])
+                out.append((prev, i))
         prev = i
     return out
 
 
-def load_laps(laps_json):
+def pauses(streams):
+    """[[from, to], ...] seconds since the start: each stop the time stream jumps over (PAUSE_S or more with under PAUSE_MPS covered), which
+    the charts leave a gap for when drawn against time. A stop the device went on recording through isn't one: it shows as itself."""
+    time = _data(streams, 'time')
+    t0 = next((t for t in time if t is not None), 0)
+    return [[round(time[lo] - t0), round(time[hi] - t0)] for lo, hi in pause_points(streams)]
+
+
+def load_laps(laps_json, elapsed=None):
+    """Activity.laps as a dict, or None. elapsed: the activity's elapsed time, to leave out a lap after its end (parser.without_repeat)."""
+    from services.parser import without_repeat
     try:
         d = json.loads(laps_json) if laps_json else None
     except ValueError:
         return None
-    return d if isinstance(d, dict) else None
+    if not isinstance(d, dict):
+        return None
+    return dict(d, laps=without_repeat(d['laps'], elapsed)) if d.get('laps') else d
+
+
+def elevation_loss(streams, gain):
+    """The metres down, without the noise in the altitude, counted the way that the activity's climb (gain) was: a file from the apps, another GPX
+    and a device each count it differently, and a loop must not go down much more than it went up. Where no way gives that climb (an uplift
+    day, whose lifts are left out of it, or no climb at all), the way of a file without one (parser.missing_climb). 0 with no altitude."""
+    from gpxpy.geo import calculate_uphill_downhill
+    from services.gain_loss import gain_loss
+    from services.parser import _gain_smoothed, heights_without_noise
+    alt, time = _data(streams, 'altitude'), _data(streams, 'time')
+    if len(time) == len(alt) and None not in time:
+        pairs = [(a, t) for a, t in zip(alt, time) if a is not None]
+        alt = [a for a, _ in pairs]
+        smooth = heights_without_noise(alt, [t for _, t in pairs])
+    else:
+        alt = smooth = [a for a in alt if a is not None]
+    if len(alt) < 2:
+        return 0
+    usual = gain_loss(smooth)
+    if not gain:
+        return usual[1]
+    ways = [usual, (_gain_smoothed(alt), _gain_smoothed(alt[::-1])), calculate_uphill_downhill(alt)]
+    up, down = min(ways, key=lambda w: abs(w[0] - gain))
+    return down if abs(up - gain) <= SAME_CLIMB * gain else usual[1]
 
 
 STROKES = {'freestyle': 'Freestyle', 'backstroke': 'Backstroke', 'breaststroke': 'Breaststroke', 'butterfly': 'Butterfly', 'drill': 'Drill',
@@ -412,7 +459,7 @@ def for_activity(activity, streams, system=None):
     """Everything the activity page adds for the sport: {'view', 'splits', 'best_split', 'pace', 'pool', 'laps', 'lap_climb'
     (the laps' climb is the track's, not the device's), 'ski', 'tour'}."""
     v = view(activity['sportType'])
-    laps = load_laps(activity['laps'] if 'laps' in activity.keys() else None)
+    laps = load_laps(activity['laps'] if 'laps' in activity.keys() else None, activity['elapsedTime'] if 'elapsedTime' in activity.keys() else None)
     out = {'view': v, 'splits': [], 'pace': None, 'pool': None, 'laps': device_laps(laps), 'lap_climb': False, 'ski': None, 'tour': None}
     if v == 'foot':
         out['splits'] = splits(streams, v, system)

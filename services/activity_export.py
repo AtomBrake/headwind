@@ -25,11 +25,12 @@ log = logging.getLogger(__name__)
 KIND = 'activities'                 # the export of every activity, its job in services/downloads.py
 MAX_PICKED = 1000                   # the Select bar's Download, made while the browser waits: a bigger pick is refused, not cut short
 CSV_NAME = 'activities.csv'
+NAMESPACE = 'https://github.com/AtomBrake/headwind'                 # of Headwind's own values in a GPX: a name only, nothing is read from it
 
 # Only what the files and the CSV need: not rawData, which can be bigger than the streams
 COLUMNS = ('id', 'name', 'sportType', 'startDate', 'startDateLocal', 'distance', 'movingTime', 'elapsedTime', 'totalElevationGain',
            'calories', 'averageHeartrate', 'maxHeartrate', 'averageWatts', 'maxSpeed', 'averageCadence', 'description', 'notes', 'laps',
-           'commute', 'bikeId', 'kitId')
+           'commute', 'bikeId', 'kitId', 'uplift')
 
 
 def select_sql(where='a.id=?'):
@@ -120,7 +121,10 @@ def _num(v, fmt):
 
 def gpx(a):
     """The activity as GPX text, or None without a GPS track. A point with no time stream writes no <time> (no activity here has a track
-    without one, but an old one could): the start is in <metadata> all the same."""
+    without one, but an old one could): the start is in <metadata> all the same. Each pause starts a new <trkseg>, so another app does not draw
+    or count the way across it. The climb goes in the track's <extensions> (NAMESPACE), as Headwind reads it back (parser.parse_gpx): the heights
+    alone, with their noise, give more. Not an uplift day's, which is without its lifts."""
+    from services.activity_detail import pause_points
     s = _streams_of(a)
     latlng = _data(s, 'latlng')
     if not any(latlng):
@@ -131,6 +135,7 @@ def gpx(a):
     out = ['<?xml version="1.0" encoding="UTF-8"?>',
            '<gpx version="1.1" creator="Headwind" xmlns="http://www.topografix.com/GPX/1/1"'
            ' xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1"'
+           f' xmlns:headwind="{NAMESPACE}"'
            ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
            ' xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd'
            ' http://www.garmin.com/xmlschemas/TrackPointExtension/v1 http://www.garmin.com/xmlschemas/TrackPointExtensionv1.xsd">',
@@ -141,10 +146,18 @@ def gpx(a):
         out.append(f'    <desc>{_esc(desc)}</desc>')
     if a['sportType']:
         out.append(f"    <type>{_esc(a['sportType'])}</type>")
+    climb = _get(a, 'totalElevationGain')
+    if climb is not None and any(v is not None for v in alt) and _get(a, 'uplift') != 1:
+        out.append(f'    <extensions><headwind:climb>{climb:.1f}</headwind:climb></extensions>')
     out.append('    <trkseg>')
     n = len(latlng)
+    after_pause = {hi for _, hi in pause_points(s)}
+    written = False                                      # a point in this <trkseg>
     alt, clock, hr, cad, watts, temp = (_pad(v, n) for v in (alt, _clock(start, t), hr, cad, watts, temp))
-    for ll, e, when, h, c, w, tc in zip(latlng, alt, clock, hr, cad, watts, temp):     # a loop that runs for every point of thousands of activities
+    for i, (ll, e, when, h, c, w, tc) in enumerate(zip(latlng, alt, clock, hr, cad, watts, temp)):     # runs for every point of thousands of activities
+        if written and i in after_pause:
+            out += ['    </trkseg>', '    <trkseg>']
+            written = False
         if not ll or ll[0] is None or ll[1] is None:
             continue
         p = f'      <trkpt lat="{ll[0]}" lon="{ll[1]}">'
@@ -162,6 +175,7 @@ def gpx(a):
                       + '</gpxtpx:TrackPointExtension>')
             p += '</extensions>'
         out.append(p + '</trkpt>')
+        written = True
     out += ['    </trkseg>', '  </trk>', '</gpx>', '']
     return '\n'.join(out)
 
@@ -174,7 +188,7 @@ def _tcx_sport(sport):
 def _laps(a, t_end):
     """[(start offset s, the lap's dict)] from Activity.laps, else one lap of the activity's totals."""
     from services.activity_detail import load_laps
-    laps = [l for l in ((load_laps(_get(a, 'laps')) or {}).get('laps') or []) if isinstance(l, dict) and l.get('t') is not None]
+    laps = [l for l in ((load_laps(_get(a, 'laps'), _get(a, 'elapsedTime')) or {}).get('laps') or []) if isinstance(l, dict) and l.get('t') is not None]
     if len(laps) > 1:
         return sorted(((l['t'], l) for l in laps), key=lambda x: x[0])
     return [(0, {'secs': a['movingTime'] or a['elapsedTime'] or t_end, 'dist': a['distance'], 'hr': _get(a, 'averageHeartrate'),

@@ -327,6 +327,19 @@ TRACK_CLIMB_MIN_M = 10      # a climb from the track smaller than this may be on
 TRACK_CLIMB_WINDOW_S = 10
 
 
+def heights_without_noise(alts, t):
+    """The mean of the heights over TRACK_CLIMB_WINDOW_S around each point. By time, as a point each 10 s has no such noise to take out, and the
+    mean of some of those cuts the tops off the hills. Both lists are complete (no None) and equally long."""
+    smooth, lo, hi, half = [], 0, 0, TRACK_CLIMB_WINDOW_S / 2
+    for at in t:
+        while t[lo] < at - half:
+            lo += 1
+        while hi < len(t) and t[hi] <= at + half:
+            hi += 1
+        smooth.append(sum(alts[lo:hi]) / (hi - lo))
+    return smooth
+
+
 def climb_heights(streams, sport):
     """The heights of the track without their noise, one for each point, to work out a climb that the file doesn't give (missing_climb, and
     services/activity_detail.with_climb for its laps). None where the track can't tell one."""
@@ -336,17 +349,9 @@ def climb_heights(streams, sport):
         return None
     if not has_climbing(sport) or on_snow(sport) or altitude_broken(streams):
         return None
-    # The mean over TRACK_CLIMB_WINDOW_S takes out the noise of a point each second. By time, as a point each 10 s has no such noise to take
-    # out, and the mean of some of those cuts the tops off the hills. Then the climb as the check against the map counts it.
+    # The mean takes out the noise of a point each second. Then the climb as the check against the map counts it.
     # On 1,357 real Garmin activities whose device gave a climb, this gives 0.98 of it at the median (0.92 to 1.02 for the middle half).
-    smooth, lo, hi, half = [], 0, 0, TRACK_CLIMB_WINDOW_S / 2
-    for at in t:
-        while t[lo] < at - half:
-            lo += 1
-        while hi < len(t) and t[hi] <= at + half:
-            hi += 1
-        smooth.append(sum(alts[lo:hi]) / (hi - lo))
-    return smooth
+    return heights_without_noise(alts, t)
 
 
 def missing_climb(streams, sport):
@@ -425,6 +430,7 @@ def read_gpx(data: bytes):
 
 
 APP_CREATORS = ('Headwind iOS', 'Headwind watchOS', 'Headwind Android')     # GPXWriter of the apps; "Headwind" alone is an export
+EXPORT_CREATOR = 'Headwind'                                                  # services/activity_export.gpx
 
 
 def _track_totals(track):
@@ -489,6 +495,9 @@ def parse_gpx(data: bytes, stopped_speed=None, smooth_gain=False):
     uphill, _ = gpx.tracks[0].get_uphill_downhill() if gpx.tracks else (0, 0)
     if smooth_gain or gpx.creator in APP_CREATORS:       # a phone's or a watch's altitude is noisy: the apps show the climb without the noise too
         uphill = _gain_smoothed([p.elevation for p in points if p.elevation is not None])
+    elif gpx.creator == EXPORT_CREATOR and gpx.tracks:   # the climb that the activity had; an older export does not give it
+        climb = _ext_value(gpx.tracks[0].extensions, 'climb')
+        uphill = uphill if climb is None else climb
 
     if stopped_speed:
         # on foot: phone GPS often repeats a position for a second or two and then jumps, so single-second speeds flicker between 0 and double. Judge movement over a ~10 s window.
@@ -716,7 +725,7 @@ def parse_fit(data: bytes):
         'startLat':           latlng[0][0] if latlng else None,
         'startLng':           latlng[0][1] if latlng else None,
         'streams':            json.dumps(streams),
-        'laps':               fit_laps(lap_msgs, length_msgs, s, start),
+        'laps':               fit_laps(lap_msgs, length_msgs, s, start, elapsed),
         **_fixes(streams, sport_type, file_distance, distance, device_moving, moving_time, extremes, _num_or_none(device_top, 3), fault),
     }
     if work_as_calories(act['calories'], streams, avg_watts, device_moving):
@@ -741,10 +750,20 @@ def _num_or_none(v, places=1):
     return round(v, places)
 
 
-def fit_laps(lap_msgs, length_msgs, session, start):
+def without_repeat(laps, elapsed):
+    """The laps without the one that Strava's iPhone app adds after the end: it starts when the activity is over, with the time and the distance
+    of the lap before it once more. An import leaves it out, and services/activity_detail.load_laps does for a lap saved before that."""
+    if len(laps) < 2 or not elapsed:
+        return laps
+    before, last = laps[-2:]
+    again = last.get('secs') and all(last.get(k) == before.get(k) for k in ('secs', 'dist'))
+    return laps[:-1] if again and (last.get('t') or 0) >= int(elapsed) else laps
+
+
+def fit_laps(lap_msgs, length_msgs, session, start, elapsed=None):
     """The device's laps, and a pool swim's lengths, as JSON for Activity.laps (services/activity_detail reads it), or None when there's only the
     one lap and no lengths. Times are seconds from the start of the activity, so a crop can shift them (crop_laps). A length is a pool length
-    swum ('active': strokes, stroke type) or a rest at the wall ('active' false)."""
+    swum ('active': strokes, stroke type) or a rest at the wall ('active' false). elapsed: the seconds of the activity (without_repeat)."""
     def offset(m):
         t = m.get('start_time') or m.get('timestamp')
         try:
@@ -760,6 +779,7 @@ def fit_laps(lap_msgs, length_msgs, session, start):
                'up': _num_or_none(m.get('total_ascent'), 0), 'down': _num_or_none(m.get('total_descent'), 0),
                'strokes': _num_or_none(m.get('total_strokes'), 0), 'stroke': m.get('swim_stroke') if isinstance(m.get('swim_stroke'), str) else None}
         laps.append({k: v for k, v in lap.items() if v is not None})
+    laps = without_repeat(laps, elapsed)
     lengths = []
     for m in length_msgs:
         active = m.get('length_type') != 'idle'

@@ -143,6 +143,13 @@ The sequence is: the dev branch and the channels, the new name, then the first s
   - [ ] See if the warnings come too often. The limits are in `TargetCheck` (`ios/Shared/Training.swift`).
   - [ ] Later: let a workout control a smart trainer (refer to the entry on smart trainers), and use WorkoutKit of Apple.
 
+- [ ] **More data from the sensors of the Watch** (Tom, 2026-12-28). A real ride with the Watch and a different app on the phone agreed well, but showed these gaps. Do the same in the phone apps where it applies.
+  - [ ] **The barometer, for all outdoor sports.** The altitude is `CLLocation.altitude` (`ios/Shared/RidePoint.swift`), and nothing in `ios/` uses `CMAltimeter`. Apple does not say how much of the barometer is in that figure. `CMAltimeter` gives the relative and the absolute altitude (watchOS), and needs `NSMotionUsageDescription`. First record the two altitudes on one real activity and compare them. A developer reported on the forum of Apple that, during a workout, the values came from the iPhone and not from the Watch.
+  - [ ] **A gap in the heart rate.** `WorkoutManager.received` (`ios/HeadwindWatch/WorkoutManager.swift`) puts the last `heartRate` on each point, however old it is. On the ride, one value stayed for more than a minute and then jumped. Power and cadence have the same fault. Leave the value out when no new one came for some seconds. The server fills gaps (`_carried` in `services/parser.py`), so change that too for long gaps.
+  - [ ] **The GPS speed and the accuracy.** `RidePoint` has them, but `ios/Shared/GPXWriter.swift` does not write them, and `parse_gpx` does not read a speed. Thus the top speed is the fastest 10 s between positions (`_windowed_max_speed`), which was 4% lower than that of the phone.
+  - [ ] **Times with parts of a second.** `GPXWriter` cuts the times to full seconds. Two points in one second then have the same time, and the server ignores the second one (4 of 12,258 on the ride). The speed between points also gets false peaks. `aligned_streams` keeps full seconds too.
+  - [ ] **Running data.** The Watch measures power, stride length, ground contact time and vertical oscillation on outdoor runs. The app does not ask for any of these types (`requestAuthorization` in `WorkoutManager.swift` reads only cycling power and cadence).
+
 - [ ] **Send log to iPhone, on a real Watch.** On the simulators, the Watch showed that the phone had the file, but the phone app never got it. The same occurred with a recording. Thus no person saw the log arrive in **Settings → Export logs** yet.
 
 - [ ] **Test on devices.** Try each new screen on an iPhone, an iPhone Duo, a Watch and an Ultra (the Action button). Then try real Bluetooth sensors, which no simulator has:
