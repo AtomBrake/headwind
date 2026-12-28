@@ -395,7 +395,11 @@ def _without(streams, spike):
             data[i] = None
     if all(v is None for v in data):
         return {k: v for k, v in streams.items() if k != key}
-    return {**streams, key: {**streams[key], 'data': _carried(data)}}
+    filled = _carried(data)
+    for i, v in enumerate(streams[key]['data']):
+        if v is None:                                        # a gap of the recording's own stays one
+            filled[i] = None
+    return {**streams, key: {**streams[key], 'data': filled}}
 
 
 def leave_out_spikes(db, act_id):

@@ -443,7 +443,7 @@ def _hr_line(activity):
     # HR drift from the heartrate stream
     try:
         streams = _json.loads(activity['streams'] or '{}')
-        hr_data = (streams.get('heartrate') or {}).get('data') or []
+        hr_data = [h for h in (streams.get('heartrate') or {}).get('data') or [] if h is not None]
         if len(hr_data) >= 12:
             third = len(hr_data) // 3
             first_avg = sum(hr_data[:third]) / third

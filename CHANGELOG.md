@@ -4,12 +4,27 @@
 
 ## [Unreleased]
 
+### Added
+- **The Watch records its altitude in more than one way,** so that you can compare them. On outdoor activities except swims, it records the altitude from its altimeter and the air pressure, beside the altitude from GPS.
+  - The page of the activity has a new **Altitude** card. It has a chart, and a table with the climb, the loss, and the lowest and highest point of each one. It also has the height of the ground, if Headwind compared the activity with the map.
+  - The climb of the activity does not change: it still uses the altitude from GPS.
+  - The values can come from your iPhone if it is near. Apple does not tell which device it is, thus the card shows for how much of the recording the iPhone was near.
+  - The Watch asks for permission for **Motion & Fitness** when you start.
+- **Running data from the Watch.** On outdoor runs, the Watch now also records your power, stride length, ground contact time and vertical oscillation. The page of the activity and the iPhone and Android apps show them. The Watch asks for permission for the new data when you start.
+  - `GET /api/v1/activities/<id>` has the new field `running_form` (API 39).
+- **Update the server before the apps.**
+
 ### Changed
+- **The top speed of a recording from the apps is more accurate.** The iPhone, Apple Watch and Android apps now write the speed from GPS in the file. Before, Headwind calculated it from the positions, and it was a few percent too low. This applies to new recordings.
+- **The apps write the time of each point with parts of a second.** Before, Headwind ignored one of two points in the same second.
 - **You can see why Settings has a number.** The number is the count of start-up repairs that you have not seen. These are corrections that Headwind makes to your saved data after an update.
   - In Settings, **Status and logs** now has the same number, for example **1 new**. On that page, each repair that you have not seen has the label **New**.
   - **See what changed** in the notice now opens the list of repairs, and not the top of the page. The number goes when you open the page.
 
 ### Fixed
+- **An old heart rate did not stop.** When the Watch got no new heart rate, it wrote the last one on each point, for minutes. Power and cadence had the same fault. The Watch now leaves the value out when it is old.
+  - The charts show a gap when a sensor gave no value for more than 30 seconds. This applies to new recordings and imports, for all sports.
+  - Time without a power value does not count as 0 W in your training load.
 - **The elevation loss was much too large.** A loop that climbs 1,100 m showed a loss of 1,800 m, because the loss included the noise in the altitude and the climb did not. Headwind now calculates the loss in the same way as the climb. This applies to all sports with a climb.
   - The same applies to **Up** and **Down** in the **Splits** table of runs, walks and Nordic skis.
   - Your saved activities show the correct loss immediately after the update. You do not have to import them again.
