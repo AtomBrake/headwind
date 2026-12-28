@@ -16,7 +16,7 @@ import urllib.request
 
 from database import get_db, query_db
 from services.limits import bounded_lines
-from services.peer_http import open_peer
+from services.peer_http import only, open_peer
 
 log = logging.getLogger(__name__)
 MAX_PHOTO = 8 * 1024 * 1024
@@ -48,11 +48,11 @@ def in_feed(rider_id, image_url):
                     [image_url, rider_id, image_url], one=True) is not None
 
 
-def _get(url, token, timeout=30):
+def _get(friend, path, timeout=30):
     headers = {'User-Agent': 'Headwind/1.0'}
-    if token:
-        headers['X-Feed-Token'] = token
-    return open_peer(url, headers, timeout=timeout)
+    if friend['token']:
+        headers['X-Feed-Token'] = friend['token']
+    return open_peer(friend['url'].rstrip('/') + path, headers, timeout=timeout, **only(friend))
 
 
 def _fetch_photo(friend, ref):
@@ -62,7 +62,7 @@ def _fetch_photo(friend, ref):
     if food_cache.local_image(ref):
         return ref                                   # already have the identical file (the name is a hash of its content)
     try:
-        data = _get(friend['url'].rstrip('/') + '/api/food-image/' + ref[len('local:'):], friend['token']).read(MAX_PHOTO + 1)
+        data = _get(friend, '/api/food-image/' + ref[len('local:'):]).read(MAX_PHOTO + 1)
         if len(data) > MAX_PHOTO:
             return None
         return food_cache.save_local_image(data, ref.rsplit('.', 1)[-1])
@@ -73,9 +73,8 @@ def _fetch_photo(friend, ref):
 
 def sync_friend(friend):
     """Pull one friend's foods. Returns (count, error). Never raises."""
-    url = friend['url'].rstrip('/') + '/api/foods-feed'
     try:
-        resp = _get(url, friend['token'])
+        resp = _get(friend, '/api/foods-feed')
     except urllib.error.HTTPError as e:
         return 0, ('friend has not updated Headwind yet (no foods feed)' if e.code == 404 else f'HTTP {e.code}')
     except Exception as e:

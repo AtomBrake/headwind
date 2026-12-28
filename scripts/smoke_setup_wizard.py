@@ -5,8 +5,7 @@ import sqlite3
 from app import create_app
 a = create_app(); c = a.test_client()
 db_path = a.config['DATABASE']
-from services import credentials
-with c.session_transaction() as s: s['logged_in'] = True; s['av'] = credentials.auth_version()
+assert c.post('/login', data={'username': 't', 'password': 't'}).status_code == 302       # APP_USERNAME and APP_PASSWORD above
 def ok(label, cond, extra=''): print(('PASS ' if cond else 'FAIL ') + label, extra); assert cond, label
 
 r = c.get('/setup')

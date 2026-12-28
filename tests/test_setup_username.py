@@ -1,5 +1,5 @@
 """The setup wizard's step 1 replaces the first login's admin with the athlete's own username, made from their name unless they change it,
-whether or not they keep the generated password; existing logins carry on. Disposable temp files only."""
+and the generated password with their own; existing logins carry on. Disposable temp files only."""
 import json
 import re
 
@@ -38,14 +38,17 @@ def test_the_first_login_is_admin_and_step_1_offers_a_username(app_client):
     assert 'You signed in as <strong style="color:var(--text);">admin</strong>' in page
 
 
-def test_keeping_the_generated_password_still_changes_the_username(app_client):
+def test_the_generated_password_cant_be_kept(app_client):
+    """The console showed it, so it's for the first sign-in only."""
     a, c, env = app_client
     pw = credentials.generated_password()
     r = c.post('/setup', data={'riders[]': 'Alex', 'username': 'alex', 'newPassword': '', 'confirmPassword': ''})
+    assert r.status_code == 200 and 'Choose your own password.' in r.get_data(as_text=True) and _riders(a) == []
+    r = c.post('/setup', data={'riders[]': 'Alex', 'username': 'alex', 'newPassword': 'my-own-password', 'confirmPassword': 'my-own-password'})
     assert r.headers['Location'].endswith('/setup?step=2')
     login = credentials.admin_login()
-    assert login.username == 'alex' and login.generated and credentials.check('alex', pw) and not credentials.check('admin', pw)
-    assert credentials.generated_password() == pw              # still the one in force
+    assert login.username == 'alex' and not login.generated and credentials.check('alex', 'my-own-password')
+    assert not credentials.check('alex', pw) and credentials.generated_password() is None
     step2 = c.get('/setup?step=2')
     assert step2.status_code == 200                            # this session stays signed in
     text = step2.get_data(as_text=True)
@@ -61,19 +64,19 @@ def test_the_username_and_password_are_saved_together(app_client):
 
 def test_a_blank_or_missing_username_is_made_from_the_name(app_client):
     a, c, env = app_client
-    c.post('/setup', data={'riders[]': "Zoë O'Brien"})
+    c.post('/setup', data={'riders[]': "Zoë O'Brien", 'newPassword': 'my-own-password', 'confirmPassword': 'my-own-password'})
     assert credentials.admin_login().username == 'zoeobrien' and _riders(a) == ["Zoë O'Brien"]
 
 
 def test_a_name_that_leaves_no_username_asks_for_one(app_client):
     a, c, env = app_client
     pw = credentials.generated_password()
-    r = c.post('/setup', data={'riders[]': '🚴🚴', 'username': ' '})
+    r = c.post('/setup', data={'riders[]': '🚴🚴', 'username': ' ', 'newPassword': 'my-own-password', 'confirmPassword': 'my-own-password'})
     assert r.status_code == 200 and 'Choose a username' in r.get_data(as_text=True)
     assert 'value="🚴🚴"' in r.get_data(as_text=True)          # what they typed comes back
     assert _riders(a) == [] and credentials.check('admin', pw)                         # nothing half-done
-    r = c.post('/setup', data={'riders[]': '🚴🚴', 'username': 'cyclist'})
-    assert r.headers['Location'].endswith('/setup?step=2') and credentials.check('cyclist', pw)
+    r = c.post('/setup', data={'riders[]': '🚴🚴', 'username': 'cyclist', 'newPassword': 'my-own-password', 'confirmPassword': 'my-own-password'})
+    assert r.headers['Location'].endswith('/setup?step=2') and credentials.check('cyclist', 'my-own-password')
 
 
 def test_a_password_problem_changes_neither(app_client):
@@ -93,7 +96,7 @@ def test_a_username_that_cant_be_saved_says_so(app_client, monkeypatch):
         raise OSError('read-only')
     with monkeypatch.context() as m:
         m.setattr(credentials, 'save_login', refuse)
-        r = c.post('/setup', data={'riders[]': 'Alex', 'username': 'alex'})
+        r = c.post('/setup', data={'riders[]': 'Alex', 'username': 'alex', 'newPassword': 'my-own-password', 'confirmPassword': 'my-own-password'})
     assert 'Headwind could not save your login' in r.get_data(as_text=True) and _riders(a) == []
     assert credentials.check('admin', pw)
 

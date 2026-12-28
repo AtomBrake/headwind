@@ -1469,7 +1469,7 @@ function openFoodDetail(item, ctx) {
   const badges = [];
   if (item.verified) badges.push(`<span class="fd-badge verified">&#x2713; Verified</span>`);
   if (item.shared_from) badges.push(`<span class="fd-badge quality">&#x1F91D; From ${escHtml(item.shared_from)}</span>`);
-  if (item.nutri_score_label) badges.push(`<span class="fd-badge quality">${qualityEmoji(item.nutri_score_label)} ${item.nutri_score_label}</span>`);
+  if (item.nutri_score_label) badges.push(`<span class="fd-badge quality">${qualityEmoji(item.nutri_score_label)} ${escHtml(item.nutri_score_label)}</span>`);
   (item.tags || []).forEach(t => badges.push(`<span class="fd-badge ${tagBadgeClass(t.color)}">${escHtml(t.label)}</span>`));
   document.getElementById('fdBadges').innerHTML = badges.join('');
 
@@ -2221,7 +2221,7 @@ function renderRecipeReview() {
       <div class="imp-macros">
         ${[['calories','kcal'],['protein','P g'],['carbs','C g'],['fat','F g']].map(([k, lbl]) => `
           <div><label>${lbl}</label>
-          <input type="number" inputmode="decimal" step="0.1" value="${it[k] ?? ''}"
+          <input type="number" inputmode="decimal" step="0.1" value="${escHtml(String(it[k] ?? ''))}"
                  data-change="impNumber(${i}, '${k}', this.value)"></div>`).join('')}
       </div>
       ${it.exists ? '<div class="imp-lookup">Already in your recipe book. If you save, this replaces it</div>' : ''}
@@ -2277,7 +2277,7 @@ function renderImportReview() {
       <div class="imp-macros">
         ${[['calories','kcal'],['protein','P g'],['carbs','C g'],['fat','F g']].map(([k, lbl]) => `
           <div><label>${lbl}</label>
-          <input type="number" inputmode="decimal" step="0.1" value="${it[k] ?? ''}"
+          <input type="number" inputmode="decimal" step="0.1" value="${escHtml(String(it[k] ?? ''))}"
                  data-change="impNumber(${i}, '${k}', this.value); impSet(${i}, 'userEdited', true); renderImportSummary()"></div>`).join('')}
       </div>
       ${impLookupNote(it)}

@@ -212,7 +212,7 @@ def bulk_analyse():
 def _bulk_analyse_job(job):
     """The page's events, as the stream used to send them: start {total}, progress {i, total, name, date}, error {name, detail}, then done
     {analysed, skipped}."""
-    from services.ai import AIDeclined, AIUnavailable, analyse_ride
+    from services.ai import AIDeclined, AILimit, AIUnavailable, analyse_ride
     db = get_db()
     a = job['args']
     with jobs.Events(job) as ev:
@@ -234,6 +234,10 @@ def _bulk_analyse_job(job):
             try:
                 analyse_ride(db, activity)
                 analysed += 1
+            except AILimit as e:                       # today's requests are used up: the others would all say the same
+                skipped += total - i
+                ev.emit({'type': 'error', 'name': name, 'detail': str(e)})
+                break
             except (AIUnavailable, AIDeclined) as e:   # our own words: no key set, or the model said no
                 skipped += 1
                 ev.emit({'type': 'error', 'name': name, 'detail': str(e)})

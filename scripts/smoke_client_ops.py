@@ -4,8 +4,7 @@ import sqlite3
 from app import create_app
 a = create_app(); c = a.test_client()
 con = sqlite3.connect(a.config['DATABASE']); con.execute("INSERT OR IGNORE INTO Settings (id) VALUES (1)"); con.execute("INSERT INTO Rider (name,isDefault) VALUES ('Tester',1)"); con.commit()
-from services import credentials
-with c.session_transaction() as s: s['logged_in'] = True; s['av'] = credentials.auth_version()
+assert c.post('/login', data={'username': 't', 'password': 't'}).status_code == 302       # APP_USERNAME and APP_PASSWORD above
 def ok(label, cond, extra=''): print(('PASS ' if cond else 'FAIL ') + label, extra); assert cond, label
 food = {'date': '2026-09-25', 'name': 'Test oats', 'calories': 200, 'meal_type': 'breakfast', 'client_id': 'cid-food-1'}
 r1 = c.post('/nutrition/api/log', json=food).get_json(); r2 = c.post('/nutrition/api/log', json=food).get_json()

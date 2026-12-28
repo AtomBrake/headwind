@@ -8,10 +8,8 @@ metadata address, whatever the address says, or whatever the website sends it on
 - the connection goes to the address that was examined, so a name that changes between the two (DNS rebinding) changes nothing
 - each redirect gets the same examination.
 A proxy from the environment is not used, because it would look the name up again."""
-import ipaddress
 import logging
 import re
-import socket
 import time
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
@@ -19,7 +17,7 @@ from urllib.parse import urljoin, urlsplit
 import certifi
 import urllib3
 
-from services import dem_tiles, logs
+from services import addresses, dem_tiles, logs
 
 log = logging.getLogger(__name__)
 
@@ -28,21 +26,10 @@ MAX_REDIRECTS = 5
 TIMEOUT = urllib3.Timeout(connect=5, read=8)
 DEADLINE_S = 20
 _PORTS = {'http': 80, 'https': 443}
-_WRAPPED = [ipaddress.ip_network(n) for n in ('64:ff9b::/96', '64:ff9b:1::/48', '2002::/16', '2001::/32', '::/96')]     # an IPv4 address inside an IPv6 one
 
 
 class PageError(ValueError):
     """No text, with the reason for the page."""
-
-
-def _public(ip):
-    ip = ipaddress.ip_address(ip.split('%')[0])
-    if ip.version == 6:
-        if ip.ipv4_mapped:
-            ip = ip.ipv4_mapped
-        elif any(ip in n for n in _WRAPPED):
-            return False
-    return ip.is_global and not ip.is_multicast and not ip.is_reserved
 
 
 def _where(url):
@@ -58,10 +45,10 @@ def _where(url):
         raise PageError('Headwind opens only a public website, without a port or a password in its address.')
     try:
         host = u.hostname.encode('idna').decode() if ':' not in u.hostname else u.hostname
-        found = [a[4][0] for a in socket.getaddrinfo(host, _PORTS[u.scheme], type=socket.SOCK_STREAM)]
+        found = addresses.resolve(host, _PORTS[u.scheme])
     except (OSError, UnicodeError):
         raise PageError(f'Headwind cannot find the website {u.hostname}.') from None
-    if not found or not all(_public(ip) for ip in found):
+    if not found or not all(addresses.is_public(ip) for ip in found):
         raise PageError('Headwind opens only a public website, and not an address in your home network.')
     return u.scheme, host, _PORTS[u.scheme], (u.path or '/') + (f'?{u.query}' if u.query else ''), found[0]
 

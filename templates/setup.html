@@ -356,21 +356,21 @@
     <!-- Own password in place of the generated one -->
     <div style="margin:1.25rem 0;">
       <div class="section-label">
-        Your password <span style="font-weight:400; text-transform:none; letter-spacing:0;">(optional)</span>
+        Your password
       </div>
       <p style="font-size:0.75rem; color:var(--text-muted); margin:0 0 0.5rem;">
-        You signed in with a generated password. Choose your own password here (at least {{ min_password }} characters). Or leave this
-        blank to keep the generated password, and change it later in Settings. Headwind keeps only a hash of your password.
+        You signed in with a generated password, which is only for the first sign-in. Choose your own password here (at least
+        {{ min_password }} characters). Headwind keeps only a hash of it.
       </p>
       {% if password_error %}
       <div class="flash flash-error">{{ password_error }}</div>
       {% endif %}
       <div class="rider-row">
-        <input type="password" name="newPassword" minlength="{{ min_password }}" autocomplete="new-password"
+        <input type="password" name="newPassword" required minlength="{{ min_password }}" autocomplete="new-password"
                placeholder="New password">
       </div>
       <div class="rider-row">
-        <input type="password" name="confirmPassword" minlength="{{ min_password }}" autocomplete="new-password"
+        <input type="password" name="confirmPassword" required minlength="{{ min_password }}" autocomplete="new-password"
                placeholder="Confirm password">
       </div>
     </div>

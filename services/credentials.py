@@ -100,13 +100,16 @@ def _login_file():
 
 
 # The saved login (.admin_login) is JSON: {username, password_hash, env_sig}, plus "generated" while the password is the
-# one made for first login, and "old_av" after the upgrade from a plain password. password_hash is werkzeug's
+# one made for first login. password_hash is werkzeug's
 # "scrypt:...$salt$hash" string, so a future User table can take username and password_hash over as they are.
-Login = namedtuple('Login', 'username password_hash env_password generated old_av')
+# "totp" and "recovery" are the second step at sign-in, when it's on: the sealed secret and the hashes of the recovery codes (services/totp.py).
+Login = namedtuple('Login', 'username password_hash env_password generated totp recovery', defaults=(None, ()))
 Login.__doc__ = ('The login in force: password_hash when it comes from .admin_login, else env_password (the environment\'s, '
                  'which is plain there anyway).')
 
-MIN_PASSWORD = 10
+MIN_PASSWORD, MAX_PASSWORD = 10, 256
+COMMON_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'common_passwords.bin')     # made by scripts/common_passwords.py
+_COMMON_BYTES = 6
 
 _unsaved = None      # the login file's contents when the data folder wouldn't take them: kept for the life of the process
 _generated = None    # the generated password in plain, while it's in force and this process made it (the console)
@@ -157,11 +160,6 @@ def _env_user():
     return os.environ.get('APP_USERNAME', '').strip() or 'admin'
 
 
-def _old_av(username, password):
-    """auth_version as it was while the password was kept plain."""
-    return hashlib.sha256(f'{username}\0{password}'.encode()).hexdigest()[:16]
-
-
 def _read_login_file():
     if _unsaved is not None:
         return _unsaved
@@ -195,7 +193,6 @@ def _saved_login():
     if d and not d.get('password_hash'):
         pw = d.pop('password')
         d['password_hash'] = generate_password_hash(pw)
-        d['old_av'] = generate_password_hash(_old_av(d.get('username') or _env_user(), pw))   # sessions from before stay signed in
         if _save(d):
             log.info('The admin password in %s is now stored as a hash', _login_file())
     return d
@@ -218,9 +215,10 @@ def admin_login():
             if recorded and '$' not in recorded:               # the quick hash from before: write the slow one in its place
                 d['env_sig'] = _env_sig()
                 _save(d)
-            return Login(d.get('username') or env_user, d['password_hash'], None, bool(d.get('generated')), d.get('old_av'))
+            return Login(d.get('username') or env_user, d['password_hash'], None, bool(d.get('generated')),
+                         d.get('totp'), tuple(d.get('recovery') or ()))
     if env_real:
-        return Login(env_user, None, env_pw, False, None)
+        return Login(env_user, None, env_pw, False)
     return _generate(env_user, replace=d is not None or os.path.exists(_login_file()))
 
 
@@ -240,15 +238,62 @@ def _generate(username, replace=True):
             else "It couldn't be saved, so it works until Headwind restarts.")
     _generated = pw
     log.warning('\n%s\n  No admin password configured — generated one for first login:\n    username: %s\n    password: %s\n'
-                '  The setup wizard then asks for your own username, and your own password if you like (or change it later under Settings);\n'
-                '  this one stops working once you choose one. %s\n%s', '=' * 64, username, pw, kept, '=' * 64,
+                '  The setup wizard then asks for your own username and your own password. This one is for the first sign-in only, and\n'
+                '  it stops working once you choose one. %s\n%s', '=' * 64, username, pw, kept, '=' * 64,
                 extra={'console_only': True})         # shown in `docker logs` as is, never written to the log file (services/logs.py)
-    return Login(username, d['password_hash'], None, True, None)
+    return Login(username, d['password_hash'], None, True)
 
 
 def generated_password():
     """The generated first-login password, while it's still the one in force and this process made it; else None."""
     return _generated if _generated and admin_login().generated else None
+
+
+def must_change():
+    """Whether the generated password is still the one in force, and has to be replaced: it was shown in the console, so it's for the first
+    sign-in only. Not while the data folder can't be written: a new one couldn't be saved either. Asked on every page, so kept with auth_version."""
+    auth_version()
+    kept = _av
+    return bool(kept and kept[2])
+
+
+def warn_if_weak():
+    """At start-up: a line in the log for a password in the environment that Settings wouldn't take. It still works: it's the operator's way in."""
+    from services import demo
+    login = admin_login()
+    if login.env_password is not None and not demo.enabled() and password_problem(login.env_password, login.username):
+        log.warning('APP_PASSWORD is short or easy to guess. Choose a longer one there, or in Settings → Address and login')
+
+
+def common_hash(password):
+    return hashlib.sha256(password.lower().encode()).digest()[:_COMMON_BYTES]
+
+
+def _is_common(password):
+    try:
+        with open(COMMON_FILE, 'rb') as f:
+            data = f.read()
+    except OSError:
+        log.warning('The list of common passwords is missing: %s', COMMON_FILE)
+        return False
+    h = common_hash(password)
+    return any(data[i:i + _COMMON_BYTES] == h for i in range(0, len(data), _COMMON_BYTES))
+
+
+def password_problem(password, username=''):
+    """What is wrong with a password that someone chose, as a text for the page, or None. The length and the known ones are all that's asked:
+    rules about capitals and digits only make people choose guessable ones. Nothing is sent anywhere to check it."""
+    if len(password) < MIN_PASSWORD:
+        return f'Choose a password of at least {MIN_PASSWORD} characters.'
+    if len(password) > MAX_PASSWORD:
+        return f'Choose a password of at most {MAX_PASSWORD} characters.'
+    if _is_common(password):
+        return 'Many people use that password, and it is in lists that attackers have. Choose a different one.'
+    plain = ''.join(c for c in password.lower() if c.isalnum())
+    for word in ('headwind', ''.join(c for c in (username or '').lower() if c.isalnum())):
+        if word and plain.replace(word, '').strip('0123456789') == '':
+            return 'That password is easy to guess, because it is only the name of the app or your username with numbers. Choose a different one.'
+    return None
 
 
 def check_password(password):
@@ -297,10 +342,46 @@ def save_login(username, password):
     d = {'username': username or cur.username, 'password_hash': pw_hash, 'env_sig': _env_sig()}
     if cur.generated and not password:
         d['generated'] = True
+    if cur.totp:
+        d['totp'], d['recovery'] = cur.totp, list(cur.recovery)
     _write_private(_login_file(), json.dumps(d))
     _unsaved = None
     if password:
         _generated = None
+
+
+def second_step():
+    """(the secret of the authenticator app, the hashes of the recovery codes): (None, ()) when the second step is off. A secret this server's
+    key can't open (the key file is gone) is None with the recovery codes still there: the step stays on, and only those work."""
+    login = admin_login()
+    if not login.totp:
+        return None, ()
+    from services import vault
+    return vault.unseal(login.totp), login.recovery
+
+
+def set_second_step(secret, recovery=()):
+    """Turn the second step on with this secret and these recovery codes' hashes, or off (None). The login is saved with it, so it goes when the
+    operator changes the environment's login. Raises OSError if it can't be written."""
+    global _av, _unsaved
+    if not admin_login().password_hash:
+        save_login(None, None)                      # the environment's login: from here on it's the saved one that counts
+    d = dict(_saved_login())
+    d.pop('totp', None)
+    d.pop('recovery', None)
+    if secret:
+        from services import vault
+        d['totp'], d['recovery'] = vault.seal(secret), list(recovery)
+    _write_private(_login_file(), json.dumps(d))
+    _av = _unsaved = None
+
+
+def drop_recovery(used):
+    """A recovery code that was used, off the list."""
+    d = dict(_saved_login() or {})
+    if used in (d.get('recovery') or ()):
+        d['recovery'] = [r for r in d['recovery'] if r != used]
+        _save(d)
 
 
 def _av_key():
@@ -325,26 +406,16 @@ def auth_version():
     global _av
     if _av and _av[0] == _av_key():
         return _av[1]
-    av = _auth_version()
-    _av = (_av_key(), av)          # after: working it out may have written the file (a generated or upgraded login)
+    login = admin_login()
+    av = _auth_version(login)
+    _av = (_av_key(), av, login.generated and _unsaved is None)    # after: working it out may have written the file (a generated or upgraded login)
     return av
 
 
-def _auth_version():
-    login = admin_login()
+def _auth_version(login):
     if login.password_hash:
         return hashlib.sha256(f'{login.username}\0{login.password_hash}'.encode()).hexdigest()[:16]
     from config import Config
     return hmac.new(str(Config.SECRET_KEY).encode(), f'{login.username}\0{login.env_password}'.encode(),
                     hashlib.sha256).hexdigest()[:16]
 
-
-def signed_in_before_hashing(av):
-    """True when `av` is the session version a sign-in gave before passwords were hashed, for the login still in force,
-    so check_login can move that session to the new version instead of signing it out."""
-    if not av:
-        return False
-    login = admin_login()
-    if login.password_hash:
-        return bool(login.old_av) and check_password_hash(login.old_av, av)
-    return hmac.compare_digest(av, _old_av(login.username, login.env_password))

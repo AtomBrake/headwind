@@ -458,7 +458,7 @@ def strip(db, no_gps=False, no_streams=False):
     # people in friends' challenges and link requests (names and addresses of people who aren't even friends: services/connect.py), and
     # suggested changes (friends' segments, services/suggestions.py), who invited whom to a challenge (services/challenge_invites.py),
     # share links (services/share_links.py), and the news, which names friends (services/news.py)
-    for t in ('SignInFail', 'LiveReading', 'LivePoint', 'LiveShare', 'Contact', 'ContactSend', 'PrivacyZone', 'ChallengePerson', 'ConnectRequest',
+    for t in ('SignInFail', 'WebSession', 'UsedCode', 'LiveReading', 'LivePoint', 'LiveShare', 'Contact', 'ContactSend', 'PrivacyZone', 'ChallengePerson', 'ConnectRequest',
               'ChallengeSuggestion', 'ChallengeInvitation', 'SharedLink', 'News'):
         if t in tables:
             db.execute(f'DELETE FROM {t}')
