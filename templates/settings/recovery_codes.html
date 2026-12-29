@@ -1,0 +1,16 @@
+{% extends 'settings/_page.html' %}
+
+{% block cards %}
+<!-- The recovery codes, shown once (routes/settings.second_step_confirm) -->
+<div class="card" id="second-step">
+  <div class="card-title">Your recovery codes</div>
+  <p class="m-0 mb-3">{% if first %}The sign-in with a code is on, and Headwind signed out all other browsers.{% else %}Your earlier codes do not work now.{% endif %}
+    <strong>Keep these codes in a safe place, but not on your phone.</strong> Headwind does not show them again.</p>
+  <ul class="m-0 mb-3" style="columns:2; max-width:20rem; font-family:monospace; padding-left:1.25rem;">
+    {% for c in codes %}<li>{{ c }}</li>{% endfor %}
+  </ul>
+  <p class="hint m-0 mb-3">If you do not have your phone, type one of these codes at the sign-in. Each code works one time. If you lose the phone
+    and the codes, set a new <code>APP_PASSWORD</code> on the server. This also turns off the sign-in with a code.</p>
+  <a class="btn btn-primary" href="{{ settings_path('second-step') }}">I saved the codes</a>
+</div>
+{% endblock %}

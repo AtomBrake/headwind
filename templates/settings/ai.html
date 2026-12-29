@@ -63,6 +63,13 @@
     </div>
   </div>
 
+  <div class="form-group mt-4" style="max-width:32rem;">
+    <label for="aiDailyLimit">Most requests in one day</label>
+    <input type="number" id="aiDailyLimit" name="aiDailyLimit" min="0" max="{{ ai_most }}" step="1" value="{{ ai_limit }}" style="max-width:10rem;">
+    <p class="hint m-0 mt-1">This limit protects you from an unexpected bill. Headwind used {{ '{:,}'.format(ai_used) }} today. When it reaches
+      the limit, it does not ask the AI again until midnight UTC. Type 0 for no limit. The limit does not apply to Ollama.</p>
+  </div>
+
   <div class="mt-5" style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
     <button type="submit" class="btn btn-primary">Save</button>
     <button type="button" class="btn btn-secondary" id="aiTestBtn" data-click="testSetting('ai', this)">Test AI</button>

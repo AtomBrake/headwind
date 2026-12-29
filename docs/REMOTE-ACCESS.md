@@ -6,9 +6,10 @@ Headwind has a login, a limit on sign-in tries, and protection against cross-sit
 
 1. **Always use HTTPS.** We recommend a [Cloudflare Tunnel](#recommended-cloudflare-tunnel) (see below).
 2. **Set `SESSION_COOKIE_SECURE=true`** when you use HTTPS.
-3. **Use a strong password.** The generated password is satisfactory. Your own password must have a minimum of 10 characters. Never use `admin/admin`.
-4. **Do not forward a port on your router.** A tunnel does not need one.
-5. Remember that the **phone app connects only to HTTPS** servers.
+3. **Use a strong password** of a minimum of 10 characters that you use for nothing else.
+4. **Turn on the sign-in with a code** under **Settings → Address and login**. A person who finds your password then still cannot sign in.
+5. **Do not forward a port on your router.** A tunnel does not need one.
+6. Remember that the **phone app connects only to HTTPS** servers.
 
 If you are the only person who connects, you can use a VPN (Tailscale or WireGuard). But the servers of your friends must be able to connect to your address, so the friend sync does not work through a VPN.
 
@@ -66,6 +67,8 @@ services:
       - SESSION_COOKIE_SECURE=${SESSION_COOKIE_SECURE:-true}   # the login cookie only travels over HTTPS
       - TZ=${TZ:-}
       - LOG_LEVEL=${LOG_LEVEL:-}
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
 
   cloudflared:
@@ -114,7 +117,7 @@ Behind a proxy, Headwind trusts one `X-Forwarded-*` hop. It trusts the hop only 
 
 **Direct clients with a private address.** In some configurations, a direct client can still arrive from a private address. Examples are Docker Desktop on Mac or Windows, the userland proxy of Docker, and a port that is published on your LAN. Such a client can give a new address at each try, and avoid the lock for one address (8 failures in 5 minutes).
 
-A second limit prevents this. After 30 failures from all addresses together in 5 minutes, sign-in closes for all addresses until the failures are older than 5 minutes. The headers have no effect on this limit. Browsers that are signed in and phones that are paired continue to work.
+A second limit prevents this. After 30 failures from all addresses together in 5 minutes, sign-in closes until the failures are older than 5 minutes. The headers have no effect on this limit. A browser that signed in before can still sign in, so a stranger cannot use this limit to keep you out. Browsers that are signed in and phones that are paired continue to work.
 
 To remove the risk fully, set `TRUSTED_PROXIES`:
 

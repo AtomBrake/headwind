@@ -143,7 +143,8 @@ Merge a batch a minimum of one time each day while there is finished work, and b
   ```bash
   docker run --rm -v "$PWD":/src -w /src python:3.14-slim sh -c "pip install -q pip-tools && pip-compile --upgrade --generate-hashes --allow-unsafe --strip-extras --output-file=requirements.lock requirements.txt"
   ```
-  To keep the current versions and add only the changes from `requirements.txt`, remove `--upgrade`. CI runs `pip-audit` on the lock file at each push.
+  To keep the current versions and add only the changes from `requirements.txt`, remove `--upgrade`. CI runs `pip-audit` on the lock file at each push. [Security design](SECURITY-DESIGN.md#libraries-with-a-known-vulnerability) tells you how quickly to correct what it finds.
+- **Security:** all code must agree with the [OWASP ASVS 5.0](https://github.com/OWASP/ASVS/tree/v5.0.0/5.0). Before you change a sign-in, a token, a key, or data from other people, read [Security design](SECURITY-DESIGN.md) and keep it correct.
 - **Branches and releases:** put your work on `dev`. Finished branches go into `dev` [in a batch](#merge-finished-branches-in-a-batch). Each push to `dev` builds the `:dev` image, unless it changes only files that are not in the image, such as `docs/`, `ios/` and `CHANGELOG.md`. `main` has only released code, and changes only when `scripts/release.py` makes a release from `dev`. Each change adds its lines to `## [Unreleased]` in `CHANGELOG.md`. [docs/RELEASING.md](RELEASING.md) has the version scheme, the image tags, and how a beta becomes a stable release.
 - **Contributions are welcome.** [How to contribute](../CONTRIBUTING.md) has the procedure for a pull request.
 

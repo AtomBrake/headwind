@@ -29,10 +29,14 @@
 <!-- Login Details -->
 <form method="POST" action="{{ url_for('settings.change_password') }}" class="card" id="login">
   <div class="card-title">Username and password</div>
+  {% if must_change %}
+  <div class="flash flash-warning">Choose your own password now. The generated password is only for the first sign-in, because the log of the
+    server shows it. Headwind opens the other pages after you change it.</div>
+  {% endif %}
   <div class="form-grid">
     <div class="form-group">
       <label>Current Password</label>
-      <input type="password" name="currentPassword" required placeholder="••••••••">
+      <input type="password" name="currentPassword" required autocomplete="current-password" placeholder="••••••••">
     </div>
     <div class="form-group">
       <label>New Username <span class="hint">(blank = keep <strong style="color:var(--text);">{{ current_username }}</strong>)</span></label>
@@ -47,6 +51,47 @@
       <input type="password" name="confirmPassword" minlength="{{ min_password }}" autocomplete="new-password" placeholder="••••••••">
     </div>
   </div>
+  <p class="hint m-0 mb-3">Headwind refuses a password that many people use. A new username or password signs out all other browsers.</p>
   <button type="submit" class="btn btn-primary">Save</button>
 </form>
+
+<!-- The second step at sign-in (services/totp.py) -->
+<div class="card" id="second-step">
+  <div class="card-title">Sign-in with a code</div>
+  <p class="hint m-0 mb-3">After your password, Headwind can also ask for a code from an authenticator app on your phone. A person who knows only
+    your password then cannot sign in. The Headwind phone apps do not ask for the code, because they have their own tokens.</p>
+  {% if second_step %}
+  <p class="m-0 mb-3"><strong>This is on.</strong> You have {{ recovery_left }} recovery code{{ '' if recovery_left == 1 else 's' }} left.</p>
+  <form method="POST" action="{{ url_for('settings.second_step_codes') }}" class="m-0">
+    {% include 'settings/_password_again.html' %}
+    <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
+      <button class="btn btn-secondary">Make new recovery codes</button>
+      <button class="btn btn-danger-quiet" formaction="{{ url_for('settings.second_step_off') }}">Turn off</button>
+    </div>
+  </form>
+  {% else %}
+  <form method="POST" action="{{ url_for('settings.second_step_start') }}" class="m-0">
+    {% include 'settings/_password_again.html' %}
+    <button class="btn btn-secondary">Turn on</button>
+  </form>
+  {% endif %}
+</div>
+
+<!-- The browsers signed in (services/sessions.py) -->
+<div class="card" id="browsers">
+  <div class="card-title">Browsers signed in</div>
+  <p class="hint m-0 mb-3">Headwind signs out a browser {{ idle_days }} days after its last use, and {{ max_days }} days after the sign-in. To
+    stop a phone app, use <a href="{{ settings_path('phones') }}">Phones</a>.</p>
+  <form method="POST" action="{{ url_for('settings.end_sessions') }}" class="m-0">
+    {% if browsers | length > 1 %}{% include 'settings/_password_again.html' %}{% endif %}
+    {% for b in browsers %}
+    <div class="mb-3" style="display:flex; gap:0.6rem; align-items:center; justify-content:space-between;">
+      <div>{{ b.name }}{% if b.here %} <strong>(this browser)</strong>{% endif %}
+        <div class="hint">Signed in {{ b.createdAt | fmt_when }}{% if not b.here %}, last used {{ b.lastSeenAt | fmt_when }}{% endif %}</div></div>
+      {% if not b.here %}<button class="btn btn-danger-quiet btn-sm" name="id" value="{{ b.id }}">Sign out</button>{% endif %}
+    </div>
+    {% endfor %}
+    {% if browsers | length > 1 %}<button class="btn btn-secondary">Sign out all other browsers</button>{% endif %}
+  </form>
+</div>
 {% endblock %}

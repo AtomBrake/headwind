@@ -3,7 +3,6 @@ import os
 import threading
 import time
 from datetime import datetime, timedelta
-from urllib.parse import urlparse
 from flask import Flask, jsonify, redirect, request, session, url_for, render_template
 from jinja2 import pass_context
 from config import Config
@@ -16,9 +15,12 @@ log = logging.getLogger(__name__)
 
 # Scripts only from this server's files: the libraries are in static/vendor (scripts/vendor.py) and the pages' own scripts in
 # static/js. Nothing inline runs: a page passes its data in <script type="application/json"> or data- attributes, and its handlers
-# are data-click= and the rest (static/js/actions.js), not onclick=.
+# are data-click= and the rest (static/js/actions.js), not onclick=. Pictures can come from any https address, for the map tiles
+# (static/js/maps.js); styles can be inline, as the pages set many of them on the element. Everything else is this server's own.
 SCRIPT_SOURCES = ("'self'",)
-CSP = "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; script-src " + ' '.join(SCRIPT_SOURCES)
+CSP = ("default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; form-action 'self'; "
+       "style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' blob:; "
+       "connect-src 'self'; script-src " + ' '.join(SCRIPT_SOURCES))
 
 
 def _friends_autosync(app):
@@ -469,6 +471,8 @@ def create_app():
     from services import trusted_proxy
     app.wsgi_app = trusted_proxy.wrap(app.wsgi_app)   # X-Forwarded-* only from a trusted proxy
     app.config.from_object(Config)
+    from services import cookies, csrf, security_log, sessions, token_limit
+    app.session_interface = cookies.SessionInterface()
     app.teardown_appcontext(close_db)
     logs.setup(app.config['DATABASE'])                # adds the log file beside the database
     logs.init_app(app)                                # request ids before any other before_request hook
@@ -480,6 +484,7 @@ def create_app():
     # sign-in) when none is configured
     from services import credentials
     credentials.admin_login()
+    credentials.warn_if_weak()
     from services import limits
     limits.limit_images()                             # no uploaded picture over 50 megapixels is decoded
 
@@ -708,6 +713,15 @@ def create_app():
         h.setdefault('Content-Security-Policy', CSP)
         if request.is_secure:
             h.setdefault('Strict-Transport-Security', 'max-age=31536000')
+        # What a signed-in browser gets is one person's: no copy of a page on the disk, and none of a file in a cache that others share
+        if request.endpoint not in _PUBLIC and request.endpoint is not None:
+            kept = h.get('Cache-Control')
+            if kept is None:
+                h['Cache-Control'] = 'no-store'
+            elif 'no-store' not in kept and 'private' not in kept:
+                h['Cache-Control'] = 'private, ' + ', '.join(p for p in kept.replace(' ', '').split(',') if p != 'public')
+        elif request.endpoint in ('login.login_page', 'login.logout'):
+            h.setdefault('Cache-Control', 'no-store')
         return resp
 
     from services import web_assets
@@ -735,31 +749,33 @@ def create_app():
             from services import device_auth
             if device_auth.verify(auth[7:].strip()):
                 return
+            wait = token_limit.wrong('phone')
+            if wait:
+                return wait
             return jsonify(error='invalid or revoked token'), 401
         from services import credentials
-        if session.get('logged_in') and session.get('av') != credentials.auth_version():
-            if credentials.signed_in_before_hashing(session.get('av')):
-                session['av'] = credentials.auth_version()   # same login, signed in before passwords were hashed
-            else:
-                session.clear()   # password/username changed since this session was issued
+        if session.get('logged_in') and (session.get('av') != credentials.auth_version() or not sessions.row(get_db())):
+            session.clear()       # the username or password changed since, or this session ended or was ended (services/sessions.py)
         if not session.get('logged_in'):
             if request.path.startswith('/api/v1/'):
                 return jsonify(error='unauthorised'), 401
             return redirect(url_for('login.login_page'))
-        # CSRF: a logged-in session must not be driven by another site. Browsers send Sec-Fetch-Site / Origin;
-        # non-browser clients (curl, phone app with Bearer) send neither and are unaffected.
+        # CSRF: a logged-in session must not be driven by another site (services/csrf.py)
         if request.method not in ('GET', 'HEAD', 'OPTIONS'):
-            if request.headers.get('Sec-Fetch-Site') == 'cross-site':
-                return jsonify(error='cross-site request blocked'), 403
-            origin = request.headers.get('Origin')
-            if origin and origin != 'null' and urlparse(origin).netloc != request.host:
-                return jsonify(error='cross-origin request blocked'), 403
+            refused = csrf.problem()
+            if refused:
+                security_log.event('request refused', f'{refused}: {request.method} {request.path}')
+                return jsonify(error=refused), 403
         if not riders_found and request.endpoint not in ('setup.wizard', 'setup.restore', 'garmin.connect', 'garmin.connect_mfa',
                                                          'garmin.history', 'garmin.history_status'):
             from database import query_db
             if query_db('SELECT COUNT(*) FROM Rider', one=True)[0] == 0:
                 return redirect('/setup')
             riders_found.append(True)
+        # The generated first password was shown in the console: a page opens only once it's replaced (the setup wizard asks for that itself)
+        if (riders_found and request.method == 'GET' and 'text/html' in request.headers.get('Accept', '') and request.endpoint != 'setup.wizard'
+                and request.path != '/settings/address' and credentials.must_change()):
+            return redirect(url_for('settings.page', slug='address') + '#login')
 
     @app.before_request
     def feature_gate():
@@ -768,6 +784,11 @@ def create_app():
         return features.gate()
 
     app.permanent_session_lifetime = timedelta(days=30)
+
+    @app.template_global()
+    def password_fresh():
+        """Whether the password was typed a moment ago, so a form needn't ask for it (templates/settings/_password_again.html)."""
+        return sessions.fresh(get_db())
 
     @app.context_processor
     def inject_units():

@@ -45,7 +45,7 @@ docker logs headwind 2>&1 | grep -A3 "generated one"
 
 1. Open **http://localhost:5001**.
 2. Sign in as `admin`, with the password from the log. The log shows the password only one time.
-3. Follow the setup wizard. It asks for your username (it suggests one from your name) and your units. The wizard also lets you set a password and connect Garmin and Home Assistant. These steps are optional.
+3. Follow the setup wizard. It asks for your username (it suggests one from your name) and your units. The wizard also asks for your own password, because the generated password is only for the first sign-in. You can also connect Garmin and Home Assistant, which is optional.
 
 As an alternative, use `docker run`:
 

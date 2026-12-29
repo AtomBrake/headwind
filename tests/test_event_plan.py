@@ -6,7 +6,7 @@ import re
 
 import pytest
 
-from services import event_page, event_route, planned_routes, training_plan
+from services import addresses, event_page, event_route, planned_routes, training_plan
 from tests.test_plan_progress import phone  # noqa: F401  (a fixture)
 from tests.test_training import OPTIONS, STEADY, answer, app, ask, client, day, db  # noqa: F401  (fixtures)
 
@@ -78,7 +78,7 @@ def test_the_server_opens_only_public_websites(url, monkeypatch):
 def _names(monkeypatch, **hosts):
     """The names of the stand-in DNS: {name with _ for a dot: addresses}."""
     known = {k.replace('_', '.'): v for k, v in hosts.items()}
-    monkeypatch.setattr(event_page.socket, 'getaddrinfo', lambda host, port, **k: [(2, 1, 6, '', (ip, port)) for ip in known[host]])
+    monkeypatch.setattr(addresses.socket, 'getaddrinfo', lambda host, port, **k: [(2, 1, 6, '', (ip, port)) for ip in known[host]])
 
 
 def _site(monkeypatch, *replies):

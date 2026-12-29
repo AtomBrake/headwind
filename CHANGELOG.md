@@ -4,6 +4,29 @@
 
 ## [Unreleased]
 
+### TL;DR
+- **After this update, sign in again one time in each browser.** The phone apps stay connected. Make a backup before the update.
+- **Security: many improvements** after a check of Headwind against the OWASP ASVS standard. Please update soon if your Headwind is on the internet.
+
+### Added
+- **Sign-in with a code.** After your password, Headwind can also ask for a code from an authenticator app. Turn it on under **Settings → Address and login**. You also get 10 recovery codes.
+- **A list of the browsers that are signed in**, on the same page. You can sign out one browser, or all the others.
+- **A daily limit on paid AI requests**, under **Settings → AI**. The initial value is 300 requests, and 0 means no limit. It does not apply to Ollama.
+- **Security events in the log**: sign-ins, refused sign-ins, and the phones, tokens and friend codes that you make or revoke.
+- **A note on the Friends page** if the address of a friend uses http on the internet.
+- **[Security design](docs/SECURITY-DESIGN.md)**, a new page for people who change the code. Each Docker image now also has a list of its contents (SBOM).
+
+### Security
+- **The server now ends a sign-in** when you sign out, 30 days after the last use, and 90 days after the sign-in.
+- **The generated password is only for the first sign-in.** The setup wizard now asks for your own password. If you still use the generated password, Headwind asks you to replace it.
+- **Headwind refuses a new password that many people use.** Your current password continues to work.
+- **Headwind asks for your password again** before it pairs a phone, makes a backup token, puts the secrets key in a backup, or changes the sign-in with a code.
+- **Too many incorrect sign-ins by other people cannot keep you out**, if your browser signed in before.
+- **Stricter rules for cookies, browser caches and requests from other sites.** Through HTTPS, the login cookie is always protected, also without `SESSION_COOKIE_SECURE`.
+- **Stricter checks of the data that other Headwinds send**: names on maps, the values of activities, and addresses.
+- **An address that sends many incorrect tokens must wait** for one minute.
+- **`docker-compose.yml` has the option `no-new-privileges`.** Your own file does not change. You can add the two lines to it.
+
 ### Changed
 - **You can see why Settings has a number.** The number is the count of start-up repairs that you have not seen. These are corrections that Headwind makes to your saved data after an update.
   - In Settings, **Status and logs** now has the same number, for example **1 new**. On that page, each repair that you have not seen has the label **New**.

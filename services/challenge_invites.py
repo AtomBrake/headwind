@@ -118,11 +118,11 @@ def _starter(db, row):
 def _ask(friend, payload, old, timeout=15):
     """POST to a friend's Headwind: (its answer or None, an error text or None, whether it couldn't be reached). old: the error for one from
     before this."""
-    from services.peer_http import post_peer
+    from services.peer_http import only, post_peer
     off = f"{friend['name']}'s Headwind did not reply. Try again later."
     try:
         status, answer = post_peer(friend['url'].rstrip('/') + PATH, {'User-Agent': 'Headwind/1.0', 'X-Feed-Token': friend['token'] or ''}, payload,
-                                   timeout=timeout)
+                                   timeout=timeout, **only(friend))
     except ValueError as e:
         return None, str(e), False
     except Exception:
@@ -152,7 +152,7 @@ def can_invite(db, c):
 def _candidates(db, c):
     """The friends who could be invited: they read our activities, aren't in it or its starter, and have no invitation from here."""
     return [dict(f) for f in db.execute('''
-        SELECT f.id, f.url, f.token, COALESCE(r.name, f.name) AS name FROM Friend f LEFT JOIN Rider r ON r.id = f.riderId
+        SELECT f.id, f.url, f.token, f.publicOnly, COALESCE(r.name, f.name) AS name FROM Friend f LEFT JOIN Rider r ON r.id = f.riderId
         WHERE f.id IS NOT ? AND EXISTS (SELECT 1 FROM FeedToken t WHERE t.friendId = f.id AND t.revokedAt IS NULL AND t.pending=0 AND t.paused=0
                                         AND t.shareActivities=1)
         AND f.id NOT IN (SELECT friendId FROM ChallengeMember WHERE challengeId=?)

@@ -182,6 +182,10 @@ class AIDeclined(RuntimeError):
     """The model refused the request. Its message is ours and safe to show, unlike an arbitrary provider error's."""
 
 
+class AILimit(AIDeclined):
+    """The day's limit of requests is reached (services/ai_budget.py). Ours and safe to show, like any AIDeclined."""
+
+
 class AIError(RuntimeError):
     """The provider sent back an error or couldn't be reached. The text is the API's own error.message ('invalid x-api-key',
     'Incorrect API key provided: …'), which Settings → Test shows as it is; status is the HTTP status, None when there was no reply."""
@@ -214,6 +218,7 @@ class Chat:
 
     def __init__(self, provider, model, key=None, url=None, timeout=None):
         self.provider, self.model = provider, model
+        self.take = None         # counts a request against the day's limit (services/ai_budget.py); None for no limit
         self.timeout = timeout or (_OLLAMA_TIMEOUT if provider == 'ollama' else _TIMEOUT)
         if provider == 'claude':
             self._url = 'https://api.anthropic.com/v1/messages'
@@ -229,6 +234,9 @@ class Chat:
 
     def __call__(self, messages, system=None, max_tokens=1000, temperature=None, json=False):
         """Returns the reply text. json=True asks for a JSON object (the prompt must say so too). Each call is logged with its time."""
+        if self.take and not self.take():
+            log.warning('AI %s not asked: the limit of requests for today is reached', self.name)
+            raise AILimit('Headwind did not ask the AI, because today\'s limit of requests is reached. You can change the limit in Settings → AI.')
         t0 = time.monotonic()
         try:
             reply = self._ask(messages, system, max_tokens, temperature, json)
@@ -384,8 +392,13 @@ def get_chat():
     if not s:
         return None
     s = dict(s)
-    return make_chat(s.get('aiProvider'), s.get('openaiKey'), s.get('openaiModel'), s.get('claudeKey'),
+    chat = make_chat(s.get('aiProvider'), s.get('openaiKey'), s.get('openaiModel'), s.get('claudeKey'),
                      s.get('claudeModel'), s.get('ollamaUrl'), s.get('ollamaModel'))
+    if chat and chat.provider != 'ollama':
+        from flask import current_app
+        from services import ai_budget
+        chat.take = ai_budget.taker(current_app.config['DATABASE'], ai_budget.limit(s))
+    return chat
 
 
 def missing_key_message(purpose='to use AI features'):
