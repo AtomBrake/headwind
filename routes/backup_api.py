@@ -11,7 +11,7 @@ import logging
 from flask import Blueprint, g, jsonify, request, send_file
 
 from database import get_db
-from services import backup, backup_tokens, downloads
+from services import backup, backup_tokens, downloads, token_limit
 
 log = logging.getLogger(__name__)
 bp = Blueprint('backup_api', __name__, url_prefix='/api/backup')
@@ -27,6 +27,9 @@ def token_only():
     auth = request.headers.get('Authorization', '')
     row = backup_tokens.verify(get_db(), auth[7:].strip()) if auth.startswith('Bearer ') else None
     if not row:
+        wait = token_limit.wrong('backup')
+        if wait:
+            return wait
         resp, code = _answer(401, 'refused', 'This needs a correct backup token. Make one in Settings, Backup & Restore.')
         resp.headers['WWW-Authenticate'] = 'Bearer'
         return resp, code

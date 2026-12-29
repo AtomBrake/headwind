@@ -106,9 +106,10 @@ def ask(db, challenge_id, ref, my_url):
 
 def _send(post, via, payload):
     """The request to the starter's /api/connect: an error text, or None."""
+    from services import peer_http
     try:
         status, answer = post(via['url'].rstrip('/') + '/api/connect', {'User-Agent': 'Headwind/1.0', 'X-Feed-Token': via['token'] or ''},
-                              payload, timeout=15)
+                              payload, timeout=15, **peer_http.only(via))
     except ValueError as e:
         return str(e)
     except Exception:
@@ -150,13 +151,13 @@ def _over(db, r):
 def _over_job(job):
     """Best effort: a relay nobody withdraws ends after RELAY_DAYS."""
     from database import get_db
-    from services.peer_http import post_peer
+    from services.peer_http import only, post_peer
     via = get_db().execute('SELECT * FROM Friend WHERE id=?', [job['args']['friend']]).fetchone()
     if not via:
         return
     try:
         post_peer(via['url'].rstrip('/') + '/api/connect', {'User-Agent': 'Headwind/1.0', 'X-Feed-Token': via['token'] or ''},
-                  {'action': 'withdraw', 'rid': job['args']['rid']}, timeout=10)
+                  {'action': 'withdraw', 'rid': job['args']['rid']}, timeout=10, **only(via))
     except Exception:
         log.info('Connect: could not tell %s the request is over', via['name'], exc_info=True)
 
@@ -180,6 +181,11 @@ def answer(db, token_row, payload):
         if not shared:
             return 400, {'error': 'That is not a friend code from Headwind. A friend code starts with hwfc_.'}
         url, token = shared
+        from routes.friends import link_problem
+        problem = link_problem(r['name'], url, token)              # before anything is written: it can ask that Headwind
+        if problem:
+            log.warning('Connect: the answer of %s was refused: %s', r['name'], problem)
+            return 400, {'error': problem}
         token_id = r['tokenId']
         if r['joining']:                                           # the one passed on is never live: they get one nobody else has seen
             out['token'], token_id = feed_tokens.create(r['name'], SHARES)
@@ -307,7 +313,7 @@ def waiting(db):
 def approve(db, request_id, my_url, my_name):
     """Yes to a request: a token for the asker, its code sent straight to their Headwind, then the asker added as a friend. Returns (an error
     text or None, the asker's name). Commits."""
-    from services import challenge_invites
+    from services import addresses, challenge_invites, peer_http
     from services.peer_http import post_peer
     r = db.execute("SELECT * FROM ConnectRequest WHERE id=? AND kind='in' AND status='asked'", [request_id]).fetchone()
     if not r:
@@ -316,6 +322,9 @@ def approve(db, request_id, my_url, my_name):
     if not shared:
         return 'Headwind cannot read the code of the request. One possible cause is a backup from a different server.', r['name']
     url, their_token = shared
+    public = peer_http.others_must_be_public()
+    if public and addresses.is_private(url):
+        return peer_http.NOT_PUBLIC, r['name']
     if r['joining']:
         done = _linked_already(db, r, url)
         if done:
@@ -326,7 +335,7 @@ def approve(db, request_id, my_url, my_name):
         challenge_invites.let_in(db, r['invite'], r['challengeId'], token_id)
         db.commit()
     status, err, answer_ = _answer(post_peer, url, their_token, {'rid': r['rid'], 'answer': 'yes', 'code': feed_tokens.share_code(my_url, token),
-                                                        'name': my_name})
+                                                        'name': my_name}, public)
     if status == 200 and r['joining']:
         their_token = answer_.get('token')
         if not isinstance(their_token, str) or not feed_tokens.parse_share_code(feed_tokens.share_code(url, their_token)):
@@ -375,7 +384,7 @@ def _linked_already(db, r, url):
 
 def decline(db, request_id):
     """No to a request. The asker's Headwind is told (best effort), so their pending token goes. Commits."""
-    from services.peer_http import post_peer
+    from services.peer_http import others_must_be_public, post_peer
     r = db.execute("SELECT * FROM ConnectRequest WHERE id=? AND kind='in' AND status='asked'", [request_id]).fetchone()
     if not r:
         return
@@ -386,13 +395,14 @@ def decline(db, request_id):
     db.commit()
     shared = feed_tokens.parse_share_code(r['shareCode'])
     if shared:
-        _answer(post_peer, shared[0], shared[1], {'rid': r['rid'], 'answer': 'no'})
+        _answer(post_peer, shared[0], shared[1], {'rid': r['rid'], 'answer': 'no'}, others_must_be_public())
 
 
-def _answer(post, url, token, payload):
+def _answer(post, url, token, payload, public=False):
     """(HTTP status, an error text or None, their answer) from the asker's /api/connect/answer; status 0 when it couldn't be reached."""
     try:
-        status, answer_ = post(url.rstrip('/') + '/api/connect/answer', {'User-Agent': 'Headwind/1.0', 'X-Feed-Token': token}, payload, timeout=15)
+        status, answer_ = post(url.rstrip('/') + '/api/connect/answer', {'User-Agent': 'Headwind/1.0', 'X-Feed-Token': token}, payload, timeout=15,
+                               **({'public_only': True} if public else {}))
     except ValueError as e:
         return 0, str(e), {}
     except Exception:

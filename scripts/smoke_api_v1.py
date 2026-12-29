@@ -11,8 +11,7 @@ db = a.config['DATABASE']
 con = sqlite3.connect(db); con.execute("INSERT OR IGNORE INTO Settings (id) VALUES (1)"); con.execute("INSERT INTO Rider (name,isDefault) VALUES ('Tester',1)"); con.commit()
 def ok(label, cond, extra=''): print(('PASS ' if cond else 'FAIL ') + label, extra); assert cond, label
 # --- pairing (session login) ---
-from services import credentials
-with c.session_transaction() as s: s['logged_in'] = True; s['av'] = credentials.auth_version()
+assert c.post('/login', data={'username': 't', 'password': 't'}).status_code == 302       # APP_USERNAME and APP_PASSWORD above
 r = c.post('/phones/create', json={'name': 'Test Pixel', 'server_url': 'https://headwind.example.com'}); j = r.get_json()
 tok = j['token']; ok('pair: token + QR returned', r.status_code == 200 and tok.startswith('hw_') and j['qr'].startswith('data:image/png;base64,'), j['link'][:60])
 row = con.execute('select tokenHash, name from DeviceToken').fetchone()

@@ -26,6 +26,7 @@
         https, and the app pairs only with https.{% else %}None set yet.{% endif %} Set the https address that you use for Headwind when you
         are away from home, in <a href="{{ settings_path('address') }}">Settings → Address and login</a>.</div>{% endif %}
     </div>
+    <div id="phPassword">{% include 'settings/_password_again.html' %}</div>
     <button class="btn btn-primary" id="phGo" style="min-height:44px" {% if not server_url %}disabled{% endif %}>Create token</button>
   </div>
   <p class="text-xs m-0 mt-2" style="color:var(--text-muted);">Headwind shows the token only one time. If you lose it, make a new one.</p>

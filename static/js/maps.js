@@ -142,5 +142,12 @@ var HWMap = (function () {
     };
   }
 
-  return { attach: attach, TYPES: TYPES, TRAILS: TRAILS };
+  // A name for bindTooltip, bindPopup or setContent, as an element: Leaflet puts a string on the page as HTML, and a name can be a friend's
+  function label(name) {
+    var el = document.createElement('span');
+    el.textContent = name == null ? '' : name;
+    return el;
+  }
+
+  return { attach: attach, label: label, TYPES: TYPES, TRAILS: TRAILS };
 })();

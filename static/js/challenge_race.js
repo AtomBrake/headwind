@@ -68,7 +68,7 @@
     L.polyline(line, opts).addTo(map);
     L.circleMarker(s.start, { color: cssVar('--success'), fillColor: cssVar('--success'), fillOpacity: 1, radius: 6, interactive: false }).addTo(map);
     // Unseen and wider, so that a finger can hit it; its click goes on to the map
-    L.polyline(line, { opacity: 0, weight: 2 * PICK_PX }).addTo(map).bindTooltip(name, { sticky: true });
+    L.polyline(line, { opacity: 0, weight: 2 * PICK_PX }).addTo(map).bindTooltip(HWMap.label(name), { sticky: true });
     L.marker(s.start, { icon: L.divIcon({ html: '<span class="race-num">' + s.n + '</span>', className: '', iconSize: null, iconAnchor: [-6, 22] }), title: name })
       .addTo(map).on('click', function () { open(sameStart(s), s.start); });
     L.marker(s.end, { icon: L.divIcon({ html: '<div style="font-size:18px;line-height:1;">🏁</div>', className: '', iconAnchor: [9, 18] }), title: name, keyboard: false })

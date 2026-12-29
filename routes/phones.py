@@ -5,7 +5,7 @@ from flask import Blueprint, jsonify, redirect, render_template, request, url_fo
 from urllib.parse import quote
 
 from database import get_db
-from services import device_auth, external_url, live_share, qr, settings_pages
+from services import device_auth, external_url, live_share, qr, security_log, sessions, settings_pages
 
 bp = Blueprint('phones', __name__)
 
@@ -30,7 +30,11 @@ def create():
     if not url:
         return jsonify({'error': "The app connects only to an https:// address. It refuses http, also on your home network. "
                                  "First set the address that you use for Headwind when you are away from home, in Settings → Address and login."}), 400
+    refused = sessions.reauth(get_db(), d.get('password'))
+    if refused:
+        return jsonify({'error': refused, 'need_password': True}), 403
     token, did = device_auth.create(d.get('name') or 'Phone')
+    security_log.event('phone paired', ok=True)
     link = f"headwind://pair?u={quote(url, safe='')}&t={token}"
     return jsonify({'id': did, 'token': token, 'server_url': url, 'link': link, 'qr': qr.data_url(link)})
 
@@ -38,6 +42,7 @@ def create():
 @bp.route('/phones/<int:device_id>/revoke', methods=['POST'])
 def revoke(device_id):
     device_auth.revoke(device_id)
+    security_log.event('phone revoked', ok=True)
     return jsonify({'ok': True})
 
 

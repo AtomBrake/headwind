@@ -108,15 +108,15 @@ def _send_job(job):
     # this job is committed by now and in the feed they read.
     jobs.progress(db, job['id'], sending=True)
     ids = job['args']['friends']
-    friends = [(f['name'], f['url'], f['token']) for f in db.execute(
-        f"SELECT name, url, token FROM Friend WHERE id IN ({','.join('?' * len(ids))})", ids) if f['url'] and f['token']]
+    friends = [(f['name'], f['url'], f['token'], peer_http.only(f)) for f in db.execute(
+        f"SELECT name, url, token, publicOnly FROM Friend WHERE id IN ({','.join('?' * len(ids))})", ids) if f['url'] and f['token']]
     if not friends:
         return
 
     def post(friend):
-        name, url, token = friend
+        name, url, token, only = friend
         try:
-            status, _ = peer_http.post_peer(url.rstrip('/') + '/api/nudge', {'User-Agent': 'Headwind/1.0', 'X-Feed-Token': token}, {}, timeout=TIMEOUT)
+            status, _ = peer_http.post_peer(url.rstrip('/') + '/api/nudge', {'User-Agent': 'Headwind/1.0', 'X-Feed-Token': token}, {}, timeout=TIMEOUT, **only)
         except Exception as e:
             return f'{name}: no answer ({e.__class__.__name__})'
         return f"{name}: {'told' if status == 200 else 'an older Headwind' if status == 404 else f'HTTP {status}'}"

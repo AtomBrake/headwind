@@ -253,6 +253,8 @@ body {
   transition: background 0.12s, color 0.12s, border-color 0.12s;
 }
 
+.nav-button { width: 100%; background: none; border-top: 0; border-right: 0; border-bottom: 0; font-family: inherit; text-align: left; cursor: pointer; }
+
 .nav-item svg { flex-shrink: 0; opacity: 0.75; transition: opacity 0.12s; }
 
 .nav-item:hover { background: var(--sidebar-hover); color: var(--sidebar-text-active); }

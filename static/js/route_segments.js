@@ -55,7 +55,7 @@ function drawSegments() {
     if (on) L.marker(pts[0], { interactive: false, icon: L.divIcon({ className: 'wp-icon', html: '<b class="seg-flag">' + (chosen.indexOf(id) + 1) + '</b>',
                                                                      iconSize: [20, 20], iconAnchor: [-4, 24] }) }).addTo(segLines);
     var grab = L.polyline(pts, { weight: 18, opacity: 0, bubblingMouseEvents: false }).addTo(segLines);
-    grab.bindTooltip(escapeHtml(s.name), { sticky: true });
+    grab.bindTooltip(HWMap.label(s.name), { sticky: true });
     grab.on('click', function() { if (on) dropSegment(id); else chooseSegment(id); });
   });
   listSegments();

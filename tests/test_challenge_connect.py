@@ -50,13 +50,13 @@ def trio(tmp_path, monkeypatch):
     apps = {'alice.example': alice, 'tom.example': tom, 'carol.example': carol}
     sent = []
 
-    def get(url, headers, timeout):
+    def get(url, headers, timeout, public_only=False):
         host, path = url.split('://', 1)[1].split('/', 1)
         resp = apps[host].test_client().get('/' + path, headers=headers)
         assert resp.status_code == 200
         return io.BytesIO(resp.data)
 
-    def post(url, headers, payload, timeout=15):
+    def post(url, headers, payload, timeout=15, public_only=False):
         host, path = url.split('://', 1)[1].split('/', 1)
         sent.append((host, '/' + path, payload.get('action') or payload.get('answer')))
         resp = apps[host].test_client().post('/' + path, json=payload, headers=headers)
