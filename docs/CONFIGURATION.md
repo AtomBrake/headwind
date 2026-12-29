@@ -15,7 +15,7 @@ Set these variables in a `.env` file adjacent to `docker-compose.yml`, which Com
 | `DATABASE_URL` | `/data/bike.db` (Docker) | The path to the SQLite database. |
 | `HEADWIND_IMPORT_DIR` | *(unset)* | A folder from which Headwind imports activity files when they appear (see **Auto-import folder** under [Activities and import](FEATURES.md#activities-and-import)). In Docker, use the path in the container, such as `/import`. |
 | `RIDE_UPLOAD_TOKEN` | *(unset)* | Turns on `POST /import/api/upload-ride`, which the `X-Upload-Token` header authenticates. If it is not set, this endpoint is off. |
-| `SESSION_COOKIE_SECURE` | `false` | Set it to `true` when you use HTTPS. The browser then never sends the login cookie through plain HTTP. |
+| `SESSION_COOKIE_SECURE` | `false` | Set it to `true` when you use HTTPS only. The browser then never keeps or sends the login cookie through plain HTTP. If it is `false`, Headwind still protects the cookie in this way for each sign-in through HTTPS, and a sign-in through plain HTTP on your own network also works. |
 | `TRUSTED_PROXIES` | private addresses | The addresses from which a reverse proxy can connect. Headwind accepts `X-Forwarded-*` headers only from these. See [Trusted proxies](#trusted-proxies). |
 | `HEADWIND_MQTT_PREFIX` / `HEADWIND_MQTT_NAME` | *(unset)* | The MQTT prefix (the start of each topic and entity id), and the name of the Home Assistant device. You do not usually need them. Each Headwind selects its own prefix (see [Home Assistant / MQTT](INTEGRATIONS.md#home-assistant--mqtt)), and the device name comes from it. If you set the prefix here, it replaces the prefix in **Settings**. |
 | `HEADWIND_MQTT_NUTRITION` | `1` | `0` publishes only the ride sensors, and not nutrition. |

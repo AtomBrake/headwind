@@ -12,7 +12,7 @@
   var all = [];
   DATA.zones.forEach(function (z) {
     L.circle([z.hidden.lat, z.hidden.lng], { radius: z.hidden.radius, color: cssVar('--danger'), weight: 2,
-                                                       fillOpacity: 0.2 }).addTo(map).bindTooltip(z.name);
+                                                       fillOpacity: 0.2 }).addTo(map).bindTooltip(HWMap.label(z.name));
     L.circleMarker([z.lat, z.lng], { radius: 4, color: cssVar('--danger'), weight: 2, fillOpacity: 1 }).addTo(map);
     circles[z.id] = L.latLng(z.hidden.lat, z.hidden.lng).toBounds(2 * z.hidden.radius);     // (a circle has no bounds before the map has a view)
     all.push(circles[z.id]);

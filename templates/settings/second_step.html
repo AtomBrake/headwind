@@ -1,0 +1,25 @@
+{% extends 'settings/_page.html' %}
+
+{% block cards %}
+<!-- Turning on the second step at sign-in (routes/settings.second_step_start) -->
+<div class="card" id="second-step">
+  <div class="card-title">Sign-in with a code</div>
+  {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+  <ol class="m-0 mb-3" style="padding-left:1.25rem;">
+    <li>Open an authenticator app on your phone, and scan this code with it.</li>
+    <li>Type the six digits that the app shows.</li>
+  </ol>
+  <img src="{{ qr }}" alt="QR code for the authenticator app" style="width:220px; height:220px; background:var(--white); padding:6px; border-radius:10px;">
+  <p class="hint m-0 mt-2 mb-3">If you cannot scan it, type this key into the app: <code style="word-break:break-all;">{{ secret }}</code></p>
+  <form method="POST" action="{{ url_for('settings.second_step_confirm') }}" class="m-0">
+    <div class="form-group" style="max-width:16rem;">
+      <label for="code">Code from the app</label>
+      <input type="text" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus>
+    </div>
+    <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
+      <button class="btn btn-primary">Turn on</button>
+      <a class="btn btn-secondary" href="{{ settings_path('second-step') }}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

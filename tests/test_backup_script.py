@@ -60,7 +60,9 @@ def test_a_script_starts_waits_for_and_fetches_a_backup_that_validates(app, tmp_
     assert 'download:backup' not in _pill(_client(app))          # fetched, so no notice on every page
 
 
-def test_only_a_backup_token_that_still_works_opens_it(app):
+def test_only_a_backup_token_that_still_works_opens_it(app, monkeypatch):
+    from services import token_limit
+    monkeypatch.setattr(token_limit._limiter, 'limit', 1000)       # more wrong ones than one address gets in a minute
     good = _token(app)
     c = app.test_client()
     job = c.post('/api/backup', headers=_bearer(good)).get_json()['id']

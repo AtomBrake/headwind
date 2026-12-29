@@ -19,6 +19,37 @@ def _home_zone(monkeypatch):
     tz.forget()
 
 
+@pytest.fixture(autouse=True)
+def _signed_in_by_the_cookie(request, monkeypatch):
+    """Most tests sign in by putting logged_in and av in the cookie. That counts as a session whose password was typed a moment ago, without a
+    WebSession row (services/sessions.py). A test marked real_sessions gets the real rule: no row, no session."""
+    if request.node.get_closest_marker('real_sessions'):
+        return
+    import time
+
+    from flask import session
+
+    from services import sessions
+    real = sessions._row
+
+    def row(db):
+        if session.get('logged_in') and not session.get('sid'):
+            now = time.time()
+            return {'id': 0, 'createdAt': now, 'lastSeenAt': now, 'confirmedAt': now}
+        return real(db)
+    monkeypatch.setattr(sessions, '_row', row)
+
+
+@pytest.fixture(autouse=True)
+def _no_wrong_tokens_counted():
+    """The limit on wrong tokens (services/token_limit.py) is kept in the process, so each test starts at none."""
+    yield
+    import sys
+    token_limit = sys.modules.get('services.token_limit')
+    if token_limit:
+        token_limit._limiter = type(token_limit._limiter)(limit=30, window=60)
+
+
 @pytest.fixture
 def backup_zip(monkeypatch):
     """backup_zip(client, secrets=False) -> the download's response: Make backup on Settings, with the job the worker would run run there and then

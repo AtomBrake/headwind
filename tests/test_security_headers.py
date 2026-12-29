@@ -69,3 +69,40 @@ def test_no_page_loads_from_another_site():
             named += 1
             assert (root / 'static' / path).is_file(), f'{f.name}: static/{path} is missing'
     assert named
+
+
+@pytest.mark.guard
+def test_a_name_on_a_map_is_text():
+    """Leaflet reads a tooltip or a popup given as text as HTML. So it gets a fixed text, an element, or HWMap.label(name) (docs/UI.md, Page
+    scripts): a name can come from a friend's Headwind or from a file."""
+    import pathlib
+    import re
+    only_numbers = {"bindTooltip('Roughness ' + c.r", "bindTooltip('Start place ' + (i + 1)"}
+    call = re.compile(r"(?:bind|set)(?:Tooltip|Popup|PopupContent|TooltipContent|Content)\((?!\))(.*)")
+    fixed = re.compile(r"""(?:'[^'+]*'|"[^"+]*")\s*[,)]""")
+    bad = []
+    for f in sorted((pathlib.Path(__file__).parent.parent / 'static' / 'js').glob('*.js')):
+        for n, line in enumerate(f.read_text(encoding='utf-8').splitlines(), 1):
+            m = call.search(line)
+            if not m or any(ok in line for ok in only_numbers):
+                continue
+            arg = m.group(1)
+            element = 'Content(' in m.group(0) and re.match(r"[A-Za-z_]+(\([^'\"`+]*\))?\)", arg)      # a variable or a function that makes the element
+            if not (arg.startswith('HWMap.label(') or fixed.match(arg) or element):
+                bad.append(f'{f.name}:{n}: {line.strip()[:120]}')
+    assert not bad, bad
+
+
+@pytest.mark.guard
+def test_no_query_has_the_request_in_its_text():
+    """What a browser or a phone sends goes in a query as a parameter (?), never in an f-string that makes the SQL."""
+    import ast
+    import pathlib
+    root, bad = pathlib.Path(__file__).parent.parent, []
+    for f in [root / 'app.py', *sorted((root / 'routes').glob('*.py')), *sorted((root / 'services').glob('*.py'))]:
+        for node in ast.walk(ast.parse(f.read_text(encoding='utf-8'))):
+            if isinstance(node, ast.Call) and node.args and getattr(node.func, 'attr', getattr(node.func, 'id', '')) in ('execute', 'executemany', 'query_db'):
+                sql = node.args[0]
+                if isinstance(sql, (ast.JoinedStr, ast.BinOp)) and any(isinstance(n, ast.Name) and n.id == 'request' for n in ast.walk(sql)):
+                    bad.append(f'{f.name}:{node.lineno}')
+    assert not bad, bad

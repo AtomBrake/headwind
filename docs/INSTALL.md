@@ -80,10 +80,10 @@ docker logs headwind 2>&1 | grep -A3 "generated one"
 1. Open **http://localhost:5001**.
 2. Sign in with `admin` and the password from the log.
 3. In the setup wizard, enter your username. The wizard suggests your name, in lower case and without spaces.
-4. If you want your own password, enter it. It must have a minimum of 10 characters.
+4. Enter your own password. It must have a minimum of 10 characters. Headwind refuses passwords that many people use.
 5. Update the login that your browser saved.
 
-When you set your own password, the generated password stops working. When you set your username, `admin` stops working. You can change the two later under **Settings → Address and login**. Headwind keeps only a hash of the password, so it cannot show the password again.
+The generated password is only for the first sign-in, and it stops working when you set your own password. When you set your username, `admin` stops working. You can change the two later under **Settings → Address and login**. Headwind keeps only a hash of the password, so it cannot show the password again.
 
 To set your own username and password before the first start:
 

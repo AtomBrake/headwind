@@ -254,7 +254,7 @@ docker logs headwind 2>&1 | grep -A3 "generated one"
 
 1. Open **http://localhost:5001**.
 2. Sign in as `admin`, with the password from the log. The log shows the password only one time.
-3. Follow the setup wizard. It asks for your username (it suggests one from your name) and your units. The wizard also lets you set a password and connect Garmin and Home Assistant. These steps are optional.
+3. Follow the setup wizard. It asks for your username (it suggests one from your name) and your units. The wizard also asks for your own password, because the generated password is only for the first sign-in. You can also connect Garmin and Home Assistant, which is optional.
 
 To update, run `docker compose pull && docker compose up -d`.
 
@@ -278,6 +278,7 @@ To update, run `docker compose pull && docker compose up -d`.
 - [The Android app](android/README.md): how to build it, and a comparison with the iPhone app.
 - [How to contribute](CONTRIBUTING.md): how to make a pull request, and the rules that are easy to miss.
 - [Development](docs/DEVELOPMENT.md): how to run Headwind from source, the tests, and the structure of the code.
+- [Security design](docs/SECURITY-DESIGN.md): the security decisions, keys, limits and logs, for people who change the code.
 - [How to write for Headwind](docs/WRITING.md): the rules for the documentation and the changelog.
 - [CHANGELOG](CHANGELOG.md): the changes in each release.
 

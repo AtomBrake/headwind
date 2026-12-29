@@ -2065,6 +2065,20 @@ def _step_82(db):
         db.execute('UPDATE Settings SET upliftTraceDone=1')
 
 
+def _step_83(db):
+    """Sign-ins that the server can end: WebSession, the browsers signed in (services/sessions.py), so everyone signs in again once; UsedCode, the
+    sign-in codes that were used (services/totp.py); AiCall and Settings.aiDailyLimit, the limit of AI requests in a day (services/ai_budget.py);
+    and Friend.publicOnly, 1 for an address that another Headwind sent and that may only be a public one (services/peer_http.py). An older
+    Headwind ignores them, and accepts its own login cookies again."""
+    from services import ai_budget, sessions
+    sessions.ensure_schema(db)
+    ai_budget.ensure_schema(db)
+    db.execute('CREATE TABLE IF NOT EXISTS UsedCode (code TEXT PRIMARY KEY, at REAL NOT NULL)')     # at: epoch seconds; kept for a day
+    for table, col, kind in (('Settings', 'aiDailyLimit', 'INTEGER'), ('Friend', 'publicOnly', 'INTEGER NOT NULL DEFAULT 0')):
+        if col not in {r[1] for r in db.execute(f'PRAGMA table_info({table})').fetchall()}:
+            db.execute(f'ALTER TABLE {table} ADD COLUMN {col} {kind}')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2192,6 +2206,7 @@ STEPS = (
     (_step_80, False),
     (_step_81, False),
     (_step_82, False),
+    (_step_83, False),
 )
 LATEST = len(STEPS)
 

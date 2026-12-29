@@ -20,9 +20,12 @@ document.querySelectorAll('[data-poll]').forEach(function (el) {
 function makeBackupToken(event) {
   event.preventDefault();
   var name = document.getElementById('backupTokenName');
-  fetch('/settings/backup/tokens', { method: 'POST', body: new URLSearchParams({ name: name.value }) })
-    .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+  fetch('/settings/backup/tokens', { method: 'POST', body: new URLSearchParams({ name: name.value, password: passwordAgain('backupTokenPassword') }) })
+    .then(function (r) { if (!r.ok && r.status !== 403) throw new Error(); return r.json(); })
     .then(function (made) {
+      if (made.need_password) { askPassword('backupTokenPassword', made.error); return; }
+      hidePassword('backupTokenPassword');
+      if (!made.token) throw new Error();
       document.getElementById('backupToken').value = made.token;
       document.getElementById('backupTokenMade').hidden = false;
       name.value = '';

@@ -208,7 +208,7 @@ function loadSegments() {
       });
       segLayers.forEach(function (layer, i) {
         var tr = card.querySelector('tr[data-segment="' + i + '"]');
-        layer.bindTooltip(tr.cells[0].textContent.trim(), { sticky: true });
+        layer.bindTooltip(HWMap.label(tr.cells[0].textContent.trim()), { sticky: true });
         layer.on('mouseover', function () { litSegment(i, true); });
         layer.on('mouseout', function () { litSegment(i, false); });
         layer.on('click', function () { location.href = tr.querySelector('a').href; });

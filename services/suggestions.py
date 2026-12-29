@@ -296,8 +296,10 @@ def suggest(db, challenge_id, rider_id, form):
 
 def _post(post, via, payload):
     """The suggestion to the starter's Headwind: (its status there, None), (None, None) when it couldn't be reached, or (None, an error text)."""
+    from services import peer_http
     try:
-        code, answer = post(via['url'].rstrip('/') + PATH, {'User-Agent': 'Headwind/1.0', 'X-Feed-Token': via['token'] or ''}, payload, timeout=15)
+        code, answer = post(via['url'].rstrip('/') + PATH, {'User-Agent': 'Headwind/1.0', 'X-Feed-Token': via['token'] or ''}, payload, timeout=15,
+                            **peer_http.only(via))
     except ValueError as e:
         return None, str(e)
     except Exception:

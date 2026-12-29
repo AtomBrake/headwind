@@ -50,7 +50,7 @@ KEEP_TABLES = {
 KEPT = (
     'id', 'units', 'tempUnit', 'appearance', 'timeZone', 'favouriteSports', 'exerciseSports', 'featuresOff', 'periodMode', 'weekStart',
     'nutritionWeightUnit', 'nutritionWeightEmaAlpha', 'weightMilestoneLines', 'newSegmentsPrivate', 'friendSyncInterval', 'releaseChannel', 'keepOriginals',
-    'aiProvider', 'openaiModel', 'claudeModel', 'ollamaModel', 'coachPersonality', 'aiAutoAnalyse', 'aiAutoSports',
+    'aiProvider', 'openaiModel', 'claudeModel', 'ollamaModel', 'coachPersonality', 'aiAutoAnalyse', 'aiAutoSports', 'aiDailyLimit',
     'trainingAuto', 'trainingAutoAi',
 )
 _DONE = re.compile(r'Done$')

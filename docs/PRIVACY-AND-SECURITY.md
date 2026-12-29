@@ -127,14 +127,19 @@ You must trust the friend who makes the introduction. The Headwind of Sam sends 
 
 ## Security notes
 
-This section describes how Headwind protects your data now. The [CHANGELOG](../CHANGELOG.md) tells you when each part changed. To report a vulnerability, follow the [security policy](../SECURITY.md).
+This section describes how Headwind protects your data now. [Security design](SECURITY-DESIGN.md) has the details for developers. The [CHANGELOG](../CHANGELOG.md) tells you when each part changed. To report a vulnerability, follow the [security policy](../SECURITY.md).
 
 **Sign-in and requests**
 
-- **There are no default credentials.** Headwind refuses placeholder logins. Each installation generates a random key and password.
-- **Sign-in has limits.** It locks after 8 failures from one address, or 30 from all addresses together, in 5 minutes.
-- **A sign-in ends after 30 days without use.** A new username or password ends all the other sessions.
-- **Scripts of a page cannot read the login cookie.** With `SESSION_COOKIE_SECURE=true`, the browser sends the cookie only through HTTPS. The initial value is `false`, so set it when you use HTTPS ([Configuration](CONFIGURATION.md)).
+- **There are no default credentials.** Headwind refuses placeholder logins. Each installation generates a random key and password. The generated password is only for the first sign-in: you must replace it.
+- **Sign-in has limits.** It locks after 8 failures from one address, or 30 from all addresses together, in 5 minutes. A browser that signed in before has its own limit of 8, so a stranger cannot keep you out.
+- **Sign-in can ask for a code** from an authenticator app after the password (**Settings → Address and login → Sign-in with a code**). You also get 10 recovery codes, and each works one time. The phone apps do not ask for a code, because each has its own token.
+- **The server ends a sign-in** when you sign out, 30 days after the last use, and 90 days after the sign-in. A copy of the cookie then has no effect. A new username or password ends all the other sessions.
+- **Settings shows the browsers that are signed in**, and you can sign out each one.
+- **Headwind asks for your password again** before it pairs a phone, makes a backup token, puts the secrets key in a backup, or changes the sign-in with a code. It does not ask again for 10 minutes.
+- **Scripts of a page cannot read the login cookie.** After a sign-in through HTTPS, the browser sends the cookie only through HTTPS. With `SESSION_COOKIE_SECURE=true`, sign-in through plain HTTP is not possible ([Configuration](CONFIGURATION.md)).
+- **Browsers keep no copy of your pages** in their cache.
+- **The log shows sign-ins, refused sign-ins, and the tokens that you make or revoke** (**Settings → Status and logs**). It never contains a password, a code or a token.
 - **Headwind refuses changes that come from a different site**, and a sign-in sends you only to a page of your own Headwind.
 - **Headwind accepts `X-Forwarded-*` headers only from a trusted proxy.** If you do not set `TRUSTED_PROXIES`, it trusts all private addresses ([Trusted proxies](CONFIGURATION.md#trusted-proxies)).
 
@@ -142,14 +147,14 @@ This section describes how Headwind protects your data now. The [CHANGELOG](../C
 
 - **Restore is safe.** An upload cannot select its path. Archives have a list of permitted contents and size limits. Headwind checks the integrity of the data, and replaces the database in one atomic step.
 - **Headwind escapes or validates stored content**: the names of rides, friends and segments, and the route shapes from friends. It refuses an avatar that is not an image that it can decode.
-- **Imports, archives, requests and the feeds of friends have size limits.** A request to a page without a login, such as the sign-in page or the feed for friends, can have a maximum of 1 MB. Headwind follows a redirect from a friend only to the same host.
+- **Imports, archives, requests and the feeds of friends have size limits.** A request to a page without a login, such as the sign-in page or the feed for friends, can have a maximum of 1 MB. Headwind follows a redirect from a friend only to the same host. It keeps a value from a friend only if the value has the correct type.
 - **Headwind refuses pictures larger than 50 megapixels** before it decodes them (activity, gear, avatar and food photos). Thus one upload cannot use half a gigabyte of memory.
 
 **Passwords and secrets**
 
 - **Headwind encrypts the saved secrets** in the database: the AI and map keys, the Home Assistant and ntfy tokens, the passwords of the MQTT broker and the mail server, the feed tokens of friends and the Garmin sign-in. The key (`.secrets_key`) is adjacent to the database. Thus a copy of the database alone does not show the secrets, but a copy of the full data folder does. Headwind does not encrypt the other data in the database. The Settings pages never show a saved secret again.
 - **Headwind does not keep the Garmin password.** It keeps only the sign-in tokens from Garmin.
-- **Headwind keeps the login password as a hash** (scrypt, in `.admin_login`) and never writes it to `.env`. A new password must have a minimum of 10 characters. If an older version saved a password as plain text, Headwind changes it to a hash at the next start. Browsers that were signed in at that time stay signed in.
+- **Headwind keeps the login password as a hash** (scrypt, in `.admin_login`) and never writes it to `.env`. A new password must have a minimum of 10 characters. Headwind refuses the passwords that many people use. It compares yours with a list in the app, and sends it nowhere. If an older version saved a password as plain text, Headwind changes it to a hash at the next start.
 
 **Friends**
 
@@ -181,6 +186,9 @@ This section describes how Headwind protects your data now. The [CHANGELOG](../C
 - **The Headwind of a friend can ask yours to sync with it now** (`POST /api/nudge`), and can do nothing else with this request. The request needs an active code (not revoked, paused or pending), and Headwind ignores its body. One friend can start a maximum of 6 syncs in 10 minutes in this way. If the automatic sync is off, the request has no effect.
 - **The feed contains hashes, to show which friend has which code.** There is one hash for each code of a friend that your Headwind has. It is only for the reader of the feed, and has no meaning without the code. Until the two Headwinds recognise each other, the number of hashes shows your friend how many friends you follow. After that, they get only their own hash.
 - **You cannot change the activities of a friend** on your instance.
+- **Headwind does not open a private address that another Headwind sends**, for example in a link request. It examines the address each time that it connects. This rule does not apply to an address that you type, or if your own Headwind has a private address.
+- **A new address or token for a friend that you already have must work** before Headwind replaces the old one.
+- **The Friends page tells you if the address of a friend uses http on the internet**, because other people can then read the data on its way.
 
 **Backup tokens**
 
@@ -197,9 +205,11 @@ This section describes how Headwind protects your data now. The [CHANGELOG](../C
 - **Headwind finds shared links by a hash**, and encrypts the link itself, as it does for live tracking links. One address can open them a maximum of 60 times each minute in each web process. A search engine must not list them, and a browser must not keep a copy.
 - **Each phone has its own token**, which you can revoke. Headwind keeps only the hash. If you revoke a phone, the token of its Watch also stops.
 - **Settings → Phones marks phone tokens that were not used for 90 days**, with a button to revoke them.
-- **MQTT can use TLS**, with your own CA certificate for a self-signed broker.
+- **MQTT can use TLS**, with your own CA certificate for a self-signed broker. Use TLS if the broker is not on your own network. For the same reason, use https for an Ollama server on a different network.
+- **An address that sends more than 30 incorrect tokens in one minute must wait.** This applies to phones, friends and scripts, in each web process. A correct token always works.
+- **Paid AI requests have a daily limit.** The initial value is 300, and you can change it in **Settings → AI**. Thus a fault cannot cause a large bill.
 - **The Docker image has no shell and no package manager.** It has only Python, the app and the libraries that they load, on a distroless Debian 13 base. Thus an intruder has no tools, and a scanner finds much less to report. The entrypoint stops being root before the app starts. If it cannot give the data folder to its own user, the app runs as root, and the log tells you this.
-- **The image installs exact versions of its libraries**, with their hashes. Each push examines them for known vulnerabilities.
-- **Only the script files of Headwind can run.** The Content-Security-Policy permits scripts from the files of the server, and no inline scripts. If text gets into a page without an escape, it still cannot run as a script. Other sites cannot put the pages in a frame (`frame-ancestors 'none'`).
+- **The image installs exact versions of its libraries**, with their hashes. Each push examines them for known vulnerabilities. Each image has a list of its contents (SBOM) and a record of its build.
+- **Only the script files of Headwind can run.** The Content-Security-Policy permits scripts from the files of the server, and no inline scripts. Pages can connect and send forms only to your own server. Only pictures, such as map tiles, can come from other sites. If text gets into a page without an escape, it still cannot run as a script. Other sites cannot put the pages in a frame (`frame-ancestors 'none'`).
 
 **Known limits:** there is one login, for one person, without accounts or roles. See [Known limitations](../README.md#known-limitations-and-roadmap). To report a vulnerability, follow the [security policy](../SECURITY.md). Do not use a public issue.

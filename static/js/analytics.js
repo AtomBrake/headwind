@@ -705,13 +705,19 @@ if (PAGE.wxTempX.length) {
     });
   })();
 }
+function stormSays(row, text) {
+  var said = document.createElement('span');
+  said.style.color = 'var(--text-muted)';
+  said.textContent = text;
+  row.replaceChildren(said);
+}
 function stormPick(id, what) {
   fetch('/activities/' + id + '/weather', { method: 'POST', body: new URLSearchParams({ condition: what }) })
     .then(function(r) { return r.json(); })
     .then(function(d) {
       if (d.error) { alert('Headwind could not save this: ' + d.error); return; }
       var row = document.getElementById('storm_' + id);
-      if (row) row.innerHTML = '<span style="color:var(--text-muted);">' + (what === 'Storm' ? 'This is now a storm ride. Load the page again to update the chart.' : 'The condition is again ' + (d.condition || 'the original one') + '.') + '</span>';
+      if (row) stormSays(row, what === 'Storm' ? 'This is now a storm ride. Load the page again to update the chart.' : 'The condition is again ' + (d.condition || 'the original one') + '.');
     });
 }
 
@@ -721,6 +727,6 @@ function fogPick(id, what) {
     .then(function(d) {
       if (d.error) { alert('Headwind could not save this: ' + d.error); return; }
       var row = document.getElementById('fog_' + id);
-      if (row) row.innerHTML = '<span style="color:var(--text-muted);">' + (what === 'Fog' ? 'This is now a fog ride. Load the page again to update the chart.' : 'The condition did not change.') + '</span>';
+      if (row) stormSays(row, what === 'Fog' ? 'This is now a fog ride. Load the page again to update the chart.' : 'The condition did not change.');
     });
 }

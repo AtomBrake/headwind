@@ -104,7 +104,9 @@ def _garmin_page(db, s, rid):
 
 
 def _ai_page(db, s, rid):
-    return {'openai_models': OPENAI_MODELS, 'claude_models': CLAUDE_MODELS}
+    from services import ai_budget
+    return {'openai_models': OPENAI_MODELS, 'claude_models': CLAUDE_MODELS, 'ai_limit': ai_budget.limit(s), 'ai_used': ai_budget.used(db),
+            'ai_most': ai_budget.MOST}
 
 
 def _maps_page(db, s, rid):
@@ -120,9 +122,11 @@ def _sharing_page(db, s, rid):
 
 
 def _address_page(db, s, rid):
-    from services import credentials
-    return {'address': external_url.describe(s), 'browser_url': request.host_url.rstrip('/'), 'current_username': credentials.admin_login().username,
-            'min_password': credentials.MIN_PASSWORD}
+    from services import credentials, demo, sessions
+    login = credentials.admin_login()
+    return {'address': external_url.describe(s), 'browser_url': request.host_url.rstrip('/'), 'current_username': login.username,
+            'min_password': credentials.MIN_PASSWORD, 'must_change': credentials.must_change(), 'second_step': bool(login.totp),
+            'recovery_left': len(login.recovery), 'browsers': [] if demo.enabled() else sessions.listing(db), 'idle_days': sessions.IDLE_DAYS, 'max_days': sessions.MAX_DAYS}
 
 
 def _notifications_page(db, s, rid):
@@ -227,6 +231,13 @@ def save_ai():
     for col in ('openaiKey', 'claudeKey'):
         if form.get(col, '').strip():
             cols[col] = vault.seal(form[col].strip())
+    if form.get('aiDailyLimit', '').strip():
+        from services import ai_budget
+        try:
+            cols['aiDailyLimit'] = min(max(int(form['aiDailyLimit']), 0), ai_budget.MOST)
+        except ValueError:
+            flash('The limit must be a whole number.', 'error')
+            return _back('ai')
     db = get_db()
     if cols:
         _update(db, **cols)
@@ -832,7 +843,7 @@ def update_dismiss():
     if latest:
         update_check.dismiss(get_db(), latest)
     nxt = request.form.get('next') or ''
-    return redirect(nxt if nxt.startswith('/') and not nxt.startswith('//') else '/')
+    return redirect(nxt if nxt.startswith('/') and not nxt.startswith('//') and '\\' not in nxt else '/')
 
 
 @bp.route('/release-channel', methods=['POST'])
@@ -894,20 +905,29 @@ def calorie_adjust_history():
 def change_password():
     """Saved hashed in .admin_login only, never in .env: the environment's APP_PASSWORD stays the operator's way back in."""
     current_pw  = request.form.get('currentPassword', '')
-    from services import credentials
+    from services import credentials, security_log, sessions, signin_limit
     new_username = credentials.clean_username(request.form.get('newUsername'))
-    new_pw      = request.form.get('newPassword', '').strip()
-    confirm_pw  = request.form.get('confirmPassword', '').strip()
+    new_pw      = request.form.get('newPassword', '')            # as typed, spaces too: sign-in compares it so
+    confirm_pw  = request.form.get('confirmPassword', '')
 
+    db, who = get_db(), signin_limit.who()
+    if signin_limit.locked(db, who):
+        flash(signin_limit.MESSAGE + '.', 'error')
+        return _back('login')
     if not credentials.check_password(current_pw):
+        signin_limit.failed(db, who)
+        security_log.event('password refused', 'to change the login')
         flash('Current password is incorrect.', 'error')
         return _back('login')
 
     if new_pw and new_pw != confirm_pw:
         flash('New passwords do not match.', 'error')
         return _back('login')
-    if new_pw and len(new_pw) < credentials.MIN_PASSWORD:
-        flash(f'Choose a password of at least {credentials.MIN_PASSWORD} characters.', 'error')
+    problem = credentials.password_problem(new_pw, new_username or credentials.admin_login().username) if new_pw else None
+    if new_pw and new_pw == current_pw:
+        problem = 'The new password is the same as the current one. Choose a different one.'
+    if problem:
+        flash(problem, 'error')
         return _back('login')
 
     try:
@@ -917,9 +937,108 @@ def change_password():
         flash("Headwind could not save the new login, because it cannot write to its data folder.", 'error')
         return _back('login')
 
-    session['av'] = credentials.auth_version()   # keep THIS session; every other one is now invalid
-    flash('Login details updated.', 'success')
-    return _back('login')
+    db.execute('DELETE FROM WebSession')
+    sessions.start(db)                           # keep this browser signed in, with a new id; every other one is out
+    security_log.event('login changed', 'the password' if new_pw else 'the username', ok=True)
+    flash('Login details updated. Headwind signed out all other browsers.', 'success')
+    return signin_limit.remember(_back('login'))
+
+
+@bp.route('/sessions/end', methods=['POST'])
+def end_sessions():
+    """Sign out one other browser (id), or all of them."""
+    from services import security_log, sessions
+    db = get_db()
+    refused = sessions.reauth(db, request.form.get('password'))
+    if refused:
+        flash(refused, 'error')
+        return _back('browsers')
+    n = sessions.end_others(db, request.form.get('id', type=int))
+    security_log.event('browsers signed out', str(n), ok=True)
+    flash(f"Headwind signed out {n} browser{'s' if n != 1 else ''}.", 'success')
+    return _back('browsers')
+
+
+# ── The second step at sign-in (services/totp.py) ──
+
+def _second_step_page(secret, error=None):
+    from services import credentials, qr, totp
+    return render_template('settings/second_step.html', page=settings_pages.BY_SLUG['address'], secret=secret, error=error,
+                           qr=qr.data_url(totp.uri(secret, credentials.admin_login().username)))
+
+
+def _recovery_page():
+    """New recovery codes, saved as hashes and shown this once."""
+    from services import totp
+    codes = totp.new_recovery_codes()
+    return codes, [totp.recovery_hash(c) for c in codes]
+
+
+@bp.route('/second-step/start', methods=['POST'])
+def second_step_start():
+    from services import credentials, sessions, totp
+    refused = sessions.reauth(get_db(), request.form.get('password'))
+    if refused or credentials.admin_login().totp:
+        if refused:
+            flash(refused, 'error')
+        return _back('second-step')
+    secret = totp.new_secret()
+    session['new_second_step'] = vault.seal(secret)      # nothing is on until a code from the app proves that it has the secret
+    return _second_step_page(secret)
+
+
+@bp.route('/second-step/confirm', methods=['POST'])
+def second_step_confirm():
+    from services import credentials, security_log, sessions, totp
+    db = get_db()
+    sealed = session.get('new_second_step')
+    secret = vault.unseal(sealed) if sealed else None
+    if not secret or not sessions.fresh(db):
+        flash('That took too long. Start again.', 'error')
+        return _back('second-step')
+    step = totp.matching_step(secret, request.form.get('code'))
+    if step is None or not totp.use_once(db, f'step:{step}'):
+        return _second_step_page(secret, 'The code is not correct. Make sure that the clock of your phone is correct, and type the next code.')
+    codes, hashes = _recovery_page()
+    try:
+        credentials.set_second_step(secret, hashes)
+    except OSError:
+        log.exception('Could not save the second step')
+        flash('Headwind could not save this, because it cannot write to its data folder.', 'error')
+        return _back('second-step')
+    session.pop('new_second_step', None)
+    session['av'] = credentials.auth_version()
+    sessions.end_others(db)
+    security_log.event('second step turned on', ok=True)
+    return render_template('settings/recovery_codes.html', page=settings_pages.BY_SLUG['address'], codes=codes, first=True)
+
+
+@bp.route('/second-step/codes', methods=['POST'])
+def second_step_codes():
+    """Ten new recovery codes. The old ones stop working."""
+    from services import credentials, security_log, sessions
+    refused = sessions.reauth(get_db(), request.form.get('password'))
+    secret, _ = credentials.second_step()
+    if refused or not secret:
+        flash(refused or 'The sign-in with a code is off.', 'error')
+        return _back('second-step')
+    codes, hashes = _recovery_page()
+    credentials.set_second_step(secret, hashes)
+    security_log.event('new recovery codes', ok=True)
+    return render_template('settings/recovery_codes.html', page=settings_pages.BY_SLUG['address'], codes=codes, first=False)
+
+
+@bp.route('/second-step/off', methods=['POST'])
+def second_step_off():
+    from services import credentials, security_log, sessions
+    refused = sessions.reauth(get_db(), request.form.get('password'))
+    if refused:
+        flash(refused, 'error')
+        return _back('second-step')
+    credentials.set_second_step(None)
+    security_log.event('second step turned off', ok=True)
+    flash('Headwind now asks only for your password at sign-in.', 'success')
+    return _back('second-step')
 
 
 @bp.route('/maps', methods=['POST'])
@@ -1052,7 +1171,14 @@ def backup_export():
     if not db or not Path(db).exists():
         flash('Database file not found.', 'error')
         return _back('backup')
+    from services import security_log, sessions
     key = vault.key_path() if request.form.get('secrets') else None
+    if key:
+        refused = sessions.reauth(get_db(), request.form.get('password'))
+        if refused:
+            flash(f'Headwind did not start the backup. {refused}', 'error')
+            return _back('backup')
+        security_log.event('backup with the secrets key', ok=True)
     started = backup.start(db, _avatar_dir(), key=key, originals=bool(request.form.get('originals')))
     if not started:
         flash('Headwind is already making a backup. You can download it here when it is ready.', 'error')
@@ -1089,8 +1215,12 @@ def backup_delete():
 @bp.route('/backup/tokens', methods=['POST'])
 def backup_token_create():
     """A token for a script that fetches backups (services/backup_tokens.py), in the answer and never again."""
-    from services import backup_tokens
+    from services import backup_tokens, security_log, sessions
+    refused = sessions.reauth(get_db(), request.form.get('password'))
+    if refused:
+        return jsonify(error=refused, need_password=True), 403
     resp = jsonify(token=backup_tokens.create(get_db(), request.form.get('name')))
+    security_log.event('backup token made', ok=True)
     resp.headers['Cache-Control'] = 'no-store'
     return resp
 
@@ -1099,6 +1229,8 @@ def backup_token_create():
 def backup_token_revoke(token_id):
     from services import backup_tokens
     backup_tokens.revoke(get_db(), token_id)
+    from services import security_log
+    security_log.event('backup token revoked', ok=True)
     flash('Token revoked. A script that uses it can no longer download backups.', 'success')
     return _back('backup-tokens')
 

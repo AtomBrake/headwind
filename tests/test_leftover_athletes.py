@@ -129,7 +129,7 @@ def _leaks(html):
 # ── The sweep ────────────────────────────────────────────────────────────
 
 SKIP = {
-    '/logout',                  # ends the session the rest of the sweep needs
+    '/logout',                  # only goes to the dashboard: the button posts
 }
 # The main pages again, with ?rider= and ?who= naming the leftover, a friend, or everyone
 WITH_ARGS = [f'{p}?{q}' for p in ('/dashboard', '/activities', '/heatmap', '/heatmap/data', '/segments', '/goals', '/challenges', '/records',

@@ -288,7 +288,7 @@ document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && _p
     withLayer = L.layerGroup();
     withTracks.forEach(function (w) {
       L.polyline(w.coords, { color: cssVar(w.colour), weight: 4, opacity: 0.95, dashArray: '1 8', lineCap: 'round', interactive: true })
-        .bindTooltip(w.name, { sticky: true }).addTo(withLayer);
+        .bindTooltip(HWMap.label(w.name), { sticky: true }).addTo(withLayer);
     });
   }
   L.circleMarker(coords[0], {
