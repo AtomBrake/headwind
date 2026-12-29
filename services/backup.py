@@ -270,8 +270,9 @@ def apply(live_db, staged_db, assets, avatar_dest):
             os.makedirs(dest, exist_ok=True)
             for name in os.listdir(src_dir):
                 shutil.copy2(os.path.join(src_dir, name), os.path.join(dest, name))
-    from services import backup_tokens
+    from services import backup_tokens, sessions
     backup_tokens.carry_over(live_db, staged_db)
+    sessions.carry_over(live_db, staged_db)
     src = sqlite3.connect(f'file:{staged_db}?mode=ro', uri=True)
     dst = sqlite3.connect(live_db, timeout=60)
     try:

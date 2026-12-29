@@ -147,6 +147,7 @@
             <span>
               {% if f.riderId %}<a href="{{ url_for('dashboard.activities_page', rider=f.riderId) }}" title="{{ f.name }}'s activities">{{ f.name }}</a>{% else %}{{ f.name }}{% endif %}
               <span class="fr-url muted"><code>{{ f.url }}</code></span>
+              {% if f.readable %}<span class="hint">This address uses http, so other people on the internet can read what the two Headwinds send. Ask {{ f.name }} for an https address.</span>{% endif %}
             </span>
           </div>
         </td>

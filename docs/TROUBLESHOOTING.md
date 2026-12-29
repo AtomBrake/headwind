@@ -4,8 +4,10 @@
 
 | Problem | Solution |
 |---|---|
-| **You cannot sign in, or you forgot the password** | If you still use the generated password, run `docker logs headwind 2>&1 \| grep -A3 "generated one"`. If not, Headwind has only a hash of the password. Set a new `APP_PASSWORD` in `.env`, with a value that Headwind did not have before, and recreate the container. Sign in with the new password. You can then set a different password under **Settings → Address and login**. After 8 incorrect tries from one address, or 30 from all addresses, sign-in stops for 5 minutes. |
-| **"Too many attempts"** | The login locks for some minutes after 8 failures. Wait, or restart the container. |
+| **You cannot sign in, or you forgot the password** | If you still use the generated password, run `docker logs headwind 2>&1 \| grep -A3 "generated one"`. If not, Headwind has only a hash of the password. Set a new `APP_PASSWORD` in `.env`, with a value that Headwind did not have before, and recreate the container. Sign in with the new password. You can then set a different password under **Settings → Address and login**. This also turns off the sign-in with a code. After 8 incorrect tries from one address, or 30 from all addresses, sign-in stops for 5 minutes. |
+| **"Too many attempts"** | The login locks for 5 minutes after 8 failures from one address. If many failures came from different addresses, use a browser that you signed in with before, because it can still sign in. If not, wait 5 minutes. |
+| **You do not have the phone with your authenticator app** | At the sign-in, type one of your recovery codes. If you do not have these codes, set a new `APP_PASSWORD` in `.env`, as for a forgotten password. |
+| **Headwind asks you to sign in again after an update** | One update changed how Headwind keeps a sign-in, so each browser must sign in again one time. The phone apps stay connected. |
 | **Port 5001 is in use** | Change the left side of `ports` in `docker-compose.yml`, for example to `"5002:5001"`. Change `APP_URL` to agree. Do not use 5060, 5061, 6000 or 6665–6669, because browsers do not open them. |
 | **Garmin asks you to sign in again after each restart** | The `garmin_tokens` folder must be a persistent volume. Make sure that it is mounted and that the container can write to it. |
 | **Garmin sync finds nothing** | Make sure that activity sync is on in Settings → Garmin. Make sure that the account is the one that you connected. The next sync tries failed rides again. |

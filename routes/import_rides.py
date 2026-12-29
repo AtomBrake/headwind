@@ -528,7 +528,8 @@ def api_upload_ride():
     expected = os.environ.get('RIDE_UPLOAD_TOKEN', '')
     given = request.headers.get('X-Upload-Token', '')
     if not expected or not hmac.compare_digest(expected.encode(), given.encode()):
-        return {'status': 'error', 'error': 'unauthorised'}, 401
+        from services import token_limit
+        return token_limit.wrong('upload') or ({'status': 'error', 'error': 'unauthorised'}, 401)
     f = request.files.get('file')
     name = (request.form.get('rider') or '').strip()
     if not f or not f.filename:

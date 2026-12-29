@@ -148,32 +148,23 @@ def test_auth_version_changes_with_password(creds):
 
 def test_auth_version_is_no_quick_hash_of_the_password(creds):
     """It goes in the session cookie, which its holder can read."""
-    creds.setenv('APP_PASSWORD', 'compose-pw-1')
-    assert credentials.auth_version() != credentials._old_av('admin', 'compose-pw-1')
-    credentials.save_login(None, 'other-pw-22')
-    assert credentials.auth_version() != credentials._old_av('admin', 'other-pw-22')
+    import hashlib
+    for save in (False, True):
+        creds.setenv('APP_PASSWORD', 'compose-pw-1')
+        if save:
+            credentials.save_login(None, 'compose-pw-1')
+        for quick in (hashlib.sha256(b'admin\0compose-pw-1'), hashlib.sha256(b'compose-pw-1')):
+            assert not quick.hexdigest().startswith(credentials.auth_version()[:16])
 
 
-def test_plain_password_from_before_is_hashed_and_its_sessions_stay_signed_in(creds, tmp_path):
+def test_plain_password_from_before_is_hashed(creds, tmp_path):
     creds.setenv('APP_PASSWORD', 'compose-pw-1')
     (tmp_path / '.admin_login').write_text(json.dumps({'username': 'rob', 'password': 'typed-in-settings',
                                                        'env_sig': credentials._env_sig()}), encoding='utf-8')
-    before = credentials._old_av('rob', 'typed-in-settings')     # what sessions signed in then carry
     assert credentials.check('rob', 'typed-in-settings')
     d = _login_file(tmp_path)
     assert 'password' not in d and d['password_hash'].startswith('scrypt:') and d['username'] == 'rob'
-    assert 'typed-in-settings' not in (tmp_path / '.admin_login').read_text(encoding='utf-8') and before not in json.dumps(d)
-    assert credentials.signed_in_before_hashing(before)
-    assert not credentials.signed_in_before_hashing(credentials._old_av('rob', 'an-older-password'))
-    assert not credentials.signed_in_before_hashing(None)
-    credentials.save_login(None, 'changed-again-1')               # a change still signs those sessions out
-    assert 'old_av' not in _login_file(tmp_path) and not credentials.signed_in_before_hashing(before)
-
-
-def test_sessions_under_the_environment_password_stay_signed_in(creds):
-    creds.setenv('APP_USERNAME', 'rob'); creds.setenv('APP_PASSWORD', 'compose-pw-1')
-    assert credentials.signed_in_before_hashing(credentials._old_av('rob', 'compose-pw-1'))
-    assert not credentials.signed_in_before_hashing(credentials._old_av('rob', 'compose-pw-0'))
+    assert 'typed-in-settings' not in (tmp_path / '.admin_login').read_text(encoding='utf-8')
 
 
 def test_generated_password_kept_in_memory_when_it_cant_be_saved(creds):
@@ -299,7 +290,7 @@ def test_settings_password_change_writes_no_env_file(app_client):
     assert _flashes(c) == ['Current password is incorrect.']
     c.post('/settings/password', data={'currentPassword': pw, 'newUsername': 'rob',
                                        'newPassword': 'a-long-password', 'confirmPassword': 'a-long-password'})
-    assert _flashes(c) == ['Login details updated.'] and credentials.check('rob', 'a-long-password')
+    assert _flashes(c) == ['Login details updated. Headwind signed out all other browsers.'] and credentials.check('rob', 'a-long-password')
     assert env.read_text(encoding='utf-8') == 'SECRET_KEY=x\n' and 'APP_PASSWORD' not in os.environ
     assert c.get('/settings/address').status_code == 200          # this session stays signed in
     assert 'minlength="10"' in c.get('/settings/address').get_data(as_text=True)
@@ -309,7 +300,7 @@ def test_setup_wizard_offers_an_own_password_only_while_the_generated_one_is_in_
     a, c, env = app_client
     pw = credentials.generated_password()
     page = c.get('/setup').get_data(as_text=True)
-    assert 'name="newPassword" minlength="10"' in page
+    assert 'name="newPassword" required minlength="10"' in page
     r = c.post('/setup', data={'riders[]': 'Alex', 'newPassword': 'too-short', 'confirmPassword': 'too-short'})
     assert 'at least 10 characters' in r.get_data(as_text=True) and credentials.check('admin', pw)
     with a.app_context():
@@ -318,21 +309,6 @@ def test_setup_wizard_offers_an_own_password_only_while_the_generated_one_is_in_
     assert r.headers['Location'].endswith('/setup?step=2')
     assert credentials.check('alex', 'my-own-password') and not credentials.admin_login().generated
     assert c.get('/setup?step=2').status_code == 200        # still signed in
-
-
-def test_old_sessions_survive_the_upgrade(app_client, tmp_path):
-    a, c, env = app_client
-    _with_rider(a)
-    login = tmp_path / '.admin_login'
-    login.write_text(json.dumps({'username': 'admin', 'password': 'typed-in-settings', 'env_sig': credentials._env_sig()}), encoding='utf-8')
-    with c.session_transaction() as s:
-        s['av'] = credentials._old_av('admin', 'typed-in-settings')
-    assert c.get('/settings/address').status_code == 200
-    with c.session_transaction() as s:
-        assert s['av'] == credentials.auth_version()
-    with c.session_transaction() as s:
-        s['av'] = credentials._old_av('admin', 'an-older-password')   # from before an earlier change: signed out
-    assert c.get('/settings/address').status_code == 302
 
 
 # ---------- restore ----------

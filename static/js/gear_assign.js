@@ -48,7 +48,7 @@
       if (selected.has(key)) cls.push('sel'); else if (inRange(key)) cls.push('inrange');
       if (key === G.today) cls.push('today');
       let stripes = '';
-      if (info) { const total = info.n; stripes = '<div class="stripes">' + Object.entries(info.bikes).map(([b, c]) => `<i style="flex:${c};background:${colourOf[b] || 'var(--c-grey)'}" title="${(nameOf[b] || 'bike')}"></i>`).join('') + (info.unassigned ? `<i style="flex:${info.unassigned}"></i>` : '') + '</div>'; }
+      if (info) { const total = info.n; stripes = '<div class="stripes">' + Object.entries(info.bikes).map(([b, c]) => `<i style="flex:${c};background:${colourOf[b] || 'var(--c-grey)'}" title="${esc(nameOf[b] || 'bike')}"></i>`).join('') + (info.unassigned ? `<i style="flex:${info.unassigned}"></i>` : '') + '</div>'; }
       h += `<div class="${cls.join(' ')}" data-d="${key}"><span class="n">${d}</span>${info ? `<span class="c">${info.n}</span>` : ''}${stripes}</div>`;
     }
     $('calGrid').innerHTML = h;

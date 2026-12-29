@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### TL;DR
+- **After this update, sign in again one time in each browser.** The phone apps stay connected. Make a backup before the update.
+- **Security: many improvements** after a check of Headwind against the OWASP ASVS standard. Please update soon if your Headwind is on the internet.
+- **New: the Watch records its altimeter beside the altitude from GPS,** and the page of the activity compares them. **Update the server before the apps.**
+
 ### Added
 - **The Watch records its altitude in more than one way,** so that you can compare them. On outdoor activities except swims, it records the altitude from its altimeter and the air pressure, beside the altitude from GPS.
   - The page of the activity has a new **Altitude** card. It has a chart, and a table with the climb, the loss, and the lowest and highest point of each one. It also has the height of the ground, if Headwind compared the activity with the map.
@@ -12,7 +17,23 @@
   - The Watch asks for permission for **Motion & Fitness** when you start.
 - **Running data from the Watch.** On outdoor runs, the Watch now also records your power, stride length, ground contact time and vertical oscillation. The page of the activity and the iPhone and Android apps show them. The Watch asks for permission for the new data when you start.
   - `GET /api/v1/activities/<id>` has the new field `running_form` (API 39).
-- **Update the server before the apps.**
+- **Sign-in with a code.** After your password, Headwind can also ask for a code from an authenticator app. Turn it on under **Settings → Address and login**. You also get 10 recovery codes.
+- **A list of the browsers that are signed in**, on the same page. You can sign out one browser, or all the others.
+- **A daily limit on paid AI requests**, under **Settings → AI**. The initial value is 300 requests, and 0 means no limit. It does not apply to Ollama.
+- **Security events in the log**: sign-ins, refused sign-ins, and the phones, tokens and friend codes that you make or revoke.
+- **A note on the Friends page** if the address of a friend uses http on the internet.
+- **[Security design](docs/SECURITY-DESIGN.md)**, a new page for people who change the code. Each Docker image now also has a list of its contents (SBOM).
+
+### Security
+- **The server now ends a sign-in** when you sign out, 30 days after the last use, and 90 days after the sign-in.
+- **The generated password is only for the first sign-in.** The setup wizard now asks for your own password. If you still use the generated password, Headwind asks you to replace it.
+- **Headwind refuses a new password that many people use.** Your current password continues to work.
+- **Headwind asks for your password again** before it pairs a phone, makes a backup token, puts the secrets key in a backup, or changes the sign-in with a code.
+- **Too many incorrect sign-ins by other people cannot keep you out**, if your browser signed in before.
+- **Stricter rules for cookies, browser caches and requests from other sites.** Through HTTPS, the login cookie is always protected, also without `SESSION_COOKIE_SECURE`.
+- **Stricter checks of the data that other Headwinds send**: names on maps, the values of activities, and addresses.
+- **An address that sends many incorrect tokens must wait** for one minute.
+- **`docker-compose.yml` has the option `no-new-privileges`.** Your own file does not change. You can add the two lines to it.
 
 ### Changed
 - **The top speed of a recording from the apps is more accurate.** The iPhone, Apple Watch and Android apps now write the speed from GPS in the file. Before, Headwind calculated it from the positions, and it was a few percent too low. This applies to new recordings.

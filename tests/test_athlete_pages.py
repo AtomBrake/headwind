@@ -120,7 +120,8 @@ def test_the_setup_wizard_makes_one_athlete(tmp_path, monkeypatch, env):
         s['av'] = av
     page = c.get('/setup').get_data(as_text=True)
     assert 'One person per Headwind' in page and 'Add another athlete' not in page and 'extraRiders' not in page
-    assert c.post('/setup', data={'riders[]': ['Alex', 'Sneaky Second']}).headers['Location'] == '/setup?step=2'
+    assert c.post('/setup', data={'riders[]': ['Alex', 'Sneaky Second'], 'newPassword': 'my-own-password',
+                                   'confirmPassword': 'my-own-password'}).headers['Location'] == '/setup?step=2'
     with app.app_context():
         assert [tuple(r) for r in database.get_db().execute('SELECT name, isDefault FROM Rider')] == [('Alex', 1)]
     logs.setup()

@@ -421,7 +421,7 @@ function rpLines(keep) {
   });
   keep.forEach(function (s) {
     if (!rp.layers[s.id]) {
-      var line = L.polyline(s.line || [s.start, s.end], rpStyle(s)).bindTooltip(s.name, { sticky: true });
+      var line = L.polyline(s.line || [s.start, s.end], rpStyle(s)).bindTooltip(HWMap.label(s.name), { sticky: true });
       line.on('click', function () { rpToggle(s.id); });
       line.on('mouseover', function () { rpLight(s.id); });
       line.on('mouseout', function () { rpLight(null); });
