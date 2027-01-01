@@ -4,7 +4,8 @@ import logging
 from flask import Blueprint, Response, abort, jsonify, redirect, render_template, request, url_for
 
 from database import get_db, query_db
-from services import features, jobs, nudge, segment_file, segment_race, segment_sources, whose
+from services import (features, jobs, nudge, segment_compare, segment_deleted, segment_file, segment_no_efforts, segment_race, segment_sources,
+                      whose)
 from services.segments import (scan_all_activities, scan_activity_against_segments, _refresh_prs,
                                clean_polyline, lap_numbers, recover_polyline, seg_sport, valid_coord, MIN_SEGMENT_M)
 from services.sports import (CLASS_ICONS, CLASS_LABELS, SEGMENT_FAMILIES, SEGMENT_FAMILY_ICONS, SEGMENT_FAMILY_LABELS, SEGMENT_FAMILY_SPORTS,
@@ -417,25 +418,53 @@ def detail(sid):
     theirs = [f[1] for f in held['friends']]
     privacy = {'private': bool(seg['private']), 'sent_to': names(_sent_to(db)), 'theirs': names(theirs), 'n_theirs': len(theirs),
                'races': names([r['name'] for r in races]), 'raceable': features.on('challenges')} if mine else None
-    return render_template('segment.html', seg=seg, efforts=efforts, map_data=map_data, held=held, mine=mine, privacy=privacy,
+    matching = scanning(db, sid)
+    why_none = segment_no_efforts.reason(db, seg) if not efforts and not only and not matching else None
+    return render_template('segment.html', seg=seg, why_none=why_none, efforts=efforts, map_data=map_data, held=held, mine=mine, privacy=privacy,
                            merges=segment_sources.mergeable(db, seg),
                            trend=trend, trend_rolling=trend_rolling, family=family, family_label=SEGMENT_FAMILY_LABELS[family],
                            stats=stats, diff_label=diff_label, rate=rate_style(group=family), laps=lap_numbers(efforts),
                            families=[(f, SEGMENT_FAMILY_ICONS[f], SEGMENT_FAMILY_LABELS[f]) for f in SEGMENT_FAMILIES if f != family],
                            only=only, only_links=_only_links('segments.detail', only, class_counts, sid=sid) if family == 'ride' else [],
-                           diff_colour=diff_colour, sub_segs=sub_segs, matching=scanning(db, sid), races=races,
+                           diff_colour=diff_colour, sub_segs=sub_segs, matching=matching, races=races,
                            can_race=can_race, race_draft=race_draft)
+
+
+def load_effort(db, sid, eid):
+    """(segment row, services/segment_compare.compare's page of effort eid, with the one in ?with= or the usual one), or (None, None) when
+    there is no such segment, or no such effort on it of an athlete who is shown here. For the web page and the phone's
+    (api_v1.segment_effort)."""
+    seg, map_data = load_segment(db, sid)
+    if not seg:
+        return None, None
+    other = request.args.get('with') or None
+    if other and not (other.isascii() and other.isdigit() and len(other) < 16):
+        return None, None
+    efforts = segment_efforts(seg, seg_sport(seg), None)[0]
+    page = segment_compare.compare(db, seg, map_data['shape'], efforts, eid, int(other) if other else None, whose.rider_id())
+    return (seg, page) if page else (None, None)
+
+
+@bp.route('/segments/<int:sid>/efforts/<int:eid>')
+def effort(sid, eid):
+    """One effort: where the athlete stopped, and where they were ahead of or behind another effort (?with=)."""
+    seg, page = load_effort(get_db(), sid, eid)
+    if not page:
+        abort(404)
+    return render_template('segment_effort.html', seg=seg, p=page, rate=page['segment']['rate'])
 
 
 @bp.route('/segments/<int:sid>/delete', methods=['POST'])
 def delete(sid):
     db = get_db()
-    fam = db.execute("SELECT COALESCE(sport, 'ride') FROM Segment WHERE id=?", [sid]).fetchone()
+    seg = db.execute('SELECT * FROM Segment WHERE id=?', [sid]).fetchone()
+    if seg:
+        segment_deleted.note(db, seg)                                     # an import of the Strava export asks before it comes back
     db.execute('DELETE FROM SegmentSource WHERE segmentId=?', [sid])      # a friend who still sends it brings it back at their next sync
     db.execute('DELETE FROM SegmentEffort WHERE segmentId=?', [sid])
     db.execute('DELETE FROM Segment WHERE id=?', [sid])
     db.commit()
-    return redirect(url_for('segments.index', sport=fam[0] if fam else None))
+    return redirect(url_for('segments.index', sport=seg_sport(seg) if seg else None))
 
 
 @bp.route('/segments/<int:sid>/sport', methods=['POST'])
@@ -453,6 +482,24 @@ def set_sport(sid):
         db.commit()
         queue_scan(db, [sid])                            # clears its efforts, matches the new family's activities, picks PRs
     return redirect(url_for('segments.detail', sid=sid))
+
+
+@bp.route('/segments/<int:sid>/reverse', methods=['POST'])
+def make_reverse(sid):
+    """Make one of our own segments the other way too (services/segment_no_efforts.make_reverse), from the page of one that activities only go
+    along from finish to start. To the new one's page."""
+    db = get_db()
+    seg = db.execute('SELECT * FROM Segment WHERE id=?', [sid]).fetchone()
+    if not seg or not segment_sources.ours(seg):
+        abort(400)
+    here = segment_no_efforts.reverse_of(db, seg)
+    new = here or segment_no_efforts.make_reverse(db, seg)
+    if not new:
+        abort(400)
+    db.commit()
+    if not here:
+        queue_scan(db, [new])
+    return redirect(url_for('segments.detail', sid=new))
 
 
 @bp.route('/segments/<int:sid>/private', methods=['POST'])

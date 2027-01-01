@@ -34,6 +34,9 @@ struct PingInfo: Codable, Equatable {
     /// GET /api/v1/segments/<id> is there (api 6), for the segment screen; an older server's segment opens on the web.
     var hasSegmentScreen: Bool { (api ?? 0) >= 6 && isOn(.segments) }
 
+    /// GET /api/v1/segments/<id>/efforts/<effort> is there (api 40): an effort opens its own screen, and not its activity.
+    var hasEffortScreen: Bool { (api ?? 0) >= 40 && isOn(.segments) }
+
     /// GET /api/v1/activities/<id>/matched is there (api 8), for an activity's Same route card.
     var hasSameRoute: Bool { (api ?? 0) >= 8 }
 
@@ -608,6 +611,91 @@ struct SegmentPage: Decodable {
     var leaderboard: [Effort] {
         var seen = Set<String>()
         return efforts.filter { seen.insert($0.rider ?? "").inserted }
+    }
+}
+
+/// GET /api/v1/segments/<id>/efforts/<effort> (api 40): one effort on a segment, and the one that it is compared with. Each list has one value
+/// for each place of gridM (metres along the segment, whose points are line), or nil where a recording has nothing.
+struct SegmentEffortPage: Decodable {
+    var segment: Info
+    var line: [[Double]]?
+    var gridM: [Double]
+    /// This effort, then the other one, if there is one.
+    var efforts: [Effort]
+    /// Seconds that this effort is ahead of the other one. Less than 0: behind.
+    var aheadS: [Double?]?
+    var gained: Section?
+    var lost: Section?
+    var summary: String?
+    var notes: [String]?
+    var choices: [Choice]?
+
+    struct Info: Decodable {
+        var id: Int
+        var name: String
+        var rate: String?
+    }
+
+    struct Section: Decodable {
+        var fromM: Double
+        var toM: Double
+        var secs: Double
+    }
+
+    struct Choice: Decodable, Identifiable {
+        var id: Int
+        var group: String
+        var label: String
+    }
+
+    struct Stop: Decodable {
+        var secs: Double
+        var fromS: Double
+        var atM: Double?
+        var point: [Double]?
+    }
+
+    struct Effort: Decodable, Identifiable {
+        var id: Int
+        var activityId: String
+        var activityName: String?
+        var sport: String?
+        var date: String?
+        var rider: String?
+        var own: Bool?
+        /// What tells the two apart: "You" and "Sam", or the two dates.
+        var label: String
+        var elapsedS: Double
+        var approx: Bool?
+        var pr: Bool?
+        var stops: [Stop]
+        /// nil when the server cannot find the track.
+        var stoppedS: Double?
+        var withoutStopsS: Double?
+        var avgSpeedMps: Double?
+        var avgHr: Double?
+        var avgPowerW: Double?
+        /// Seconds since the start of the effort at each place.
+        var secs: [Double?]?
+        var speed: [Double?]?
+        var hr: [Double?]?
+        var power: [Double?]?
+
+        /// The last place that the athlete had got to after t seconds; nil in a part that the recording does not have.
+        func place(after t: Double) -> Int? {
+            guard let secs, let j = secs.lastIndex(where: { $0.map { $0 <= t } ?? false }), let at = secs[j] else { return nil }
+            return j + 1 < secs.count && secs[j + 1] == nil && t - at > 5 ? nil : j
+        }
+    }
+
+    /// The groups of the choices, in their sequence.
+    var groups: [String] {
+        (choices ?? []).reduce(into: []) { if $0.last != $1.group { $0.append($1.group) } }
+    }
+
+    /// The place nearest to a distance along the segment.
+    func place(at metres: Double) -> Int? {
+        gridM.indices.min { abs(gridM[$0] - metres) < abs(gridM[$1] - metres) }
     }
 }
 

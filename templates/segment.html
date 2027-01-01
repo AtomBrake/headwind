@@ -264,7 +264,10 @@
 {% set all_riders = efforts | map(attribute='rider_id') | unique | list %}
 <div class="card" style="padding:0; overflow:hidden;">
   <div style="padding:1rem 1.25rem; border-bottom:1px solid var(--border-strong); display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap;">
-    <div class="card-title" style="margin:0;">All Efforts</div>
+    <div>
+      <div class="card-title" style="margin:0;">All Efforts</div>
+      <p class="hint m-0">Select a time to see where the athlete stopped, and to compare it with another effort.</p>
+    </div>
     <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
       {% if all_riders | length > 1 %}
       <select id="riderFilter" data-change="filterEfforts()" style="background-color:var(--field-bg); color:var(--text); border:1px solid var(--border-strong); border-radius:6px; padding:0.3rem 0.6rem; font-size:0.875rem; cursor:pointer;">
@@ -323,7 +326,7 @@
         </td>
         <td class="num" data-sort="{{ e.elapsedSecs }}" style="font-weight:600;
                    color:{% if e.isPR %}var(--accent){% else %}var(--text){% endif %};">
-          {% if e.approx %}<span title="Close match: you rode this, but not exactly through the start and end markers. Thus the time is an estimate" style="color:var(--text-muted); font-weight:400;">≈</span> {% endif %}{{ e.elapsedSecs | fmt_duration }}
+          {% if e.approx %}<span title="Close match: you rode this, but not exactly through the start and end markers. Thus the time is an estimate" style="color:var(--text-muted); font-weight:400;">≈</span> {% endif %}<a href="{{ url_for('segments.effort', sid=seg.id, eid=e.id) }}" title="See the stops, and compare it with another effort">{{ e.elapsedSecs | fmt_duration }}</a>
           {% if e.pausedSecs %}<div class="effort-paused" title="The athlete stopped during the segment. The time includes the stop" style="color:var(--text-muted); font-size:0.75rem; font-weight:400; white-space:nowrap;">{{ e.pausedSecs | fmt_duration }} paused</div>{% endif %}
         </td>
         <td class="num" data-sort="{% if e.avgSpeedMps %}{{ e.avgSpeedMps if rate == 'speed' else (1 / e.avgSpeedMps) }}{% endif %}" style="color:var(--text-muted);">
@@ -342,7 +345,29 @@
 </div>
 {% else %}
 <div class="card" style="text-align:center; padding:2rem; color:var(--text-muted);">
-  {% if matching %}No efforts found yet.{% elif only %}No {{ 'e-bike' if only == 'ebike' else 'bike' }} efforts on this segment yet.{% else %}No efforts yet. You can scan the activities again from the Segments page.{% endif %}
+  {% if matching %}No efforts found yet.{% elif only %}No {{ 'e-bike' if only == 'ebike' else 'bike' }} efforts on this segment yet.{% elif why_none and (why_none.other_way or why_none.other_sports) %}
+  <!-- Activities do go along it, but not as its efforts (services/segment_no_efforts.py) -->
+  <p style="margin:0 0 0.8rem;"><b>No efforts yet.</b> An effort goes from the start to the finish, in the sport of the segment ({{ family_label }}).</p>
+  {% if why_none.other_way %}
+  <p style="margin:0 0 0.5rem;">{{ why_none.other_way }} went along it from the finish to the start.</p>
+  {% if why_none.reverse_id %}
+  <p style="margin:0 0 1rem;"><a href="{{ url_for('segments.detail', sid=why_none.reverse_id) }}">Open the segment in the other direction</a></p>
+  {% elif mine %}
+  <form method="POST" action="{{ url_for('segments.make_reverse', sid=seg.id) }}" style="margin:0 0 1rem;">
+    <button class="btn btn-secondary">Make a segment in the other direction</button>
+  </form>
+  {% endif %}
+  {% endif %}
+  {% for f, text in why_none.other_sports %}
+  <p style="margin:0 0 0.5rem;">{{ text }} went along it from the start to the finish.</p>
+  {% if mine %}
+  <form method="POST" action="{{ url_for('segments.set_sport', sid=seg.id) }}" style="margin:0 0 1rem;">
+    <input type="hidden" name="sport" value="{{ f }}">
+    <button class="btn btn-secondary">Change the sport to {{ families | selectattr(0, 'equalto', f) | map(attribute=2) | first }}</button>
+  </form>
+  {% endif %}
+  {% endfor %}
+  {% else %}No efforts yet. You can scan the activities again from the Segments page.{% endif %}
 </div>
 {% endif %}
 

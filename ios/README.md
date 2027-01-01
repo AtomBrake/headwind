@@ -44,7 +44,7 @@ Each activity has:
 - Its map. A Zwift ride shows on its Zwift world, and its Zwift route is with the figures.
 - Stats, the Commute switch and charts.
 - The other times on the same route: the rank, a comparison with the last few, and a chart. Each one opens its activity.
-- Segments, with the time, PR, lap, trend and the times of other persons that day. Tap a segment for its screen: its line, numbers, difficulty, your times through the years, the leaderboard and your efforts. If an athlete stopped during an effort, the paused time is below its time. Each effort opens its activity. A ride segment has All / Bike / E-bike.
+- Segments, with the time, PR, lap, trend and the times of other persons that day. Tap a segment for its screen: its line, numbers, difficulty, your times through the years, the leaderboard and your efforts. If an athlete stopped during an effort, the paused time is below its time. Each effort opens its own screen: the stops, a second effort to compare it with, the gap between the two along the segment, and speed or pace, heart rate and power (server API 40; with an older server, the effort opens its activity). A ride segment has All / Bike / E-bike.
 - Photos and videos: add, delete, reorder, caption, and pins on the map that you can place by hand.
 - The photos of a friend on their activity, only to look at. The app gets them from their Headwind each time, and never keeps them.
 - What to check: an activity that looks wrong, a climb against the map, an uplift day with its lifts to select, or a sport that is not sure. The map and the charts highlight the location. If the clock was wrong, you can set the date.
@@ -55,7 +55,7 @@ Each activity has:
 
 There is also a list of all activities with something to check, by kind, and a gallery of all your photos and videos, by month, with filters for the sport, the year, and photos or videos only (`GalleryView`). It needs `api` 31 on the server. The activity of a friend is read-only.
 
-Endpoints: `GET /api/v1/activities` (`?rider=`, `?gear=`, `?with=`, `?world=`), `/friends`, `/activities/<id>`, `/photos/<name>`, `/zwift/<slug>.png`, `/activities/<id>/photos…`, `/activities/<id>/commute`, `/activities/<id>/matched`, `/activities/<id>/findings/<kind>/<answer>`, `/activities/<id>/changes/<change>/undo`, `/activities/<id>/crop`, `/activities/<id>/analysis`, `/findings`, `/gallery`, `/segments/<id>`, `/shares/activity/<id>`
+Endpoints: `GET /api/v1/activities` (`?rider=`, `?gear=`, `?with=`, `?world=`), `/friends`, `/activities/<id>`, `/photos/<name>`, `/zwift/<slug>.png`, `/activities/<id>/photos…`, `/activities/<id>/commute`, `/activities/<id>/matched`, `/activities/<id>/findings/<kind>/<answer>`, `/activities/<id>/changes/<change>/undo`, `/activities/<id>/crop`, `/activities/<id>/analysis`, `/findings`, `/gallery`, `/segments/<id>`, `/segments/<id>/efforts/<effort>` (`?with=`), `/shares/activity/<id>`
 
 ### Overview
 Overview shows:
@@ -214,7 +214,12 @@ Swipe between these pages:
 
 A session with only a time (an indoor ride, an indoor run, a pool swim, strength) has only the first two pages.
 
-**Lock.** The button turns off the touch screen, so that rain, a sleeve or an accidental tap does nothing. The app then shows the figures, or the step of a planned workout. The recording continues. To unlock the screen, hold the Digital Crown. This is the Water Lock of watchOS (`WorkoutManager.lockScreen`), which an app can start but not stop. The two swims start with it on.
+**Lock.** The button makes the app ignore touches, so that rain, a sleeve or an accidental tap does nothing to the recording. The app then shows the figures, or the step of a planned workout.
+
+- Turn the Digital Crown to change the page: the figures, the step of a planned workout, and the map. It does not go to the controls, and it does not zoom the map until you unlock the screen.
+- To unlock, tap the screen, then hold the lock for one second.
+- This is a lock of the app (`LockCover` in `HeadwindWatchApp.swift`). Water Lock of watchOS also stops the Digital Crown, as a test on a real Watch showed. The app cannot stop the gestures of watchOS: a swipe can still open Notification Center, and the buttons still work. The recording continues.
+- The two swims use Water Lock (`WorkoutManager.lockScreen`), and start with it on. An app can start it but not stop it: to unlock, hold the Digital Crown. In other sports, you can start it from Control Center.
 
 **The camera.** The page moves the camera to each fix itself. It keeps the zoom that you set with the Digital Crown, and turns the map to the direction of travel from GPS. It does not use the follow mode of MapKit, because that mode sets the zoom back each time that it starts. It does not use the compass, because the compass points where the wrist points, and would have to run continuously.
 
@@ -609,7 +614,7 @@ The UI tests of the **HeadwindWatch** scheme use a Watch simulator:
 - They record a ride and a run, and examine the map page of each one. Only the ride test turns the crown to zoom the map, and puts the app in the background and opens it again.
 - They record a strength session, which has no map page.
 - They do a planned ride, and a strength workout set by set.
-- They lock the screen during a recording. Look at the picture of the locked screen, because the test cannot examine the lock.
+- They lock the screen during a recording, make sure that a swipe does nothing, turn the crown to go to the map and back, and unlock the screen.
 - With `TEST_RUNNER_HW_SERVER` and `TEST_RUNNER_HW_TOKEN`, the Watch uploads one ride itself. A debug build gets the pairing from `HW_WATCH_SERVER` and `HW_WATCH_TOKEN`, and then does not use its link to the phone. `HW_WATCH_GRACE` decreases the 45 seconds that the Watch gives the phone first.
 
 Before you start the tests, give the Watch a location that moves. The map tests fail if the route stops before they are complete. This route has 20 laps and continues for approximately 58 minutes. It has turns, so that the map has a track to draw:

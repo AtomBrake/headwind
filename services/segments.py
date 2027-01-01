@@ -287,22 +287,31 @@ def _moving_secs(latlng, times, i0, i1):
     return moving
 
 
-def paused_secs(latlng, times, i0, i1, fam='ride'):
-    """Seconds an effort stood still between points i0 and i1 of its track: its stops of PAUSE_MIN_S or more in a row at under the family's
-    PAUSED_MPS, for the segment page to show beside a time that has them in it. Shorter ones aren't counted: GPS on a slow, twisty trail gives
-    many points of a second or two that look still (28 s of them on a 143 s descent of a real export, with no stop)."""
+def stops(latlng, times, i0, i1, fam='ride', skip=()):
+    """The stops of an effort between points i0 and i1 of its track, [(seconds, first point, last point)]: PAUSE_MIN_S or more in a row at under
+    the family's PAUSED_MPS. Shorter ones aren't stops: GPS on a slow, twisty trail gives many points of a second or two that look still (28 s of
+    them on a 143 s descent of a real export, with no stop). skip: points whose step to the next one says nothing (services/segment_compare)."""
     floor = PAUSED_MPS.get(fam, MOVING_MPS)
-    paused = run = 0
+    out, run, first = [], 0, i0
     for j in range(i0, i1):
         dt = times[j + 1] - times[j]
         if dt <= 0:
             continue
-        if _fast_m(latlng[j][0], latlng[j][1], latlng[j + 1][0], latlng[j + 1][1]) / dt < floor:
+        if j not in skip and _fast_m(latlng[j][0], latlng[j][1], latlng[j + 1][0], latlng[j + 1][1]) / dt < floor:
+            first = j if not run else first
             run += dt
+            last = j + 1
             continue
-        paused += run if run >= PAUSE_MIN_S else 0
+        if run >= PAUSE_MIN_S:
+            out.append((run, first, last))
         run = 0
-    return int(paused + (run if run >= PAUSE_MIN_S else 0))
+    return out + ([(run, first, last)] if run >= PAUSE_MIN_S else [])
+
+
+def paused_secs(latlng, times, i0, i1, fam='ride'):
+    """Seconds an effort stood still between points i0 and i1 of its track (stops), for the segment page to show beside a time that has them in
+    it."""
+    return int(sum(s[0] for s in stops(latlng, times, i0, i1, fam)))
 
 
 def _sample_checkpoints(polyline_json, n=CHECKPOINT_N):
@@ -891,10 +900,28 @@ def write_matches(db, activity, found):
     return len(found)
 
 
+def effort_span(points, times, e, at=None):
+    """(first point, last point) of a stored effort on its activity's track, or None when it isn't there. e has its startSecs, elapsedSecs and
+    approx, and its segment's sport, distanceM, elevationGainM and polyline. It matches nothing again: an exact effort runs from startSecs for
+    elapsedSecs, and an approximate one, whose time is scaled up, to where _close_effort ends it. at: first_points, for more than one effort."""
+    if e['startSecs'] is None:
+        return None
+    at = at or first_points(times)
+    i0, i1 = at.get(e['startSecs']), at.get(e['startSecs'] + e['elapsedSecs'])
+    if e['approx'] and i0 is not None:
+        close = _close_effort(points, times, e, (), i0, len(points))
+        i1 = close[3] if close else None
+    return (i0, i1) if i0 is not None and i1 is not None else None
+
+
+def first_points(times):
+    """{second: the first point of a track at it}."""
+    return {t: i for i, t in reversed(list(enumerate(times)))}
+
+
 def fill_paused(db):
-    """SegmentEffort.pausedSecs for the efforts that have none (stored before it was kept), from their activities' tracks. It matches nothing
-    again: an exact effort runs from startSecs for elapsedSecs, and an approximate one, whose time is scaled up, to where _close_effort ends it.
-    One that can't be found on its track stays NULL, and shows no paused time. Reads one activity's streams at a time. Once
+    """SegmentEffort.pausedSecs for the efforts that have none (stored before it was kept), from their activities' tracks
+    (effort_span). One that can't be found on its track stays NULL, and shows no paused time. Reads one activity's streams at a time. Once
     (Settings.segmentPausedDone). Commits."""
     s = db.execute('SELECT segmentPausedDone FROM Settings WHERE id=1').fetchone()
     if not s or s[0]:
@@ -909,15 +936,11 @@ def fill_paused(db):
         points, times = _track(_parsed(r[0])) if r and r[0] else (None, None)
         if not points:
             continue
-        at = {t: i for i, t in reversed(list(enumerate(times)))}       # the first point at each second
+        at = first_points(times)
         for e in efforts:
-            i0 = at.get(e['startSecs'])
-            i1 = at.get(e['startSecs'] + e['elapsedSecs'])
-            if e['approx'] and i0 is not None:
-                close = _close_effort(points, times, e, (), i0, len(points))
-                i1 = close[3] if close else None
-            if i0 is not None and i1 is not None:
-                db.execute('UPDATE SegmentEffort SET pausedSecs=? WHERE id=?', [paused_secs(points, times, i0, i1, seg_sport(e)), e['id']])
+            span = effort_span(points, times, e, at)
+            if span:
+                db.execute('UPDATE SegmentEffort SET pausedSecs=? WHERE id=?', [paused_secs(points, times, *span, seg_sport(e)), e['id']])
     db.execute('UPDATE Settings SET segmentPausedDone=1 WHERE id=1')
     db.commit()
 
@@ -1261,6 +1284,7 @@ def rematch_laps(db):
 
 # ---------- segments from a Strava export (segments.csv) ----------
 IMPORT_TOL_M = 50       # a Strava segment's ends sit on the track it was drawn on; allow for a different recording of the same road
+ON_LINE_M = 20          # ... and an end further than this from its line goes onto it (_ends_on_line), well within TOLERANCE_M, so the passes match
 LOOP_GAP_M = 20         # a segment whose ends are closer than this is a loop: it ends where it started, after going round
 
 
@@ -1466,10 +1490,27 @@ def average_shape(passes, ref=None):
     return (shape, round(_path_length_m(shape), 1), None if gain is None else round(gain, 1)), ref
 
 
+def _ends_on_line(start, end, poly, tol_m=ON_LINE_M):
+    """A Strava segment's ends, each moved to the end of its line here (poly) when it is further than tol_m from it. The import takes a track
+    within IMPORT_TOL_M of the ends, but an exact effort must come within TOLERANCE_M: left where Strava had them, no activity matched a short
+    segment (under CLOSE_MIN_LEN_M), not even the one it was cut from."""
+    return tuple(tuple(q) if _haversine(p[0], p[1], q[0], q[1]) > tol_m else tuple(p) for p, q in ((start, poly[0]), (end, poly[-1])))
+
+
 def _segment_here(db, start, end, fam, shape=None, tol_m=TOLERANCE_M):
     """True if a segment of this family (a ride segment and a foot one can start and end in the same places) with both ends within tol_m of
     these is already saved, and, given a shape (polyline, distance_m), on the same line (_one_line): two Strava segments down a hill from the
-    same start to the same finish by different lines are two segments. One saved with no line, or no length, is taken to be the same."""
+    same start to the same finish by different lines are two segments. One saved with no line, or no length, is taken to be the same.
+    Given a shape, one saved with its ends on its line (_ends_on_line) is found too."""
+    if shape:
+        moved = _ends_on_line(start, end, shape[0], ON_LINE_M / 2)      # half: the line can be a few metres off the one saved then
+        if moved != (tuple(start), tuple(end)) and _segment_at(db, *moved, fam, shape, tol_m):
+            return True
+    return _segment_at(db, start, end, fam, shape, tol_m)
+
+
+def _segment_at(db, start, end, fam, shape, tol_m):
+    """_segment_here for these very ends."""
     sw, ew = _window(start[0], start[1], tol_m), _window(end[0], end[1], tol_m)
     for r in db.execute("SELECT startLat, startLng, endLat, endLng, polyline, distanceM FROM Segment WHERE startLat BETWEEN ? AND ? "
                         "AND startLng BETWEEN ? AND ? AND COALESCE(sport, 'ride') = ? AND COALESCE(challengeOnly, 0) = 0",
@@ -1492,11 +1533,14 @@ def import_strava(db, rows):
     must follow, and the newest. A row with no position, one already saved (a segment of its family with both ends within TOLERANCE_M on the
     same line, _segment_here), one already asked about and answered, or one no activity here went along, is skipped. When the activity it was
     made on is here, its own pass settles whether it's saved already, so importing an export again reads one track a row.
-    Returns {'created': [ids], 'existing': n, 'unridden': n, 'invalid': n, 'asked': n}. Matches nothing yet (scan_all_activities with the new
+    One the athlete deleted isn't made either, but listed on To review to bring back (services/segment_deleted.py).
+    Returns {'created': [ids], 'existing': n, 'unridden': n, 'invalid': n, 'asked': n, 'deleted': n}. Matches nothing yet (scan_all_activities with the new
     ids does) and does not commit."""
-    from services import segment_choice
+    from services import segment_choice, segment_deleted
     segment_choice.ensure_schema(db)
-    out = {'created': [], 'existing': 0, 'unridden': 0, 'invalid': 0, 'asked': 0}
+    segment_deleted.ensure_schema(db)
+    out = {'created': [], 'existing': 0, 'unridden': 0, 'invalid': 0, 'asked': 0, 'deleted': 0}
+    offered = set()                                         # two rows can be the same deleted segment: asked about once
     for row in rows:
         start = valid_coord(row.get('Starting Latitude'), row.get('Starting Longitude'))
         end = valid_coord(row.get('Ending Latitude'), row.get('Ending Longitude'))
@@ -1504,7 +1548,7 @@ def import_strava(db, rows):
             out['invalid'] += 1
             continue
         name = (row.get('Segment Name') or '').strip()[:200] or 'Strava segment'
-        if segment_choice.answered(db, name, start, end):
+        if segment_choice.answered(db, name, start, end) and not segment_deleted.was_here(db, start, end):
             out['existing'] += 1                            # asked about at an earlier import, and answered
             continue
         source = str(row.get('Activity ID') or '').strip()
@@ -1545,6 +1589,8 @@ def import_strava(db, rows):
             if len(options) > 1:                            # done on foot and by bike: the athlete chooses (services/segment_choice.py)
                 if any(_segment_here(db, start, end, f, (o['polyline'], o['distanceM'])) for f, o in options.items()):
                     out['existing'] += 1
+                elif back := segment_deleted.offer(db, start, end, options):
+                    offered.add(back)
                 else:
                     segment_choice.ask(db, name, start, end, options)
                     out['asked'] += 1
@@ -1559,7 +1605,12 @@ def import_strava(db, rows):
         if _segment_here(db, start, end, fam, (poly, dist)):
             out['existing'] += 1
             continue
+        back = segment_deleted.offer(db, start, end, {fam: {'polyline': poly, 'distanceM': dist, 'elevationGainM': gain, 'activityId': passes[ref][0]}})
+        if back:
+            offered.add(back)
+            continue
         out['created'].append(make_strava_segment(db, name, start, end, fam, poly, dist, gain, passes[ref][0]))
+    out['deleted'] = len(offered)
     return out
 
 
@@ -1582,8 +1633,9 @@ def _family_options(along, fams, counts):
 
 def make_strava_segment(db, name, start, end, fam, poly, dist, gain, aid):
     """Save a segment from a Strava export (import_strava, services/segment_choice.answer): aid is the pass its line follows, where a lost
-    shape is cut again (recover_polyline). Returns its id. Does not commit."""
+    shape is cut again (recover_polyline). Its ends go onto its line (_ends_on_line). Returns its id. Does not commit."""
     from services.segment_sources import starts_private
+    start, end = _ends_on_line(start, end, poly)
     db.execute('INSERT INTO Segment (name, startLat, startLng, endLat, endLng, distanceM, sourceActivityId, polyline, elevationGainM, sport, '
                'private) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
                [name, start[0], start[1], end[0], end[1], dist, aid, json.dumps(poly), gain, fam, starts_private(db)])

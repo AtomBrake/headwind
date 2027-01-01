@@ -1,0 +1,103 @@
+{% extends 'base.html' %}
+{# One effort on a segment, and another one beside it (routes/segments.effort, services/segment_compare.compare) #}
+{% set a = p.efforts[0] %}
+{% set b = p.efforts[1] if p.efforts | length > 1 else none %}
+{% set colours = ['--accent', '--c-blue'] %}
+
+{% block title %}{{ seg.name }}: {{ a.elapsed_s | fmt_duration }}{% endblock %}
+{% block page_title %}{{ 'Your effort' if a.own else 'Effort of ' ~ (a.rider or 'Unknown') }}, {{ a.date | fmt_date }}{% endblock %}
+{% block parent %}<a href="{{ url_for('segments.detail', sid=seg.id) }}">{{ seg.name }}</a>{% endblock %}
+
+{% block head %}
+  <script src="{{ url_for('static', filename='vendor/chart.js-4.4.0/chart.umd.js') }}"></script>
+  {% include '_maps.html' %}
+{% endblock %}
+
+{% macro section(s) %}<button type="button" class="span-pick" data-click="showSection({{ s.i0 }}, {{ s.i1 }}, this)" aria-pressed="false" title="Show it on the map and the charts">from {{ s.from_m | fmt_dist(2) }} to {{ s.to_m | fmt_dist(2) }}</button>{% endmacro %}
+
+{% block content %}
+<div class="card mb-5">
+  {% if p.summary %}<div class="effort-summary">{{ p.summary }}</div>{% endif %}
+  {% if p.gained or p.lost %}
+  <p class="mt-1 mb-0">
+    {% if p.gained %}{{ 'You' if a.own else a.rider or 'The athlete' }} gained the most {{ section(p.gained) }}: {{ p.gained.secs | fmt_duration }}.{% endif %}
+    {% if p.lost %}{{ 'You' if a.own else a.rider or 'The athlete' }} lost the most {{ section(p.lost) }}: {{ p.lost.secs | fmt_duration }}.{% endif %}
+  </p>
+  {% endif %}
+  {% for n in p.notes %}<p class="hint mt-2 mb-0">{{ n }}</p>{% endfor %}
+  {% if p.choices %}
+  <form method="GET" action="{{ url_for('segments.effort', sid=seg.id, eid=a.id) }}" class="effort-with">
+    <div class="form-group">
+      <label for="effortWith">Compare with</label>
+      <select id="effortWith" name="with" data-autosubmit>
+        {% set ns = namespace(group=none) %}
+        {% for c in p.choices %}
+        {% if c.group != ns.group %}{% if ns.group is not none %}</optgroup>{% endif %}<optgroup label="{{ c.group }}">{% set ns.group = c.group %}{% endif %}
+        <option value="{{ c.id }}"{% if b and c.id == b.id %} selected{% endif %}>{{ c.label }}</option>
+        {% endfor %}
+        </optgroup>
+      </select>
+    </div>
+  </form>
+  {% endif %}
+</div>
+
+<div class="card together-table-card">
+  <table class="table together-table">
+    <thead><tr><th></th>{% for e in p.efforts %}<td><span class="together-swatch" style="background:var({{ colours[loop.index0] }})"></span>{{ e.label }}</td>{% endfor %}</tr></thead>
+    <tr><th>Activity</th>{% for e in p.efforts %}<td><a href="{{ url_for('activities.detail', rid=e.activity_id) }}">{{ e.activity_name or e.date | fmt_date }}</a>{% if e.lap %} <span class="hint">lap {{ e.lap }}</span>{% endif %}</td>{% endfor %}</tr>
+    <tr><th>Time</th>{% for e in p.efforts %}<td>{{ '≈ ' if e.approx }}{{ e.elapsed_s | fmt_duration }}{% if e.pr %} <span class="chip default">PR</span>{% endif %}</td>{% endfor %}</tr>
+    <tr><th>Stopped</th>{% for e in p.efforts %}<td>{% if e.stopped_s is none %}-{% elif not e.stopped_s %}No stops{% else %}{{ e.stopped_s | fmt_duration }}{% endif %}</td>{% endfor %}</tr>
+    {% if p.efforts | selectattr('stopped_s') | list %}
+    <tr><th>Time without the stops</th>{% for e in p.efforts %}<td>{{ e.without_stops_s | fmt_duration if e.without_stops_s is not none else '-' }}</td>{% endfor %}</tr>
+    {% endif %}
+    <tr><th>{{ 'Average speed' if rate == 'speed' else 'Average pace' }}</th>{% for e in p.efforts %}<td>{{ e.avg_speed_mps | fmt_rate_style(rate) if e.avg_speed_mps else '-' }}</td>{% endfor %}</tr>
+    {% if p.efforts | selectattr('avg_hr') | list %}
+    <tr><th>Average heart rate</th>{% for e in p.efforts %}<td>{{ e.avg_hr ~ ' bpm' if e.avg_hr else '-' }}</td>{% endfor %}</tr>
+    {% endif %}
+    {% if p.efforts | selectattr('avg_power_w') | list %}
+    <tr><th>Average power</th>{% for e in p.efforts %}<td>{{ e.avg_power_w ~ ' W' if e.avg_power_w else '-' }}</td>{% endfor %}</tr>
+    {% endif %}
+  </table>
+</div>
+
+{% for e in p.efforts if e.stops %}
+<div class="card mb-5">
+  <div class="card-title">{{ 'Stops' if p.efforts | length == 1 else 'Stops · ' ~ e.label }}</div>
+  <div class="table-wrap">
+    <table class="table table-compact">
+      <thead><tr><th>Where</th><th class="num">After</th><th class="num">Stopped for</th></tr></thead>
+      <tbody>
+        {% for s in e.stops %}
+        <tr>
+          <td><button type="button" class="span-pick" data-click="showStop({{ p.efforts.index(e) }}, {{ loop.index0 }}, this)" aria-pressed="false" title="Show it on the map and the charts">{{ 'at ' ~ (s.at_m | fmt_dist(2)) if s.at_m is not none else 'On the map' }}</button></td>
+          <td class="num">{{ s.from_s | fmt_duration }}</td>
+          <td class="num">{{ s.secs | fmt_duration }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endfor %}
+
+<div class="card together-map-card" id="effortMapCard">
+  <div id="effortMap" class="together-map"></div>
+</div>
+
+<div class="card" id="effortCharts">
+  <div class="card-title">Along the segment <span class="together-sub">(the distance from its start)</span></div>
+  {% if p.ahead_s %}<p class="hint mt-0">Point at a chart to see where the two were at that moment. Above 0, {{ 'you were' if a.own else (a.rider or 'the athlete') ~ ' was' }} ahead.</p>{% endif %}
+  <div class="together-charts">
+    {% for id in ['effortGap', 'effortSpeed', 'effortHr', 'effortPower'] %}<div class="together-chart" id="{{ id }}Box"><canvas id="{{ id }}"></canvas></div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script type="application/json" id="effortData">{{ {'line': p.line, 'grid': p.grid_m, 'ahead': p.ahead_s, 'rate': rate, 'colours': colours,
+  'efforts': p.efforts} | tojson }}</script>
+<script src="{{ url_for('static', filename='js/chart_link.js') }}"></script>
+<script src="{{ url_for('static', filename='js/segment_effort.js') }}"></script>
+{% endblock %}

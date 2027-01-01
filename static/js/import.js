@@ -160,6 +160,8 @@ function handleEvent(d) {
       (d.segments_created !== undefined ? `<br><a href="/segments" style="color:var(--accent)">${d.segments_created} segment${d.segments_created === 1 ? '' : 's'} created</a>` +
         (d.segments_existing ? `<span style="color:var(--text-muted)">, ${d.segments_existing} already here</span>` : '') +
         (d.segments_unridden ? `<span style="color:var(--text-muted)">, ${d.segments_unridden} skipped (no ride here goes along them)</span>` : '') +
+        (d.segments_no_efforts ? `<br><span style="color:var(--text-muted)">${d.segments_no_efforts} of the new segments ${d.segments_no_efforts === 1 ? 'has' : 'have'} no efforts. The page of the segment tells you why</span>` : '') +
+        (d.segments_deleted ? `<br><a href="/import/review#segments-deleted" style="color:var(--accent)">${d.segments_deleted} ${d.segments_deleted === 1 ? 'is a segment' : 'are segments'} that you deleted: select if you want to bring ${d.segments_deleted === 1 ? 'it' : 'them'} back</a>` : '') +
         (d.segments_to_choose ? `<br><a href="/import/review#segment-choice" style="color:var(--accent)">${d.segments_to_choose} ` +
           `${d.segments_to_choose === 1 ? 'was' : 'were'} done on foot and by bike: select which segment${d.segments_to_choose === 1 ? '' : 's'} to make</a>` : '') : '') +
       (d.routes_created !== undefined ? `<br><a href="/routes/" style="color:var(--accent)">${d.routes_created} route${d.routes_created === 1 ? '' : 's'} added to Routes</a>` +

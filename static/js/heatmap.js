@@ -12,7 +12,7 @@ var shownWorlds = [];                  // the worlds drawn now, for the HD expor
 // the OS map: it can't zoom out past Great Britain, so with one activity abroad it opened half way there, with no tracks in view
 var mapTypes = HWMap.attach(map, { page: 'heatmap', base: 'scheme', world: true, position: 'topleft' });
 layerGroup.addTo(map);
-var fitNext = true;                    // zoom to the tracks on the next load: the first, and after a change of the dates, whose activities or Zwift
+var fitNext = true;                    // zoom to the usual area on the next load: the first, and after a change of the dates, whose activities or Zwift
 var currentFrom = '', currentTo = '';
 var currentCount = 0;
 var loadNumber = 0;                    // the newest load: the answer to an older one is ignored
@@ -58,7 +58,7 @@ function showWorlds(d) {
     var w = ZWIFT_WORLDS[s], b = document.createElement('button');
     b.className = 'preset-btn';
     b.textContent = w.name + ' ' + counts[s];
-    b.onclick = function () { map.fitBounds(w.bounds, { padding: [20, 20] }); };
+    b.onclick = function () { mapTypes.fit(w.bounds, FIT); };
     row.appendChild(b);
   });
   row.style.display = slugs.length ? '' : 'none';
@@ -90,6 +90,26 @@ function opacityFor(count) {
   return 0.09;
 }
 
+// Where the map goes by itself. `area` is the place with the most activities (services/usual_area.py), so that one activity far away
+// doesn't make it a dot, and a button goes to all the tracks and back. Neither counts Zwift's worlds, which would pull the view out to sea.
+var FIT = { padding: [20, 20] };
+var areaBounds = null, allBounds = null;
+var showsAll = false;
+
+function goTo(all) {
+  showsAll = all;
+  mapTypes.fit(all ? allBounds : areaBounds, FIT);
+  document.getElementById('viewBtn').textContent = all ? 'Show usual area' : 'Show all tracks';
+}
+function switchView() { goTo(!showsAll); }
+
+function firstView(worlds) {
+  if (allBounds) goTo(!areaBounds);
+  else if (worlds.length) mapTypes.fit(ZWIFT_WORLDS[worlds[0]].bounds, FIT);      // Zwift only: the busiest world
+  else if (areaBounds) mapTypes.fit(areaBounds, FIT);                             // none in these dates: where the others are
+  else mapTypes.fit([[-55, -170], [72, 180]]);                                    // no activities at all: the world
+}
+
 function loadRange(from, to) {
   document.getElementById('loadingMsg').style.display = 'inline';
   document.getElementById('trackCount').textContent = '';
@@ -107,21 +127,21 @@ function loadRange(from, to) {
       d.boxes = d.tracks.map(boxOf);
       projected = []; projectedZoom = null;
       var opacity = opacityFor(d.count);
-      var bounds  = [];                // where to zoom: the real activities, so Zwift's worlds don't pull the view out to sea
+      var all     = L.latLngBounds([]);
 
       d.tracks.forEach(function(pts, i) {
         if (!pts || pts.length < 2) return;
         L.polyline(pts, { color: cssVar(personVar(d.riders[i])), weight: 2, opacity: opacity, interactive: false })
          .addTo(layerGroup);
-        if (!d.worlds[i]) pts.forEach(function(p) { bounds.push(p); });
+        var b = d.boxes[i];
+        if (!d.worlds[i]) all.extend([b[0], b[2]]).extend([b[1], b[3]]);
       });
       var worlds = showWorlds(d);
 
-      if (fitNext && (bounds.length || worlds.length)) {
-        if (bounds.length) map.fitBounds(L.latLngBounds(bounds), { padding: [20, 20] });
-        else map.fitBounds(ZWIFT_WORLDS[worlds[0]].bounds, { padding: [20, 20] });      // Zwift only: the busiest world
-        fitNext = false;
-      }
+      allBounds  = all.isValid() ? all : null;
+      areaBounds = d.area;
+      document.getElementById('viewBtn').style.display = allBounds && areaBounds ? '' : 'none';
+      if (fitNext) { firstView(worlds); fitNext = false; }
       showKey(d);
 
       currentCount = d.count;
@@ -301,6 +321,10 @@ function applyPreset(btn, preset) {
   } else if (preset === 'lastyear') {
     var y = today.getFullYear() - 1;
     from = y + '-01-01'; to = y + '-12-31';
+  } else if (preset === '12m') {
+    var d = new Date(today); d.setFullYear(d.getFullYear() - 1);
+    from = localIso(d);
+    to   = localIso(today);
   } else if (preset === '6m') {
     var d = new Date(today); d.setMonth(d.getMonth() - 6);
     from = localIso(d);
@@ -473,5 +497,5 @@ function exportHD() {
     });
 }
 
-// Default: this year
-applyPreset(document.querySelector('#datePresets .preset-btn:nth-child(2)'), 'year');
+// Default: the last 12 months. This Year has almost nothing to show in January
+applyPreset(document.getElementById('last12'), '12m');

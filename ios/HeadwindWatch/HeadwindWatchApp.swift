@@ -1,4 +1,5 @@
 import SwiftUI
+import WatchKit
 
 @main
 struct HeadwindWatchApp: App {
@@ -167,19 +168,133 @@ struct StartView: View {
 struct RecordingView: View {
     @Environment(WorkoutManager.self) private var workout
     @State private var page = 1
+    /// Headwind's own lock is on: touches do nothing, and the Digital Crown changes the page (LockCover).
+    @State private var locked = false
+
+    /// The pages to read, in their order on the screen. Not the controls: a locked screen takes no touch.
+    private var readable: [Int] {
+        [1] + (workout.workouts.run != nil ? [3] : []) + (workout.sport.usesGPS ? [2] : [])
+    }
 
     var body: some View {
         TabView(selection: $page) {
-            ControlsPage(onLock: { page = workout.workouts.run != nil ? 3 : 1 }).tag(0)   // locked, no swipe can reach the figures
+            ControlsPage(onLock: lock).tag(0)
             MetricsPage().tag(1)
-            if workout.workouts.run != nil { WorkoutStepPage().tag(3) }
+            if workout.workouts.run != nil { WorkoutStepPage().scrollDisabled(locked).tag(3) }
             // The sport is fixed once recording, so the page count doesn't change mid-recording.
             if workout.sport.usesGPS {
-                MapPage(showing: page == 2).tag(2)
+                MapPage(showing: page == 2, locked: locked).tag(2)
             }
         }
         .tabViewStyle(.page)
+        .overlay { if locked { LockCover(page: $page, pages: readable, unlock: unlock) } }
         .onAppear { if workout.workouts.run != nil { page = 3 } }
+    }
+
+    /// Go to the page to read, and stop touches. Water Lock of watchOS keeps the Digital Crown from the app too (tried on a real Watch), so
+    /// only the swims use it: under water the screen would take water for touches outside the app as well.
+    private func lock() {
+        page = workout.workouts.run != nil ? 3 : 1
+        if workout.sport.isSwim {
+            workout.lockScreen()
+        } else {
+            locked = true
+            WKInterfaceDevice.current().play(.click)
+        }
+    }
+
+    private func unlock() {
+        locked = false
+        WKInterfaceDevice.current().play(.success)
+    }
+}
+
+/// Over the pages while they are locked: it takes each touch, so rain, a sleeve or a stray tap does nothing to the recording. A tap shows the
+/// lock for a few seconds, and holding that unlocks: two different touches, so that a drop of water doesn't do it.
+private struct LockCover: View {
+    @Binding var page: Int
+    let pages: [Int]
+    var unlock: () -> Void
+    @State private var asking = false
+    @State private var holding = false
+    /// Counts the touches: each one starts the time again until the lock goes away.
+    @State private var touches = 0
+
+    var body: some View {
+        ZStack {
+            if pages.count > 1 { CrownPages(page: $page, pages: pages, touches: touches) }
+            Color.black.opacity(asking ? 0.92 : 0.001)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    asking = true
+                    touches += 1
+                }
+                .accessibilityElement()
+                .accessibilityLabel("Screen locked")
+                .accessibilityAction(named: "Unlock", unlock)
+                .accessibilityIdentifier("watch-locked")
+            if asking {
+                VStack(spacing: 8) {
+                    Image(systemName: "lock.fill")
+                        .font(.title2)
+                        .frame(width: 72, height: 72)
+                        .background(Color.gray.opacity(0.4), in: Circle())
+                        .overlay {
+                            Circle().trim(from: 0, to: holding ? 1 : 0)
+                                .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                                .animation(holding ? .linear(duration: 1) : nil, value: holding)
+                        }
+                        .contentShape(Circle())
+                        .onLongPressGesture(minimumDuration: 1, maximumDistance: 30, perform: unlock) { pressing in
+                            holding = pressing
+                            touches += 1
+                        }
+                        .accessibilityLabel("Unlock")
+                        .accessibilityIdentifier("watch-unlock")
+                    Text("Hold to unlock").font(.footnote)
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .task(id: touches) {
+            guard asking, !holding else { return }
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled { asking = false }
+        }
+    }
+}
+
+/// Takes the Digital Crown while the screen is locked: one click of it, one page on or back, stopping at the first and the last.
+private struct CrownPages: View {
+    @Binding var page: Int
+    let pages: [Int]
+    /// A touch can take the focus, and the crown with it: take it back after each one.
+    let touches: Int
+    @State private var turned: Double
+    @FocusState private var focused: Bool
+
+    init(page: Binding<Int>, pages: [Int], touches: Int) {
+        _page = page
+        self.pages = pages
+        self.touches = touches
+        _turned = State(initialValue: Double(pages.firstIndex(of: page.wrappedValue) ?? 0))
+    }
+
+    var body: some View {
+        Color.clear
+            .focusable()
+            .focused($focused)
+            .focusEffectDisabled()
+            .digitalCrownRotation($turned, from: 0, through: Double(pages.count - 1), by: 1, sensitivity: .low,
+                                  isContinuous: false, isHapticFeedbackEnabled: true)
+            .onChange(of: turned) { _, now in
+                let next = pages[min(pages.count - 1, max(0, Int(now.rounded())))]
+                if next != page { withAnimation { page = next } }
+            }
+            .onAppear { focused = true }
+            .onChange(of: touches) { focused = true }
+            .accessibilityHidden(true)
     }
 }
 
@@ -244,12 +359,11 @@ private struct ControlsPage: View {
                 buttons
                 Button {
                     onLock()
-                    workout.lockScreen()
                 } label: {
                     Label("Lock", systemImage: "lock.fill")
                 }
                 .accessibilityIdentifier("watch-lock")
-                Text("To unlock, hold the Digital Crown")
+                Text(lockHelp)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -277,6 +391,12 @@ private struct ControlsPage: View {
         } message: {
             Text("A person who has the link will see that it has ended. The recording continues.")
         }
+    }
+
+    private var lockHelp: String {
+        if workout.sport.isSwim { return "To unlock, hold the Digital Crown" }
+        let unlock = "Tap, then hold to unlock."
+        return workout.sport.usesGPS || workout.workouts.run != nil ? unlock + " The Crown changes the page." : unlock
     }
 
     /// Where the live tracking link has got to: the server emails it to the contacts chosen beforehand, and it goes to the iPhone to send to

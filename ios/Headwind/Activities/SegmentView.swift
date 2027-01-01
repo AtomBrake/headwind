@@ -4,7 +4,7 @@ import SwiftUI
 
 /// One segment (GET /api/v1/segments/<id>), pushed from an activity's segment list: its line on a map, distance, climb, gradient and
 /// difficulty, your PR and averages, your times on it over the months, the leaderboard (each athlete's fastest) and your efforts, each opening
-/// its activity. On a ride segment with e-bike efforts too, All / Bike / E-bike picks which count, as the web page's chips do. A friend's
+/// its own screen (SegmentEffortView). On a ride segment with e-bike efforts too, All / Bike / E-bike picks which count, as the web page's chips do. A friend's
 /// segment is only shown, like everything here: renaming, privacy and deleting are on the web.
 struct SegmentView: View {
     var id: Int
@@ -152,7 +152,7 @@ struct SegmentView: View {
 }
 
 /// Distance, climb, gradient and difficulty; your PR and its speed or pace; every effort's average; and how many efforts there are.
-private struct SegmentStats: View {
+struct SegmentStats: View {
     var page: SegmentPage
     var units: Units
 
@@ -218,7 +218,8 @@ private struct SegmentStats: View {
     }
 }
 
-/// Rows of efforts, ranked as given: 🥇🥈🥉 then numbers. Each opens its activity, pushed on the same stack, so Back returns here.
+/// Rows of efforts, ranked as given: 🥇🥈🥉 then numbers. Each opens its own screen (or its activity, with a server before api 40), pushed on the
+/// same stack, so Back returns here.
 private struct EffortRows: View {
     var efforts: [SegmentPage.Effort]
     var page: SegmentPage
@@ -232,9 +233,13 @@ private struct EffortRows: View {
             ForEach(Array(efforts.enumerated()), id: \.element.id) { i, e in
                 if i > 0 { Divider().padding(.vertical, 10) }
                 NavigationLink {
-                    PushedActivity(item: ActivityItem(id: e.activityId, name: e.activityName, sport: e.sport, date: e.date ?? "",
-                                                      rider: e.rider, own: e.own)) {
-                        Task { await reload() }
+                    if session.info?.hasEffortScreen == true {
+                        SegmentEffortView(segmentId: page.id, effortId: e.id) { Task { await reload() } }
+                    } else {
+                        PushedActivity(item: ActivityItem(id: e.activityId, name: e.activityName, sport: e.sport, date: e.date ?? "",
+                                                          rider: e.rider, own: e.own)) {
+                            Task { await reload() }
+                        }
                     }
                 } label: {
                     row(rank: i + 1, e)
@@ -291,7 +296,7 @@ private struct EffortRows: View {
 }
 
 /// An effort's activity, pushed from the segment. Deleting it there comes back to the segment, which loads again without it.
-private struct PushedActivity: View {
+struct PushedActivity: View {
     var item: ActivityItem
     var onDelete: () -> Void
     @Environment(\.dismiss) private var dismiss

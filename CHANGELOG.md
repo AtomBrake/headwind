@@ -10,6 +10,8 @@
 - **New: the Watch records its altimeter beside the altitude from GPS,** and the page of the activity compares them. **Update the server before the apps.**
 
 ### Added
+- **A Strava import asks before it brings back segments that you deleted.** The result of the import has a link to **To review**. That page lists the deleted segments that the export contains. Select the ones that you want. The others stay deleted, and the next import asks you again.
+  - Headwind remembers the segments that you delete after this update. It does not know the ones that you deleted before.
 - **The Watch records its altitude in more than one way,** so that you can compare them. On outdoor activities except swims, it records the altitude from its altimeter and the air pressure, beside the altitude from GPS.
   - The page of the activity has a new **Altitude** card. It has a chart, and a table with the climb, the loss, and the lowest and highest point of each one. It also has the height of the ground, if Headwind compared the activity with the map.
   - The climb of the activity does not change: it still uses the altitude from GPS.
@@ -17,6 +19,12 @@
   - The Watch asks for permission for **Motion & Fitness** when you start.
 - **Running data from the Watch.** On outdoor runs, the Watch now also records your power, stride length, ground contact time and vertical oscillation. The page of the activity and the iPhone and Android apps show them. The Watch asks for permission for the new data when you start.
   - `GET /api/v1/activities/<id>` has the new field `running_form` (API 39).
+- **Analyse an effort on a segment.** Select the time of an effort on the page of a segment or an activity, or tap the effort in the iPhone and Android apps. This is for all sports that have segments.
+  - It shows each stop on the map and on the charts, with its length, and your time without the stops.
+  - It compares the effort with your PR, the PR of a friend or another effort. You see the seconds ahead or behind along the segment, and where you gained and lost the most.
+  - Speed or pace, heart rate and power of the two efforts are on the same charts.
+  - If a friend hides a part of their track, the charts have a gap there.
+  - The apps use the new `GET /api/v1/segments/<id>/efforts/<effort>` (API 40). **Update the server before the apps.** With an older server, a tap on an effort opens its activity, as before.
 - **Sign-in with a code.** After your password, Headwind can also ask for a code from an authenticator app. Turn it on under **Settings → Address and login**. You also get 10 recovery codes.
 - **A list of the browsers that are signed in**, on the same page. You can sign out one browser, or all the others.
 - **A daily limit on paid AI requests**, under **Settings → AI**. The initial value is 300 requests, and 0 means no limit. It does not apply to Ollama.
@@ -52,6 +60,13 @@
 - **`docker-compose.yml` has the option `no-new-privileges`.** Your own file does not change. You can add the two lines to it.
 
 ### Changed
+- **The heatmap opens on your usual area.** This is the area with the most activities, for all sports. Before, it showed all the tracks, so one activity far away made the others very small.
+  - **Show all tracks** is a new button that shows them all. Select it again to go back to the usual area.
+  - The heatmap now opens with the last 12 months, and not with this year. In January, this year has almost no activities. **12 Months** is a new button beside the other periods.
+- **On the Watch, turn the Digital Crown to change the page while the screen is locked.** It goes between the figures, the step of a planned workout and the map, for all sports that have more than one of them.
+  - **Lock** is now a lock of Headwind, because Water Lock of watchOS also stops the Crown. To unlock, tap the screen, then hold the lock.
+  - A swipe can still open Notification Center. To stop all touches, use Water Lock from Control Center.
+  - Swims continue to use Water Lock.
 - **The top speed of a recording from the apps is more accurate.** The iPhone, Apple Watch and Android apps now write the speed from GPS in the file. Before, Headwind calculated it from the positions, and it was a few percent too low. This applies to new recordings.
 - **The apps write the time of each point with parts of a second.** Before, Headwind ignored one of two points in the same second.
 - **You can see why Settings has a number.** The number is the count of start-up repairs that you have not seen. These are corrections that Headwind makes to your saved data after an update.
@@ -59,6 +74,17 @@
   - **See what changed** in the notice now opens the list of repairs, and not the top of the page. The number goes when you open the page.
 
 ### Fixed
+- **Your activities no longer collect copies from Apple Health.** If a different app, such as Strava, saves a workout in Apple Health again, the workout gets a new id. Headwind then set aside one more copy of your recording each time. This applies to all sports.
+  - Headwind now knows that it is the same workout. If you deleted the activity, it stays deleted.
+  - A workout without a route does not become a second recording of an activity that has a track. Headwind keeps it if it has the only heart rate.
+  - After the update, Headwind removes such copies one time, in the background. Your activities and totals do not change.
+  - Database step 85 adds the table `UploadAlias` and `Settings.healthCopiesDone`. An older Headwind ignores them.
+- **The card for a second recording shows where it came from**: Garmin, Strava, Apple Health, iPhone or Apple Watch, Android phone, a file or a manual entry. Before, it showed "Phone or file" or "Manual entry" for most of them.
+- **A segment with no efforts now tells you why.** An effort goes from the start to the finish, in the sport of the segment. Thus a segment up a hill stayed empty if you only ran down it, and nothing told you the reason.
+  - The page of the segment now shows how many activities go along it in the other direction, and how many in a different sport.
+  - One button makes a segment in the other direction. A different button changes the sport.
+  - The result of a Strava import tells you how many of the new segments have no efforts.
+- **A short segment from a Strava export matches the activity from which it was made.** If its start or finish was more than 30 m from your track, no activity matched it. Headwind now puts the two ends on your track. To correct a segment that you imported before, delete it and import the export again.
 - **An edited GPX route follows roads and paths.** After **Edit as a copy**, a waypoint that you moved or added in the line stayed on straight lines. Now the part that you change follows roads and paths, for the sport of the route. All other parts keep the line and the heights of the file.
   - The copy has a maximum of approximately 40 waypoints, and not hundreds. Click the line to add one.
   - The same applies to routes that you saved before you added BRouter.
@@ -73,6 +99,8 @@
   - A file that you exported before does not change. Export the activity again to get the climb and the pauses.
 - **A second lap that did not exist, in FIT files from the iPhone app of Strava.** The file repeats the last lap after the end of the activity, thus the **Laps** table showed the full distance two times. Headwind now ignores that lap, also for activities that you already have.
 - **The heatmap opens on your activities if you use the Ordnance Survey map.** That map shows only Great Britain and cannot zoom out. With one activity in a different country, the heatmap opened between the two places, with no tracks in view. The heatmap now opens on the grey map, and you can still select the Ordnance Survey map there.
+- **The heatmap always shows a place that you know.** With no activities in the selected dates, the map was empty. It now shows your usual area.
+- **The heatmap no longer stays on the Ordnance Survey map for a place that this map cannot show.** It then changes to the grey map. Your selection stays for the other maps.
 - **A map no longer covers an open menu.** On the page of a segment, the map hid the last items of the **⋯** menu, such as **Delete**. The correction applies to all the pages with a map.
 - **No more "Off route" for a full ride on a loop.** If you came to the end of a loop before its start, the app thought that you were almost at the finish. It then said "Off route" for the rest of the activity. Headwind now starts at the start of the loop, and it finds you again after a wrong match. This is for all sports, on the iPhone, the Watch and Android, and on the live link. **Update the server and the apps.**
 
