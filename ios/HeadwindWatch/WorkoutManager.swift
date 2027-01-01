@@ -331,8 +331,8 @@ final class WorkoutManager: NSObject {
         state == .paused ? resume() : pause()
     }
 
-    /// Turn the touch screen off, so rain, a sleeve or a stray tap does nothing. This is the system's Water Lock: only holding the Digital
-    /// Crown ends it (an app can't), and watchOS allows it only with the app on screen during a workout.
+    /// Turn the touch screen off for a swim; the other sports have Headwind's own lock (RecordingView). This is the system's Water Lock: only
+    /// holding the Digital Crown ends it (an app can't), and watchOS allows it only with the app on screen during a workout.
     func lockScreen() {
         WKInterfaceDevice.current().enableWaterLock()
     }

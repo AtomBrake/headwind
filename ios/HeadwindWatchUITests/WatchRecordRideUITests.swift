@@ -60,44 +60,69 @@ final class WatchRecordRideUITests: XCTestCase {
         endRecording(app)
     }
 
-    /// Lock on the controls page goes to the figures, as no swipe can once the screen is locked. Look at the picture for the lock itself:
-    /// it is the system's, and only holding the crown ends it, so this test ends the app and drops the recording instead.
+    /// Locked with Lock on the controls page: the figures show, no swipe leaves them, and holding the lock unlocks. The one page has no use for the crown.
     func testLockTheScreen() throws {
         let app = launch()
         try startRecording(app, sport: "Strength")
-        app.swipeRight()   // controls page
-        let lock = app.buttons["watch-lock"]
-        XCTAssertTrue(lock.waitForExistence(timeout: 5), "No Lock on the controls page")
-        snapshot(app, "lock-controls")
-        lock.tap()
-        Thread.sleep(forTimeInterval: 2)
+        lock(app)
         snapshot(app, "locked")
-        XCTAssertTrue(clock(app).isHittable, "The figures don't show after Lock")
-        app.terminate()
-        _ = launch()       // discards it
+        XCTAssertTrue(onScreen(clock(app), app), "The figures don't show after Lock")
+        app.swipeRight()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(onScreen(app.buttons["watch-end-ride"], app), "A swipe went to the controls while locked")
+        unlock(app)
+        endRecording(app)
     }
 
-    /// Locked, the crown goes from the figures to the map and back. The simulator shows that our part works, not that a real Watch gives an
-    /// app the crown during Water Lock.
+    /// Locked, the crown goes from the figures to the map and back, and stops there. Unlocked, a swipe works again.
     func testTheCrownChangesThePageWhileLocked() throws {
         let app = launch()
         try startRecording(app, sport: "Ride")
-        app.swipeRight()   // controls page
-        let lock = app.buttons["watch-lock"]
-        for _ in 0..<4 where !(lock.exists && lock.isHittable) { app.swipeUp() }
-        lock.tap()
-        Thread.sleep(forTimeInterval: 3)   // the app looks for the lock each second
-        XCTAssertTrue(clock(app).isHittable, "The figures don't show after Lock")
+        lock(app)
+        let map = app.staticTexts["watch-map-distance"]
+        XCTAssertFalse(onScreen(map, app), "The figures don't show after Lock")
         XCUIDevice.shared.rotateDigitalCrown(delta: 1)
         Thread.sleep(forTimeInterval: 2)
         snapshot(app, "locked-map")
-        XCTAssertTrue(app.staticTexts["watch-map-distance"].isHittable, "The crown didn't go to the map")
-        XCUIDevice.shared.rotateDigitalCrown(delta: -1)
+        XCTAssertTrue(onScreen(map, app), "The crown didn't go to the map")
+        app.swipeRight()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(onScreen(map, app), "A swipe changed the page while locked")
+        app.tap()                                       // shows the lock, and the crown still works after a touch
+        Thread.sleep(forTimeInterval: 6)
+        XCTAssertFalse(app.descendants(matching: .any)["watch-unlock"].exists, "The lock stayed on the screen")
+        XCUIDevice.shared.rotateDigitalCrown(delta: -3)
         Thread.sleep(forTimeInterval: 2)
         snapshot(app, "locked-figures")
-        XCTAssertFalse(app.staticTexts["watch-map-distance"].isHittable, "The crown didn't go back to the figures")
-        app.terminate()
-        _ = launch()       // discards it
+        XCTAssertFalse(onScreen(map, app), "The crown didn't go back to the figures")
+        XCTAssertFalse(onScreen(app.buttons["watch-end-ride"], app), "The crown went to the controls")
+        unlock(app)
+        endRecording(app)
+    }
+
+    private func lock(_ app: XCUIApplication) {
+        app.swipeRight()   // controls page
+        let lock = app.buttons["watch-lock"]
+        XCTAssertTrue(lock.waitForExistence(timeout: 5), "No Lock on the controls page")
+        for _ in 0..<4 where !lock.isHittable { app.swipeUp() }
+        snapshot(app, "lock-controls")
+        lock.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["watch-locked"].waitForExistence(timeout: 5), "Lock didn't lock")
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    private func unlock(_ app: XCUIApplication) {
+        app.tap()
+        let hold = app.descendants(matching: .any)["watch-unlock"]
+        XCTAssertTrue(hold.waitForExistence(timeout: 3), "A tap didn't show the lock")
+        snapshot(app, "locked-tapped")
+        hold.press(forDuration: 1.5)
+        XCTAssertTrue(app.descendants(matching: .any)["watch-locked"].waitForNonExistence(timeout: 3), "Holding the lock didn't unlock")
+    }
+
+    /// The lock lies over the pages, so isHittable is false for all of them.
+    private func onScreen(_ element: XCUIElement, _ app: XCUIApplication) -> Bool {
+        element.exists && app.frame.contains(CGPoint(x: element.frame.midX, y: element.frame.midY))
     }
 
     /// A strength workout, set by set: repetitions wait for Done, a rest counts down, and Back goes to the set again.
