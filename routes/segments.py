@@ -4,7 +4,7 @@ import logging
 from flask import Blueprint, Response, abort, jsonify, redirect, render_template, request, url_for
 
 from database import get_db, query_db
-from services import features, jobs, nudge, segment_file, segment_race, segment_sources, whose
+from services import features, jobs, nudge, segment_file, segment_no_efforts, segment_race, segment_sources, whose
 from services.segments import (scan_all_activities, scan_activity_against_segments, _refresh_prs,
                                clean_polyline, lap_numbers, recover_polyline, seg_sport, valid_coord, MIN_SEGMENT_M)
 from services.sports import (CLASS_ICONS, CLASS_LABELS, SEGMENT_FAMILIES, SEGMENT_FAMILY_ICONS, SEGMENT_FAMILY_LABELS, SEGMENT_FAMILY_SPORTS,
@@ -417,13 +417,15 @@ def detail(sid):
     theirs = [f[1] for f in held['friends']]
     privacy = {'private': bool(seg['private']), 'sent_to': names(_sent_to(db)), 'theirs': names(theirs), 'n_theirs': len(theirs),
                'races': names([r['name'] for r in races]), 'raceable': features.on('challenges')} if mine else None
-    return render_template('segment.html', seg=seg, efforts=efforts, map_data=map_data, held=held, mine=mine, privacy=privacy,
+    matching = scanning(db, sid)
+    why_none = segment_no_efforts.reason(db, seg) if not efforts and not only and not matching else None
+    return render_template('segment.html', seg=seg, why_none=why_none, efforts=efforts, map_data=map_data, held=held, mine=mine, privacy=privacy,
                            merges=segment_sources.mergeable(db, seg),
                            trend=trend, trend_rolling=trend_rolling, family=family, family_label=SEGMENT_FAMILY_LABELS[family],
                            stats=stats, diff_label=diff_label, rate=rate_style(group=family), laps=lap_numbers(efforts),
                            families=[(f, SEGMENT_FAMILY_ICONS[f], SEGMENT_FAMILY_LABELS[f]) for f in SEGMENT_FAMILIES if f != family],
                            only=only, only_links=_only_links('segments.detail', only, class_counts, sid=sid) if family == 'ride' else [],
-                           diff_colour=diff_colour, sub_segs=sub_segs, matching=scanning(db, sid), races=races,
+                           diff_colour=diff_colour, sub_segs=sub_segs, matching=matching, races=races,
                            can_race=can_race, race_draft=race_draft)
 
 
@@ -453,6 +455,24 @@ def set_sport(sid):
         db.commit()
         queue_scan(db, [sid])                            # clears its efforts, matches the new family's activities, picks PRs
     return redirect(url_for('segments.detail', sid=sid))
+
+
+@bp.route('/segments/<int:sid>/reverse', methods=['POST'])
+def make_reverse(sid):
+    """Make one of our own segments the other way too (services/segment_no_efforts.make_reverse), from the page of one that activities only go
+    along from finish to start. To the new one's page."""
+    db = get_db()
+    seg = db.execute('SELECT * FROM Segment WHERE id=?', [sid]).fetchone()
+    if not seg or not segment_sources.ours(seg):
+        abort(400)
+    here = segment_no_efforts.reverse_of(db, seg)
+    new = here or segment_no_efforts.make_reverse(db, seg)
+    if not new:
+        abort(400)
+    db.commit()
+    if not here:
+        queue_scan(db, [new])
+    return redirect(url_for('segments.detail', sid=new))
 
 
 @bp.route('/segments/<int:sid>/private', methods=['POST'])

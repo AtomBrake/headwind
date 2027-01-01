@@ -773,10 +773,12 @@ def _strava_segments(zf, names, db):
     db.commit()
     if res['created']:
         seg_svc.scan_all_activities(db, segment_ids=res['created'])
-    log.warning('Strava import: segments created=%d already here=%d not ridden=%d without a position=%d to choose=%d',
-                len(res['created']), res['existing'], res['unridden'], res['invalid'], res['asked'])
+    empty = len(res['created']) - db.execute('SELECT COUNT(DISTINCT segmentId) FROM SegmentEffort WHERE segmentId IN '
+                                             f"({','.join('?' * len(res['created']))})", res['created']).fetchone()[0]
+    log.warning('Strava import: segments created=%d (no efforts=%d) already here=%d not ridden=%d without a position=%d to choose=%d',
+                len(res['created']), empty, res['existing'], res['unridden'], res['invalid'], res['asked'])
     return {'segments_created': len(res['created']), 'segments_existing': res['existing'], 'segments_unridden': res['unridden'],
-            'segments_to_choose': res['asked']}
+            'segments_to_choose': res['asked'], 'segments_no_efforts': empty}
 
 
 def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True, routes=False, videos=False):

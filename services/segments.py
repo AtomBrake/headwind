@@ -1261,6 +1261,7 @@ def rematch_laps(db):
 
 # ---------- segments from a Strava export (segments.csv) ----------
 IMPORT_TOL_M = 50       # a Strava segment's ends sit on the track it was drawn on; allow for a different recording of the same road
+ON_LINE_M = 20          # ... and an end further than this from its line goes onto it (_ends_on_line), well within TOLERANCE_M, so the passes match
 LOOP_GAP_M = 20         # a segment whose ends are closer than this is a loop: it ends where it started, after going round
 
 
@@ -1466,10 +1467,27 @@ def average_shape(passes, ref=None):
     return (shape, round(_path_length_m(shape), 1), None if gain is None else round(gain, 1)), ref
 
 
+def _ends_on_line(start, end, poly, tol_m=ON_LINE_M):
+    """A Strava segment's ends, each moved to the end of its line here (poly) when it is further than tol_m from it. The import takes a track
+    within IMPORT_TOL_M of the ends, but an exact effort must come within TOLERANCE_M: left where Strava had them, no activity matched a short
+    segment (under CLOSE_MIN_LEN_M), not even the one it was cut from."""
+    return tuple(tuple(q) if _haversine(p[0], p[1], q[0], q[1]) > tol_m else tuple(p) for p, q in ((start, poly[0]), (end, poly[-1])))
+
+
 def _segment_here(db, start, end, fam, shape=None, tol_m=TOLERANCE_M):
     """True if a segment of this family (a ride segment and a foot one can start and end in the same places) with both ends within tol_m of
     these is already saved, and, given a shape (polyline, distance_m), on the same line (_one_line): two Strava segments down a hill from the
-    same start to the same finish by different lines are two segments. One saved with no line, or no length, is taken to be the same."""
+    same start to the same finish by different lines are two segments. One saved with no line, or no length, is taken to be the same.
+    Given a shape, one saved with its ends on its line (_ends_on_line) is found too."""
+    if shape:
+        moved = _ends_on_line(start, end, shape[0], ON_LINE_M / 2)      # half: the line can be a few metres off the one saved then
+        if moved != (tuple(start), tuple(end)) and _segment_at(db, *moved, fam, shape, tol_m):
+            return True
+    return _segment_at(db, start, end, fam, shape, tol_m)
+
+
+def _segment_at(db, start, end, fam, shape, tol_m):
+    """_segment_here for these very ends."""
     sw, ew = _window(start[0], start[1], tol_m), _window(end[0], end[1], tol_m)
     for r in db.execute("SELECT startLat, startLng, endLat, endLng, polyline, distanceM FROM Segment WHERE startLat BETWEEN ? AND ? "
                         "AND startLng BETWEEN ? AND ? AND COALESCE(sport, 'ride') = ? AND COALESCE(challengeOnly, 0) = 0",
@@ -1582,8 +1600,9 @@ def _family_options(along, fams, counts):
 
 def make_strava_segment(db, name, start, end, fam, poly, dist, gain, aid):
     """Save a segment from a Strava export (import_strava, services/segment_choice.answer): aid is the pass its line follows, where a lost
-    shape is cut again (recover_polyline). Returns its id. Does not commit."""
+    shape is cut again (recover_polyline). Its ends go onto its line (_ends_on_line). Returns its id. Does not commit."""
     from services.segment_sources import starts_private
+    start, end = _ends_on_line(start, end, poly)
     db.execute('INSERT INTO Segment (name, startLat, startLng, endLat, endLng, distanceM, sourceActivityId, polyline, elevationGainM, sport, '
                'private) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
                [name, start[0], start[1], end[0], end[1], dist, aid, json.dumps(poly), gain, fam, starts_private(db)])
