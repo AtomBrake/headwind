@@ -1566,6 +1566,13 @@ path.crop-off-case { stroke: var(--black); }
 .together-sub { font-weight: 400; color: var(--text-muted); }
 .together-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
 .together-chart { position: relative; height: 220px; }
+/* One effort on a segment (templates/segment_effort.html), which has the parts above too */
+.effort-summary { font-size: 1rem; font-weight: 600; }
+.effort-with { margin-top: 1rem; max-width: 28rem; }
+.effort-with .form-group { margin-bottom: 0; }
+.effort-finish { font-size: 20px; line-height: 1; }
+.effort-stop { transform: translate(-50%, -50%); display: inline-block; padding: 0.1rem 0.4rem; border: 2px solid var(--border-strong); border-radius: 999px;
+               background: var(--card-bg); color: var(--text); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
 
 /* ── Spacing and text sizes (docs/UI.md) ─────────────────────────
    In place of a margin or font-size in a style attribute. !important so that they win over a component's own rule, and over a page's

@@ -16,6 +16,8 @@
   GET  /api/v1/perform     best efforts, biggest climbs and segment PRs
   GET  /api/v1/segments/<id>   one segment as its web page has it: its line, numbers, difficulty and every shown athlete's efforts, fastest
                             first, with ?only=bike|ebike on a ride segment (api 6)
+  GET  /api/v1/segments/<id>/efforts/<effort>   one effort: its stops, and where it was ahead of or behind another one (?with=, else the
+                            athlete's PR; services/segment_compare.compare; api 40)
   GET  /api/v1/weight      the weight trend for ?period= W, M, 3M, 6M, Y or ALL (default M), ending on ?end= (default today): the Weight
                             page's graph (routes/nutrition.weight_graph) with the goal weight (api 5) and target, the dated target {kg,
                             date, label, daysLeft, trendKg, diffKg} or null
@@ -208,7 +210,8 @@ def ping():
     # 37: exercises in a workout of /training, each set as its own step, and amount, round, about_secs, halfway and exercise in a step.
     # 38: GET /exercises, with the pictures; and start in /training, the way to make a plan when there is none.
     # 39: running_form in /activities/<id>: stride length, ground contact time and vertical oscillation of a run from the Watch.
-    return jsonify({'ok': True, 'api': 39, 'ai': get_chat() is not None,
+    # 40: GET /segments/<id>/efforts/<effort>.
+    return jsonify({'ok': True, 'api': 40, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -1303,6 +1306,19 @@ def segment_detail(sid):
             'rider': e['rider_name'], 'own': e['rider_id'] == rider['id'],
         } for e in efforts],
     })
+
+
+@bp.route('/segments/<int:sid>/efforts/<int:eid>')
+def segment_effort(sid, eid):
+    """One effort on a segment for the apps, as its web page has it (services/segment_compare.compare; api 40): the effort and the one it is
+    compared with (?with=, else the usual one) in efforts, each with its stops, and the seconds since its start, speed, hr and power at each
+    place of grid_m (metres along the segment, whose points are line); ahead_s there, less than 0 when behind; the stretches where the
+    most was gained and lost; summary and notes in words; and choices, the efforts to compare with."""
+    from routes import segments as seg_page
+    if not whose.rider():
+        return jsonify({'error': 'no rider'}), 409
+    page = seg_page.load_effort(get_db(), sid, eid)[1]
+    return jsonify(page) if page else (jsonify({'error': 'not found'}), 404)
 
 
 def _pace(db, rider_id, sport):

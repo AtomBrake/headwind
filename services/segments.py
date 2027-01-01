@@ -287,22 +287,31 @@ def _moving_secs(latlng, times, i0, i1):
     return moving
 
 
-def paused_secs(latlng, times, i0, i1, fam='ride'):
-    """Seconds an effort stood still between points i0 and i1 of its track: its stops of PAUSE_MIN_S or more in a row at under the family's
-    PAUSED_MPS, for the segment page to show beside a time that has them in it. Shorter ones aren't counted: GPS on a slow, twisty trail gives
-    many points of a second or two that look still (28 s of them on a 143 s descent of a real export, with no stop)."""
+def stops(latlng, times, i0, i1, fam='ride', skip=()):
+    """The stops of an effort between points i0 and i1 of its track, [(seconds, first point, last point)]: PAUSE_MIN_S or more in a row at under
+    the family's PAUSED_MPS. Shorter ones aren't stops: GPS on a slow, twisty trail gives many points of a second or two that look still (28 s of
+    them on a 143 s descent of a real export, with no stop). skip: points whose step to the next one says nothing (services/segment_compare)."""
     floor = PAUSED_MPS.get(fam, MOVING_MPS)
-    paused = run = 0
+    out, run, first = [], 0, i0
     for j in range(i0, i1):
         dt = times[j + 1] - times[j]
         if dt <= 0:
             continue
-        if _fast_m(latlng[j][0], latlng[j][1], latlng[j + 1][0], latlng[j + 1][1]) / dt < floor:
+        if j not in skip and _fast_m(latlng[j][0], latlng[j][1], latlng[j + 1][0], latlng[j + 1][1]) / dt < floor:
+            first = j if not run else first
             run += dt
+            last = j + 1
             continue
-        paused += run if run >= PAUSE_MIN_S else 0
+        if run >= PAUSE_MIN_S:
+            out.append((run, first, last))
         run = 0
-    return int(paused + (run if run >= PAUSE_MIN_S else 0))
+    return out + ([(run, first, last)] if run >= PAUSE_MIN_S else [])
+
+
+def paused_secs(latlng, times, i0, i1, fam='ride'):
+    """Seconds an effort stood still between points i0 and i1 of its track (stops), for the segment page to show beside a time that has them in
+    it."""
+    return int(sum(s[0] for s in stops(latlng, times, i0, i1, fam)))
 
 
 def _sample_checkpoints(polyline_json, n=CHECKPOINT_N):
@@ -891,10 +900,28 @@ def write_matches(db, activity, found):
     return len(found)
 
 
+def effort_span(points, times, e, at=None):
+    """(first point, last point) of a stored effort on its activity's track, or None when it isn't there. e has its startSecs, elapsedSecs and
+    approx, and its segment's sport, distanceM, elevationGainM and polyline. It matches nothing again: an exact effort runs from startSecs for
+    elapsedSecs, and an approximate one, whose time is scaled up, to where _close_effort ends it. at: first_points, for more than one effort."""
+    if e['startSecs'] is None:
+        return None
+    at = at or first_points(times)
+    i0, i1 = at.get(e['startSecs']), at.get(e['startSecs'] + e['elapsedSecs'])
+    if e['approx'] and i0 is not None:
+        close = _close_effort(points, times, e, (), i0, len(points))
+        i1 = close[3] if close else None
+    return (i0, i1) if i0 is not None and i1 is not None else None
+
+
+def first_points(times):
+    """{second: the first point of a track at it}."""
+    return {t: i for i, t in reversed(list(enumerate(times)))}
+
+
 def fill_paused(db):
-    """SegmentEffort.pausedSecs for the efforts that have none (stored before it was kept), from their activities' tracks. It matches nothing
-    again: an exact effort runs from startSecs for elapsedSecs, and an approximate one, whose time is scaled up, to where _close_effort ends it.
-    One that can't be found on its track stays NULL, and shows no paused time. Reads one activity's streams at a time. Once
+    """SegmentEffort.pausedSecs for the efforts that have none (stored before it was kept), from their activities' tracks
+    (effort_span). One that can't be found on its track stays NULL, and shows no paused time. Reads one activity's streams at a time. Once
     (Settings.segmentPausedDone). Commits."""
     s = db.execute('SELECT segmentPausedDone FROM Settings WHERE id=1').fetchone()
     if not s or s[0]:
@@ -909,15 +936,11 @@ def fill_paused(db):
         points, times = _track(_parsed(r[0])) if r and r[0] else (None, None)
         if not points:
             continue
-        at = {t: i for i, t in reversed(list(enumerate(times)))}       # the first point at each second
+        at = first_points(times)
         for e in efforts:
-            i0 = at.get(e['startSecs'])
-            i1 = at.get(e['startSecs'] + e['elapsedSecs'])
-            if e['approx'] and i0 is not None:
-                close = _close_effort(points, times, e, (), i0, len(points))
-                i1 = close[3] if close else None
-            if i0 is not None and i1 is not None:
-                db.execute('UPDATE SegmentEffort SET pausedSecs=? WHERE id=?', [paused_secs(points, times, i0, i1, seg_sport(e)), e['id']])
+            span = effort_span(points, times, e, at)
+            if span:
+                db.execute('UPDATE SegmentEffort SET pausedSecs=? WHERE id=?', [paused_secs(points, times, *span, seg_sport(e)), e['id']])
     db.execute('UPDATE Settings SET segmentPausedDone=1 WHERE id=1')
     db.commit()
 

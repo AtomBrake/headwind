@@ -83,7 +83,7 @@ SAFE_READS = {
     'activities.bulk_options', 'activities.chart_detail', 'activities.detail', 'activities.export_gpx', 'activities.export_tcx', 'activities.photo', 'activities.view_duplicate', 'activities.compare_together', 'activities.crop_page',
     'ai_page.count', 'ai_page.index',
     'api_v1.activity_detail', 'api_v1.activity_list', 'api_v1.activity_together', 'api_v1.health_summary', 'api_v1.live', 'api_v1.overview', 'api_v1.perform',
-    'api_v1.goals_list', 'api_v1.notices_list', 'api_v1.photo_file', 'api_v1.ping', 'api_v1.segment_detail', 'api_v1.today', 'api_v1.weight', 'api_v1.zwift_map',
+    'api_v1.goals_list', 'api_v1.notices_list', 'api_v1.photo_file', 'api_v1.ping', 'api_v1.segment_detail', 'api_v1.segment_effort', 'api_v1.today', 'api_v1.weight', 'api_v1.zwift_map',
     'api_v1.training', 'api_v1.exercise_list',      # the Training tab: what the web's Training page shows
     'api_v1.route_list', 'api_v1.route_detail',     # the demo's own saved routes, as its Routes page shows them
     'api_v1.activity_matched',                      # an activity's Same route card, as its web page has it
@@ -117,7 +117,7 @@ SAFE_READS = {
     'roughness.data', 'roughness.index',
     'route_builder.get_route', 'route_builder.heights_state', 'route_builder.index', 'route_builder.list_routes', 'route_builder.route_waypoints',
     'saved_routes.activities', 'saved_routes.done', 'saved_routes.garmin_status', 'saved_routes.index', 'saved_routes.lines', 'saved_routes.route', 'saved_routes.segments',
-    'segments.detail', 'segments.index', 'segments.lines',
+    'segments.detail', 'segments.effort', 'segments.index', 'segments.lines',
     'segments.file_page', 'segments.export_file',    # the demo's own segments (importing a file is a write, so off)
     'settings.index', 'settings.page',
     'zwift.index', 'zwift.route', 'zwift.segment', 'zwift.segments',

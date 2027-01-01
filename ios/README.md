@@ -44,7 +44,7 @@ Each activity has:
 - Its map. A Zwift ride shows on its Zwift world, and its Zwift route is with the figures.
 - Stats, the Commute switch and charts.
 - The other times on the same route: the rank, a comparison with the last few, and a chart. Each one opens its activity.
-- Segments, with the time, PR, lap, trend and the times of other persons that day. Tap a segment for its screen: its line, numbers, difficulty, your times through the years, the leaderboard and your efforts. If an athlete stopped during an effort, the paused time is below its time. Each effort opens its activity. A ride segment has All / Bike / E-bike.
+- Segments, with the time, PR, lap, trend and the times of other persons that day. Tap a segment for its screen: its line, numbers, difficulty, your times through the years, the leaderboard and your efforts. If an athlete stopped during an effort, the paused time is below its time. Each effort opens its own screen: the stops, a second effort to compare it with, the gap between the two along the segment, and speed or pace, heart rate and power (server API 40; with an older server, the effort opens its activity). A ride segment has All / Bike / E-bike.
 - Photos and videos: add, delete, reorder, caption, and pins on the map that you can place by hand.
 - The photos of a friend on their activity, only to look at. The app gets them from their Headwind each time, and never keeps them.
 - What to check: an activity that looks wrong, a climb against the map, an uplift day with its lifts to select, or a sport that is not sure. The map and the charts highlight the location. If the clock was wrong, you can set the date.
@@ -55,7 +55,7 @@ Each activity has:
 
 There is also a list of all activities with something to check, by kind, and a gallery of all your photos and videos, by month, with filters for the sport, the year, and photos or videos only (`GalleryView`). It needs `api` 31 on the server. The activity of a friend is read-only.
 
-Endpoints: `GET /api/v1/activities` (`?rider=`, `?gear=`, `?with=`, `?world=`), `/friends`, `/activities/<id>`, `/photos/<name>`, `/zwift/<slug>.png`, `/activities/<id>/photos…`, `/activities/<id>/commute`, `/activities/<id>/matched`, `/activities/<id>/findings/<kind>/<answer>`, `/activities/<id>/changes/<change>/undo`, `/activities/<id>/crop`, `/activities/<id>/analysis`, `/findings`, `/gallery`, `/segments/<id>`, `/shares/activity/<id>`
+Endpoints: `GET /api/v1/activities` (`?rider=`, `?gear=`, `?with=`, `?world=`), `/friends`, `/activities/<id>`, `/photos/<name>`, `/zwift/<slug>.png`, `/activities/<id>/photos…`, `/activities/<id>/commute`, `/activities/<id>/matched`, `/activities/<id>/findings/<kind>/<answer>`, `/activities/<id>/changes/<change>/undo`, `/activities/<id>/crop`, `/activities/<id>/analysis`, `/findings`, `/gallery`, `/segments/<id>`, `/segments/<id>/efforts/<effort>` (`?with=`), `/shares/activity/<id>`
 
 ### Overview
 Overview shows:

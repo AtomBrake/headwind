@@ -53,8 +53,8 @@ private const val SHORT_LIST = 10
 
 /**
  * One segment (GET /api/v1/segments/<id>, api 6), from the list on an activity's page, as SegmentView in the iPhone app: its line on a map,
- * its figures, your times over the months, the leaderboard and your efforts, each of which opens its activity. The time that an athlete stood
- * still in an effort shows below its time (api 26). It is only shown here: the web renames, hides and deletes it.
+ * its figures, your times over the months, the leaderboard and your efforts, each of which opens its own screen
+ * ([SegmentEffortScreen]; its activity with a server before api 40). The time that an athlete stood still in an effort shows below its time (api 26). It is only shown here: the web renames, hides and deletes it.
  */
 @Composable
 fun SegmentScreen(id: Int, name: String, onBack: () -> Unit) {
@@ -65,11 +65,21 @@ fun SegmentScreen(id: Int, name: String, onBack: () -> Unit) {
     var only by remember(id) { mutableStateOf("") }
     var allMine by remember(id) { mutableStateOf(false) }
     var opened by remember(id) { mutableStateOf<ActivityItem?>(null) }
+    var effort by remember(id) { mutableStateOf<Int?>(null) }
     val scroll = rememberScrollState()
 
     opened?.let { item ->
         ActivityDetailScreen(item, onBack = { opened = null }, onDeleted = { opened = null })
         return
+    }
+
+    effort?.let {
+        SegmentEffortScreen(id, it, page?.name ?: name, onBack = { effort = null })
+        return
+    }
+    fun open(e: SegmentPage.Effort) {
+        if (session.info?.hasEffortScreen == true) effort = e.id
+        else opened = ActivityItem(id = e.activityId, name = e.activityName, sport = e.sport, date = e.date.orEmpty(), rider = e.rider, own = e.own)
     }
 
     suspend fun load() {
@@ -80,7 +90,7 @@ fun SegmentScreen(id: Int, name: String, onBack: () -> Unit) {
             error = e
         }
     }
-    LaunchedEffect(id, only) { load() }                     // and again on Back from an effort's activity, which can be deleted there
+    LaunchedEffect(id, only) { load() }                     // and again on Back from an effort, whose activity can be deleted there
     BackHandler(onBack = onBack)
 
     Column(Modifier.fillMaxSize()) {
@@ -106,13 +116,13 @@ fun SegmentScreen(id: Int, name: String, onBack: () -> Unit) {
             if (p.own.size > 1) CardContent("Your times") { TimesChart(p.own) }
             if (p.efforts.isEmpty()) CardContent("") { Text(p.emptyText, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (p.leaderboard.size > 1) CardContent("Leaderboard") {
-                EffortRows(p.leaderboard, p.rate, session.units, showWho = true) { opened = it }
+                EffortRows(p.leaderboard, p.rate, session.units, showWho = true) { open(it) }
             }
             if (p.efforts.isNotEmpty()) CardContent("Your efforts") {
                 if (p.own.isEmpty()) Text(if (p.isMine) "None of your efforts are in this list." else "You have no efforts on this segment yet.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else {
-                    EffortRows(if (allMine) p.own else p.own.take(SHORT_LIST), p.rate, session.units, showWho = false) { opened = it }
+                    EffortRows(if (allMine) p.own else p.own.take(SHORT_LIST), p.rate, session.units, showWho = false) { open(it) }
                     if (p.own.size > SHORT_LIST) TextButton(onClick = { allMine = !allMine }) {
                         Text(if (allMine) "Show the fastest $SHORT_LIST" else "Show all ${p.own.size}")
                     }
@@ -148,13 +158,11 @@ internal fun effortDetails(e: SegmentPage.Effort, rate: String?, units: Units, s
 
 /** Efforts in the sequence given: medals, then numbers. The leaderboard names the athlete, and your own list the activity. */
 @Composable
-private fun EffortRows(efforts: List<SegmentPage.Effort>, rate: String?, units: Units, showWho: Boolean, onOpen: (ActivityItem) -> Unit) {
+private fun EffortRows(efforts: List<SegmentPage.Effort>, rate: String?, units: Units, showWho: Boolean, onOpen: (SegmentPage.Effort) -> Unit) {
     efforts.forEachIndexed { i, e ->
         if (i > 0) HorizontalDivider()
         Row(
-            Modifier.fillMaxWidth().clickable {
-                onOpen(ActivityItem(id = e.activityId, name = e.activityName, sport = e.sport, date = e.date.orEmpty(), rider = e.rider, own = e.own))
-            }.padding(vertical = 6.dp).testTag(if (showWho) "leaderboard-row" else "effort-row"),
+            Modifier.fillMaxWidth().clickable { onOpen(e) }.padding(vertical = 6.dp).testTag(if (showWho) "leaderboard-row" else "effort-row"),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(listOf("🥇", "🥈", "🥉").getOrNull(i) ?: "${i + 1}", Modifier.widthIn(min = 26.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)

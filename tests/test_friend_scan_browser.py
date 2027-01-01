@@ -40,6 +40,7 @@ def test_scan_a_friends_qr_code(tmp_path, monkeypatch):
     class _NoThread:
         def __init__(self, *a, **kw): pass
         def start(self): pass
+    monkeypatch.setattr(credentials, 'must_change', lambda: False)          # the generated password: no page opens before it is replaced
     monkeypatch.setattr(config.Config, 'DATABASE', str(tmp_path / 'web.db'))
     with monkeypatch.context() as m:
         m.setattr(app_module.threading, 'Thread', _NoThread)
