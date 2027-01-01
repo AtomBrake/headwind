@@ -10,7 +10,7 @@ import zipfile
 
 from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, url_for
 from database import get_db, query_db
-from services import jobs, planned_routes, route_library, route_time, sports
+from services import jobs, planned_routes, route_heights, route_library, route_time, sports
 from services import whose
 
 log = logging.getLogger(__name__)
@@ -198,6 +198,7 @@ def import_strava():
     except zipfile.BadZipFile:
         return jsonify(error='Not a zip file'), 400
     db.commit()
+    route_heights.queue_from(db, rider, 'strava')
     log.info('Routes page: Strava routes created=%d already here=%d not read=%d',
              res['routes_created'], res['routes_existing'], res['routes_unread'])
     return jsonify(res)
@@ -258,5 +259,6 @@ def _garmin_job(job):
         raise RuntimeError(f'Could not reach Garmin: {e}') from e
     res = planned_routes.import_garmin(db, api, job['args']['rider'], ids=job['args'].get('ids'),
                                        progress=lambda done, total: jobs.progress(db, job['id'], done=done, total=total))
+    route_heights.queue_from(db, job['args']['rider'], 'garmin')
     jobs.progress(db, job['id'], result=res)
     log.info('Garmin courses: %d of %d new, %d already here, %d not read', res['created'], res['total'], res['existing'], res['unread'])

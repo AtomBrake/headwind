@@ -5,7 +5,9 @@ A route has waypoints, a track or both. A track is [[lat, lng, ele], ...] with e
 points, drawn as one line and exported with its own heights.
 - From the planner: the waypoints clicked ([{lat, lng, straight?}]), and the track along roads and paths that BRouter found through them, with how
   in plan (services/route_planner.py). Editing it changes the route. With no BRouter, waypoints alone, joined by straight lines.
-- From elsewhere: a track alone. Editing it turns it into waypoints (as_waypoints), as a new route, so the line it came from stays.
+- From elsewhere: a track alone. Editing it makes a new route, so the one it came from stays: waypoints along the line, each with the part of the
+  line that leads to it (line_waypoints: {lat, lng, line}), which stays as it is until somebody moves one of its two ends.
+Points without a height get the ground's in the background (services/route_heights.py).
 
 Each route belongs to a rider and says where it came from (source: planner, gpx, activity, strava, garmin; sourceId the activity's id or the
 Garmin course's). Saving the same rider's route again with the same points keeps the one already here, whatever either is called (save), so a
@@ -18,6 +20,8 @@ from services import garmin_courses, tracks
 
 SOURCES = ('planner', 'gpx', 'activity', 'strava', 'garmin')
 MAX_NAME = 100
+EDIT_M = 500            # line_waypoints: the waypoints of a line to edit are at least this far apart ...
+EDIT_PARTS = 40         # ... and the line has no more than about this many parts
 SIMPLIFY_M = 5          # as_waypoints: how far the straight lines between waypoints may stray from the line they replace
 _R = 6371008.8          # metres
 
@@ -98,6 +102,56 @@ def as_waypoints(track, tol_m=SIMPLIFY_M):
     return [{'lat': track[i][0], 'lng': track[i][1]} for i in simplify(track, tol_m)]
 
 
+def line_waypoints(track, close=False):
+    """A track as waypoints to edit: [{lat, lng, line}], line the part of the track from the waypoint before to this one, with its heights (not on
+    the first). They're spread evenly, as a change finds a new way between the waypoints beside it and nowhere else. close: as near each other
+    as as_waypoints puts them, for a planner that can only join them with straight lines."""
+    track = known(track)
+    at = simplify(track) if close else []
+    if not 2 <= len(at) <= 2000:                            # route_planner.MAX_WAYPOINTS
+        apart = max(EDIT_M, distance_m(track) / EDIT_PARTS)
+        at, since = [0], 0.0
+        for i in range(1, len(track)):
+            since += _m(*track[i - 1][:2], *track[i][:2])
+            if since >= apart:
+                at.append(i)
+                since = 0.0
+        if at[-1] != len(track) - 1:
+            if since < apart / 2 and len(at) > 1:           # no short part at the end
+                at.pop()
+            at.append(len(track) - 1)
+    return [{'lat': track[at[0]][0], 'lng': track[at[0]][1]}] + [{'lat': track[b][0], 'lng': track[b][1], 'line': track[a:b + 1]}
+                                                                 for a, b in zip(at, at[1:])]
+
+
+def known(track):
+    """The track with the heights that it really has, [[lat, lng, height or None], ...]: a file with 0 for all of them has none."""
+    none = not any(len(p) > 2 and p[2] for p in track)
+    return [[p[0], p[1], None if none or len(p) < 3 else p[2]] for p in track]
+
+
+def meet(points, first, last):
+    """The points with their heights moved so that they start at the height first and end at last, and in proportion between: two sources of heights
+    are some metres apart, and where one line goes on from another, that step is no climb. None: no height to meet at that end. New lists."""
+    have = [p[2] for p in points if p[2] is not None]
+    if not have:
+        return [list(p) for p in points]
+    a = None if first is None else first - have[0]
+    b = None if last is None else last - have[-1]
+    a, b = (b or 0 if a is None else a), (a or 0 if b is None else b)
+    along, total = [0.0], 0.0
+    for p, q in zip(points, points[1:]):
+        total += _m(p[0], p[1], q[0], q[1])
+        along.append(total)
+    return [[p[0], p[1], None if p[2] is None else round(p[2] + a + (b - a) * (d / total if total else 0), 1)] for p, d in zip(points, along)]
+
+
+def _same_line(track, filled):
+    """Whether filled is this track after services/route_heights.py: its points in order, with perhaps others between them."""
+    rest = iter((p[0], p[1]) for p in filled)
+    return all((p[0], p[1]) in rest for p in track)
+
+
 def from_gpx(data, filename=''):
     """{name, sportType, track} from a GPX file's bytes, or None when it holds no points. The points of its tracks (<trk>), else of its routes
     (<rte>: what the planner's own export writes, so a route goes round trip). The name: <metadata><name>, else the first track's or route's,
@@ -129,6 +183,11 @@ def save(db, rider_id, name, *, track=None, waypoints=None, source='planner', so
         same = db.execute('SELECT id FROM PlannedRoute WHERE riderId IS ? AND track=?', [rider_id, track_json]).fetchone()
         if same:
             return same[0], False
+        if any(p[2] is None for p in known(track)):         # here already, with the heights that Headwind found for it since
+            for row in db.execute('SELECT id, track FROM PlannedRoute WHERE riderId IS ? AND distance=? AND track IS NOT NULL',
+                                  [rider_id, round(distance_m(track), 1)]).fetchall():
+                if _same_line(track, json.loads(row[1])):
+                    return row[0], False
     cur = db.execute('''INSERT INTO PlannedRoute (name, waypoints, track, source, sourceId, sportType, riderId, distance, elevationGain, plan)
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
                      [name, wps_json, track_json, source, source_id, sport, rider_id,

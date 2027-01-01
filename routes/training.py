@@ -396,6 +396,8 @@ def _gpx(db, rid):
         raise ValueError('Headwind cannot find a route in this file. Select a GPX file.')
     route_id, _ = planned_routes.save(db, rid, got['name'], track=got['track'], source='gpx', sport=got['sportType'])
     db.commit()
+    from services import route_heights
+    route_heights.queue(db, rid, [route_id])
     g.gpx_words = event_route.file_words(data)
     return route_id
 

@@ -4,7 +4,7 @@ import logging
 
 from flask import Blueprint, Response, abort, jsonify, redirect, render_template, request, url_for
 from database import get_db, query_db
-from services import planned_routes, route_planner, route_time, segment_access, segment_route, segments, sports, tracks
+from services import planned_routes, route_heights, route_planner, route_time, segment_access, segment_route, segments, sports, tracks
 from services import whose
 
 log = logging.getLogger(__name__)
@@ -13,10 +13,12 @@ whose.hide_leftovers(bp, route_id='PlannedRoute', rid='Activity')     # a leftov
 
 def _fetch_elevation_m(waypoints):
     """Heights for a GPX export or a Garmin course. Outside the activity checks' daily budget (services/elevation.py): a route is a few
-    hundred points at most, and the person is waiting for it."""
-    from services.elevation import ElevationLookupError, fetch_elevation_m
+    hundred points at most, and the person is waiting for it. With the checks' source on this server (Settings.terrainSource), a square that isn't
+    here is downloaded, and no point goes to Open-Meteo."""
+    from services.elevation import ElevationLookupError, fetch_elevation_m, terrain_source
+    db = get_db()
     try:
-        return fetch_elevation_m(waypoints)
+        return fetch_elevation_m(waypoints, db=db) if terrain_source(db) == 'glo30' else fetch_elevation_m(waypoints)
     except ElevationLookupError:
         log.warning('Route elevation lookup failed', exc_info=True)
         return [None] * len(waypoints)
@@ -95,7 +97,7 @@ def _planned(data):
     """(waypoints, options, plan) from what the page sent; plan is None when every line is straight. Raises ValueError or PlannerError."""
     wps, opts = route_planner.waypoints(data.get('waypoints')), route_planner.options(data)
     segs = _on_segments(wps, opts)
-    if not segs and (not route_planner.address() or all(w.get('straight') for w in wps[1:])):
+    if not segs and not any(w.get('line') for w in wps) and (not route_planner.address() or all(w.get('straight') for w in wps[1:])):
         return wps, opts, None
     return wps, opts, route_planner.plan(wps, **opts, segs=segs)
 
@@ -115,7 +117,7 @@ def _sport(data, opts):
 
 @bp.route('/plan', methods=['POST'])
 def plan_route():
-    """{waypoints: [{lat, lng, straight?, seg?}], by ('foot', 'bike'), surface ('road', 'offroad'), sportType} -> the route as route_planner.plan gives it,
+    """{waypoints: [{lat, lng, straight?, seg?, line?}], by ('foot', 'bike'), surface ('road', 'offroad'), sportType} -> the route as route_planner.plan gives it,
     without its track, and secs, the time it would take the athlete. 409 {needsMap: [square]} when BRouter needs a map first."""
     data = request.get_json(silent=True) or {}
     try:
@@ -242,19 +244,44 @@ def get_route(route_id):
         'distM':     row['distance'] or 0,
         'gainM':     row['elevationGain'],
         'plan':      json.loads(row['plan']) if row['plan'] else None,
+        'heights':   route_heights.state(get_db(), row),
     })
+
+
+@bp.route('/routes/<int:route_id>/heights')
+def heights_state(route_id):
+    """{heights}: route_heights.state, for a page that waits for the climb."""
+    row = query_db('SELECT id, sportType, track, waypoints FROM PlannedRoute WHERE id=?', [route_id], one=True)
+    if not row:
+        abort(404)
+    return jsonify(heights=route_heights.state(get_db(), row))
+
+
+@bp.route('/routes/<int:route_id>/heights', methods=['POST'])
+def get_heights(route_id):
+    """Calculate the climb of a route without heights, in the background. {heights}, as heights_state gives it."""
+    db = get_db()
+    sql = 'SELECT id, sportType, track, waypoints FROM PlannedRoute WHERE id=? AND (riderId=? OR riderId IS NULL)'
+    row = db.execute(sql, [route_id, whose.rider_id()]).fetchone()
+    if not row:
+        abort(404)
+    now = route_heights.state(db, row)
+    if now and now['state'] != 'waiting':
+        route_heights.queue(db, whose.rider_id(), [route_id], asked=True)
+        now = route_heights.state(db, row)
+    return jsonify(heights=now), 202
 
 
 @bp.route('/routes/<int:route_id>/waypoints', methods=['GET'])
 def route_waypoints(route_id):
-    """A route as waypoints to edit: the planner's own, or a line's (services/planned_routes.as_waypoints), whose saving makes a new route."""
-    row = query_db('SELECT name, waypoints, track FROM PlannedRoute WHERE id=?', [route_id], one=True)
+    """A route as waypoints to edit: the planner's own, or a line's (services/planned_routes.line_waypoints), whose saving makes a new route."""
+    row = query_db('SELECT name, sportType, waypoints, track FROM PlannedRoute WHERE id=?', [route_id], one=True)
     if not row:
         abort(404)
     wps = json.loads(row['waypoints'] or '[]')
     if row['track'] and not wps:
-        wps = [dict(w, straight=True) for w in planned_routes.as_waypoints(json.loads(row['track']))]     # as the line goes, whatever the map says
-    return jsonify({'name': row['name'], 'waypoints': wps})
+        wps = planned_routes.line_waypoints(json.loads(row['track']), close=not route_planner.address())
+    return jsonify({'name': row['name'], 'sportType': row['sportType'], 'waypoints': wps})
 
 
 def _to_save(data):
@@ -285,6 +312,7 @@ def save_route():
     if not new:
         return jsonify(error=f"You already have a route with this line: {_saved(route_id)['name']}. Change the line, or rename that route"), 409
     db.commit()
+    route_heights.queue(db, whose.rider_id(), [route_id])
     return jsonify(**_saved(route_id), count=len(keep['waypoints'])), 201
 
 
@@ -305,6 +333,7 @@ def change_route(route_id):
         return _refused(e)
     planned_routes.replan(db, route_id, data.get('name'), **keep)
     db.commit()
+    route_heights.queue(db, whose.rider_id(), [route_id])
     return jsonify(_saved(route_id))
 
 
@@ -329,6 +358,7 @@ def import_gpx():
         route_id, new = planned_routes.save(db, rider_id, got['name'], track=got['track'], source='gpx', sport=got['sportType'])
         out.append({**res, 'status': 'saved' if new else 'exists', 'id': route_id, 'name': got['name']})
     db.commit()
+    route_heights.queue(db, rider_id, [r['id'] for r in out if r['status'] == 'saved'])
     return jsonify(out)
 
 
@@ -350,6 +380,7 @@ def from_activity(rid):
     if not got:
         abort(400)                                      # no GPS track
     db.commit()
+    route_heights.queue(db, rider_id, [got[0]])
     return redirect(url_for('saved_routes.route', route_id=got[0]))
 
 

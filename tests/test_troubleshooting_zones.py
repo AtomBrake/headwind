@@ -185,3 +185,11 @@ def test_leaving_out_gps_still_takes_it_all(db):
 def test_the_readme_says_the_zones_are_cut():
     assert 'without the parts in your privacy zones' in troubleshooting_copy.readme(False, False)
     assert 'without the parts in your privacy zones' not in troubleshooting_copy.readme(True, False)
+
+
+def test_a_route_that_keeps_a_line_into_a_zone_has_none_of_it():
+    from services import privacy_zones
+    zones = privacy_zones.Hider([{'lat': 52.0, 'lng': -1.0, 'radiusM': 400, 'bearing': 0, 'shift': 0}])
+    wps = [{'lat': 52.02, 'lng': -1.05}, {'lat': 52.02, 'lng': -0.95, 'line': [[52.02, -1.05, 5], [52.0, -1.0, 5], [52.02, -0.95, 5]]}]
+    track, got = troubleshooting_copy._cut_route({'track': None, 'waypoints': json.dumps(wps)}, zones)
+    assert 'line' not in got and not any(zones.inside(w['lat'], w['lng']) for w in json.loads(got))

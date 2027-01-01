@@ -186,7 +186,7 @@ def fetch_elevation_m(waypoints, db=None):
 
     With db (the activity checks, which run in the background) and the GLO-30 source, the heights come from squares on this server
     (services/dem_tiles.py), any not here yet downloaded first: only which squares leaves the server, and there's no daily budget. Without
-    db (a route export), squares already here answer when they cover every point, else Open-Meteo does, as before."""
+    db (a route export, with Open-Meteo as the source), squares already here answer when they cover every point, else Open-Meteo does, as before."""
     from services import dem_tiles
     points = [(float(p['lat']), float(p['lng'])) for p in waypoints]
     if db is not None and terrain_source(db) == 'glo30':

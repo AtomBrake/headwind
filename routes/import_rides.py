@@ -1030,9 +1030,10 @@ def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True
     planned = {}
     if routes and 'routes.csv' in names:                # into the route planner (services/planned_routes.import_strava)
         try:
-            from services import planned_routes
+            from services import planned_routes, route_heights
             planned = planned_routes.import_strava(db, zf, names, rider_id)
             db.commit()
+            route_heights.queue_from(db, rider_id, 'strava')
             log.warning('Strava import: routes created=%d already here=%d not read=%d',
                         planned['routes_created'], planned['routes_existing'], planned['routes_unread'])
         except Exception as e:

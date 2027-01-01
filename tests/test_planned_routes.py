@@ -230,11 +230,15 @@ def test_a_track_route_exports_its_own_heights_and_reads_back(client, monkeypatc
 def test_editing_a_track_gives_waypoints_and_saving_them_leaves_the_track(client):
     client.post('/planner/routes/import', data={'files': [(io.BytesIO(trk()), 'a.gpx')]}, content_type='multipart/form-data')
     rid = client.get('/planner/routes').get_json()[0]['id']
-    wps = client.get(f'/planner/routes/{rid}/waypoints').get_json()['waypoints']
-    assert wps == [{'lat': 52.4, 'lng': -1.7, 'straight': True}, {'lat': 52.4147, 'lng': -1.7, 'straight': True}]     # a straight line: its two ends
-    new = client.post('/planner/routes', json={'name': 'Bodmin loop (edited)', 'waypoints': wps}).get_json()
-    assert new['id'] != rid
-    assert client.get(f'/planner/routes/{rid}').get_json()['track']             # the original stays
+    got = client.get(f'/planner/routes/{rid}/waypoints').get_json()
+    wps, track = got['waypoints'], client.get(f'/planner/routes/{rid}').get_json()['track']
+    assert got['sportType'] == 'MountainBikeRide'
+    assert wps == [{'lat': 52.4, 'lng': -1.7}, {'lat': 52.4147, 'lng': -1.7, 'line': track}]      # no BRouter: only the corners, with the line between
+    same = client.post('/planner/routes', json={'name': 'Bodmin loop (edited)', 'waypoints': wps})
+    assert same.status_code == 409 and 'Bodmin loop' in same.get_json()['error']                   # nothing changed: the route is here already
+    new = client.post('/planner/routes', json={'name': 'Bodmin loop (edited)', 'waypoints': [*wps, {'lat': 52.42, 'lng': -1.7}]}).get_json()
+    assert new['id'] != rid and client.get(f"/planner/routes/{new['id']}").get_json()['track'][:50] == track
+    assert client.get(f'/planner/routes/{rid}').get_json()['track'] == track    # the original stays
 
 
 def test_routes_cannot_be_renamed_or_deleted_by_a_friend_rider(app, client):

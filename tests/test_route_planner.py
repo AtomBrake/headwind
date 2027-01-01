@@ -367,7 +367,7 @@ def test_only_a_route_of_the_planners_is_changed_in_place(client, brouter):
     assert client.post(f'/planner/routes/{rid}', json={'name': 'x', 'waypoints': WPS, **BIKE}).status_code == 400
     assert client.post('/planner/routes/999', json={'name': 'x', 'waypoints': WPS, **BIKE}).status_code == 404
     wps = client.get(f'/planner/routes/{rid}/waypoints').get_json()['waypoints']
-    assert all(w['straight'] for w in wps)                                      # a copy keeps to the line it came from
+    assert all(w['line'] for w in wps[1:])                                      # a copy keeps to the line it came from
 
 
 def test_the_export_is_the_line_with_its_heights(client, brouter):
@@ -477,3 +477,63 @@ def test_brouter_busy_with_another_route_is_asked_again(client, brouter, monkeyp
     route_planner._legs.clear()
     monkeypatch.setattr(route_planner.requests, 'get', lambda url, **kw: Reply(400, 'operation killed by thread-priority-watchdog after 2 seconds'))
     assert 'busy' in client.post('/planner/plan', json={'waypoints': WPS[:2], **BIKE}).get_json()['legs'][0]['error']
+
+
+# ---------- a route from a file, edited ----------
+
+def _file(client, n=160):
+    """A route from a GPX file of 5 km, 1 m up at each point, as waypoints to edit."""
+    import io
+
+    from tests.test_planned_routes import trk
+    rid = client.post('/planner/routes/import', data={'files': [(io.BytesIO(trk(n)), 'a.gpx')]}, content_type='multipart/form-data').get_json()[0]['id']
+    return client.get(f'/planner/routes/{rid}').get_json()['track'], client.get(f'/planner/routes/{rid}/waypoints').get_json()['waypoints']
+
+
+def test_an_edited_file_has_few_waypoints_and_keeps_its_line_and_heights(client, brouter):
+    track, wps = _file(client)
+    assert 8 <= len(wps) <= 12 and 'line' not in wps[0]
+    assert [p for w in wps[1:] for p in w['line'][1:]] == track[1:]
+    got = client.post('/planner/plan', json={'waypoints': wps, **BIKE}).get_json()
+    assert not brouter.asked and got['ok'] and got['lineM'] == round(got['distM']) and not got['straightM']
+    assert got['gainM'] == pytest.approx(159, abs=1)
+    new = client.post('/planner/routes', json={'name': 'Copy', 'waypoints': wps, **BIKE})
+    assert new.status_code == 409                           # the line didn't change
+
+
+def test_only_the_legs_beside_a_moved_waypoint_of_a_file_follow_ways(client, brouter):
+    track, wps = _file(client)
+    wps[4] = {'lat': wps[4]['lat'], 'lng': -1.69}           # as the page sends a moved one
+    del wps[5]['line']
+    got = client.post('/planner/plan', json={'waypoints': wps, **BIKE}).get_json()
+    assert len(brouter.asked) == 2 and [i for i, x in enumerate(got['legs']) if not x['line']] == [3, 4]
+    rid = client.post('/planner/routes', json={'name': 'Copy', 'waypoints': wps, **BIKE}).get_json()['id']
+    saved = client.get(f'/planner/routes/{rid}').get_json()
+    assert saved['waypoints'] == wps and saved['gainM'] == got['gainM']
+    assert saved['track'][:40] == track[:40] and saved['track'][-40:] == track[-40:]
+
+
+def test_the_heights_of_a_new_part_meet_those_of_the_file(client, brouter):
+    _, wps = _file(client)
+    wps[4] = {'lat': wps[4]['lat'], 'lng': -1.69}
+    del wps[5]['line']
+    legs = client.post('/planner/plan', json={'waypoints': wps, **BIKE}).get_json()['legs']
+    assert legs[3]['points'][0][2] == legs[2]['points'][-1][2] and legs[4]['points'][-1][2] == legs[5]['points'][0][2]
+    kept = next(iter(route_planner._legs.values()))
+    assert [p[2] for p in kept['points']] == [100, 110, 120, 130, 140]         # the remembered leg is as BRouter gave it
+
+
+def test_a_line_that_does_not_join_its_waypoints_is_not_used(client, brouter):
+    wps = [WPS[0], dict(WPS[1], line=[[53.36, -1.80, 1], [53.0, -1.0, 2]])]
+    assert route_planner.waypoints(wps) == WPS[:2]
+    for bad in ('x', [1, 2], [[53.36, -1.8]], [['a', 'b'], ['c', 'd']]):
+        assert route_planner.waypoints([WPS[0], dict(WPS[1], line=bad)]) == WPS[:2]
+
+
+def test_a_file_can_be_edited_without_brouter(client, monkeypatch):
+    monkeypatch.delenv('BROUTER_URL', raising=False)
+    _, wps = _file(client)
+    wps.insert(1, {'lat': 52.41, 'lng': -1.69})
+    del wps[2]['line']
+    got = client.post('/planner/plan', json={'waypoints': wps, **BIKE}).get_json()
+    assert got['ok'] and [x['straight'] for x in got['legs']] == [True, True]

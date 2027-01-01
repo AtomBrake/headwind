@@ -90,7 +90,10 @@ function drawProfile(track) {
   });
   fetch('/planner/routes/' + PAGE.id)
     .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(drawRoute)
+    .then(function (route) {
+      RouteHeights.show(document.getElementById('routeHeights'), route, function () { location.reload(); });
+      drawRoute(route);
+    })
     .catch(function () { say('Headwind could not load the route.', 'error'); });
 })();
 

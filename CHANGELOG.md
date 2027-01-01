@@ -23,6 +23,10 @@
 - **Security events in the log**: sign-ins, refused sign-ins, and the phones, tokens and friend codes that you make or revoke.
 - **A note on the Friends page** if the address of a friend uses http on the internet.
 - **[Security design](docs/SECURITY-DESIGN.md)**, a new page for people who change the code. Each Docker image now also has a list of its contents (SBOM).
+- **A climb for routes from files without heights.** Headwind calculates the heights of the ground along the route, in the background. The route then has a climb, an elevation profile and a better predicted time. This applies to all sports except water sports, and to routes from GPX files, Strava, Garmin and the planner.
+  - It is automatic if **Check climbs against the map** is on in Settings. If not, press **Calculate the climb** on the page of the route or in the planner. This also works for your saved routes.
+  - The heights come from the source that you selected for the climb checks. If the terrain is already on your server, Headwind uses it and sends nothing. Open-Meteo gets no points in your privacy zones.
+  - The GPX export and **Send to Garmin** now also use **On this server** if you selected it. Before, they asked Open-Meteo if a square was missing.
 
 ### Security
 - **The server now ends a sign-in** when you sign out, 30 days after the last use, and 90 days after the sign-in.
@@ -55,6 +59,9 @@
   - **See what changed** in the notice now opens the list of repairs, and not the top of the page. The number goes when you open the page.
 
 ### Fixed
+- **An edited GPX route follows roads and paths.** After **Edit as a copy**, a waypoint that you moved or added in the line stayed on straight lines. Now the part that you change follows roads and paths, for the sport of the route. All other parts keep the line and the heights of the file.
+  - The copy has a maximum of approximately 40 waypoints, and not hundreds. Click the line to add one.
+  - The same applies to routes that you saved before you added BRouter.
 - **An old heart rate did not stop.** When the Watch got no new heart rate, it wrote the last one on each point, for minutes. Power and cadence had the same fault. The Watch now leaves the value out when it is old.
   - The charts show a gap when a sensor gave no value for more than 30 seconds. This applies to new recordings and imports, for all sports.
   - Time without a power value does not count as 0 W in your training load.
