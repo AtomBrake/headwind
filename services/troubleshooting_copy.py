@@ -476,9 +476,10 @@ def strip(db, no_gps=False, no_streams=False):
     # people in friends' challenges and link requests (names and addresses of people who aren't even friends: services/connect.py), and
     # suggested changes (friends' segments, services/suggestions.py), who invited whom to a challenge (services/challenge_invites.py),
     # share links (services/share_links.py), and the news, which names friends (services/news.py); the background work, which names files and
-    # friends; the recording from before a crop, and the segments of an import that wait for a choice, which are lines on the map
+    # friends; the recording from before a crop, and the segments of an import that wait for a choice and the deleted ones, which are lines on the map
     for t in ('SignInFail', 'WebSession', 'UsedCode', 'LiveReading', 'LivePoint', 'LiveShare', 'Contact', 'ContactSend', 'PrivacyZone', 'ChallengePerson', 'ConnectRequest',
-              'ChallengeSuggestion', 'ChallengeInvitation', 'SharedLink', 'News', 'JobEvent', 'Job', 'ActivityCrop', 'SegmentChoice'):
+              'ChallengeSuggestion', 'ChallengeInvitation', 'SharedLink', 'News', 'JobEvent', 'Job', 'ActivityCrop', 'SegmentChoice',
+              'SegmentDeleted'):
         if t in tables:
             db.execute(f'DELETE FROM {t}')
     _blank(db, 'ActivityPhoto', ('lat', 'lng'))         # the photos are not in the copy

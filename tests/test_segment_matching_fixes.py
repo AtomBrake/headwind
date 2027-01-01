@@ -479,7 +479,7 @@ def test_importing_an_export_again_reads_one_track_a_row(db, monkeypatch):
     calls = []
     real = S.shape_from_streams
     monkeypatch.setattr(S, 'shape_from_streams', lambda *a, **k: calls.append(1) or real(*a, **k))
-    assert S.import_strava(db, rows) == {'created': [], 'existing': 1, 'unridden': 0, 'invalid': 0, 'asked': 0}
+    assert S.import_strava(db, rows) == {'created': [], 'existing': 1, 'unridden': 0, 'invalid': 0, 'asked': 0, 'deleted': 0}
     assert len(calls) == 1
 
 

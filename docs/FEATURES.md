@@ -88,6 +88,8 @@ These rules apply to an effort:
 
 If a segment has no efforts, its page tells you if activities go along it in the other direction, or in a different sport. You can then make a segment in the other direction, or change the sport of the segment.
 
+If you import your Strava export again, Headwind does not bring back the segments that you deleted. **To review** lists them, and you select the ones that you want back.
+
 The segments and efforts of linked friends show on the same leaderboard.
 
 <img src="screenshots/segment-leaderboard.jpg" alt="Segment leaderboard" width="900">

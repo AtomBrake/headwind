@@ -1510,11 +1510,14 @@ def import_strava(db, rows):
     must follow, and the newest. A row with no position, one already saved (a segment of its family with both ends within TOLERANCE_M on the
     same line, _segment_here), one already asked about and answered, or one no activity here went along, is skipped. When the activity it was
     made on is here, its own pass settles whether it's saved already, so importing an export again reads one track a row.
-    Returns {'created': [ids], 'existing': n, 'unridden': n, 'invalid': n, 'asked': n}. Matches nothing yet (scan_all_activities with the new
+    One the athlete deleted isn't made either, but listed on To review to bring back (services/segment_deleted.py).
+    Returns {'created': [ids], 'existing': n, 'unridden': n, 'invalid': n, 'asked': n, 'deleted': n}. Matches nothing yet (scan_all_activities with the new
     ids does) and does not commit."""
-    from services import segment_choice
+    from services import segment_choice, segment_deleted
     segment_choice.ensure_schema(db)
-    out = {'created': [], 'existing': 0, 'unridden': 0, 'invalid': 0, 'asked': 0}
+    segment_deleted.ensure_schema(db)
+    out = {'created': [], 'existing': 0, 'unridden': 0, 'invalid': 0, 'asked': 0, 'deleted': 0}
+    offered = set()                                         # two rows can be the same deleted segment: asked about once
     for row in rows:
         start = valid_coord(row.get('Starting Latitude'), row.get('Starting Longitude'))
         end = valid_coord(row.get('Ending Latitude'), row.get('Ending Longitude'))
@@ -1522,7 +1525,7 @@ def import_strava(db, rows):
             out['invalid'] += 1
             continue
         name = (row.get('Segment Name') or '').strip()[:200] or 'Strava segment'
-        if segment_choice.answered(db, name, start, end):
+        if segment_choice.answered(db, name, start, end) and not segment_deleted.was_here(db, start, end):
             out['existing'] += 1                            # asked about at an earlier import, and answered
             continue
         source = str(row.get('Activity ID') or '').strip()
@@ -1563,6 +1566,8 @@ def import_strava(db, rows):
             if len(options) > 1:                            # done on foot and by bike: the athlete chooses (services/segment_choice.py)
                 if any(_segment_here(db, start, end, f, (o['polyline'], o['distanceM'])) for f, o in options.items()):
                     out['existing'] += 1
+                elif back := segment_deleted.offer(db, start, end, options):
+                    offered.add(back)
                 else:
                     segment_choice.ask(db, name, start, end, options)
                     out['asked'] += 1
@@ -1577,7 +1582,12 @@ def import_strava(db, rows):
         if _segment_here(db, start, end, fam, (poly, dist)):
             out['existing'] += 1
             continue
+        back = segment_deleted.offer(db, start, end, {fam: {'polyline': poly, 'distanceM': dist, 'elevationGainM': gain, 'activityId': passes[ref][0]}})
+        if back:
+            offered.add(back)
+            continue
         out['created'].append(make_strava_segment(db, name, start, end, fam, poly, dist, gain, passes[ref][0]))
+    out['deleted'] = len(offered)
     return out
 
 

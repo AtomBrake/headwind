@@ -4,7 +4,7 @@ import logging
 from flask import Blueprint, Response, abort, jsonify, redirect, render_template, request, url_for
 
 from database import get_db, query_db
-from services import features, jobs, nudge, segment_file, segment_no_efforts, segment_race, segment_sources, whose
+from services import features, jobs, nudge, segment_deleted, segment_file, segment_no_efforts, segment_race, segment_sources, whose
 from services.segments import (scan_all_activities, scan_activity_against_segments, _refresh_prs,
                                clean_polyline, lap_numbers, recover_polyline, seg_sport, valid_coord, MIN_SEGMENT_M)
 from services.sports import (CLASS_ICONS, CLASS_LABELS, SEGMENT_FAMILIES, SEGMENT_FAMILY_ICONS, SEGMENT_FAMILY_LABELS, SEGMENT_FAMILY_SPORTS,
@@ -432,12 +432,14 @@ def detail(sid):
 @bp.route('/segments/<int:sid>/delete', methods=['POST'])
 def delete(sid):
     db = get_db()
-    fam = db.execute("SELECT COALESCE(sport, 'ride') FROM Segment WHERE id=?", [sid]).fetchone()
+    seg = db.execute('SELECT * FROM Segment WHERE id=?', [sid]).fetchone()
+    if seg:
+        segment_deleted.note(db, seg)                                     # an import of the Strava export asks before it comes back
     db.execute('DELETE FROM SegmentSource WHERE segmentId=?', [sid])      # a friend who still sends it brings it back at their next sync
     db.execute('DELETE FROM SegmentEffort WHERE segmentId=?', [sid])
     db.execute('DELETE FROM Segment WHERE id=?', [sid])
     db.commit()
-    return redirect(url_for('segments.index', sport=fam[0] if fam else None))
+    return redirect(url_for('segments.index', sport=seg_sport(seg) if seg else None))
 
 
 @bp.route('/segments/<int:sid>/sport', methods=['POST'])

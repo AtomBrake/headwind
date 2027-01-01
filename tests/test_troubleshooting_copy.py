@@ -237,6 +237,7 @@ def test_the_whole_recording_the_jobs_and_the_places_of_photos_are_left_out(setu
         segment_choice.ensure_schema(d)
         d.execute("INSERT INTO ActivityCrop (id, activityId, points, rowJson, streams) VALUES ('c', 'mine', 2, '{\"name\": \"hidden-in-crop\"}', x'00')")
         d.execute("INSERT INTO SegmentChoice (name, startLat, startLng, endLat, endLng, options) VALUES ('hidden-choice', 51.5, -0.1, 51.6, -0.1, '{}')")
+        d.execute("INSERT INTO SegmentDeleted (name, startLat, startLng, endLat, endLng) VALUES ('hidden-deleted', 51.5, -0.1, 51.6, -0.1)")
         d.execute("UPDATE ActivityPhoto SET lat=51.507777, lng=-0.147777")
         d.execute("INSERT INTO Job (kind, state, args, createdAt) VALUES ('x', 'done', '\"hidden-in-job\"', '2026-10-01')")
         d.commit()

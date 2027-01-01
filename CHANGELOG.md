@@ -10,6 +10,8 @@
 - **New: the Watch records its altimeter beside the altitude from GPS,** and the page of the activity compares them. **Update the server before the apps.**
 
 ### Added
+- **A Strava import asks before it brings back segments that you deleted.** The result of the import has a link to **To review**. That page lists the deleted segments that the export contains. Select the ones that you want. The others stay deleted, and the next import asks you again.
+  - Headwind remembers the segments that you delete after this update. It does not know the ones that you deleted before.
 - **The Watch records its altitude in more than one way,** so that you can compare them. On outdoor activities except swims, it records the altitude from its altimeter and the air pressure, beside the altitude from GPS.
   - The page of the activity has a new **Altitude** card. It has a chart, and a table with the climb, the loss, and the lowest and highest point of each one. It also has the height of the ground, if Headwind compared the activity with the map.
   - The climb of the activity does not change: it still uses the altitude from GPS.
