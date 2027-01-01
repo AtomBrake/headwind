@@ -614,9 +614,10 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Watch-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Headwind;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Headwind reads your heart rate, calories, distance and any paired power or cadence sensor during a workout to add them to what it records.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Headwind reads your heart rate, calories, distance and any paired power or cadence sensor during a workout, and your power and form on a run, to add them to what it records.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Headwind saves your rides, runs, swims and sessions to Apple Health as workouts, with their route.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Headwind records your route with GPS while you ride, run, walk or swim outdoors.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "Headwind records the height from the altimeter of your Watch beside the height from GPS.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = io.github.atombrake.headwind;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
@@ -646,9 +647,10 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Watch-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Headwind;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Headwind reads your heart rate, calories, distance and any paired power or cadence sensor during a workout to add them to what it records.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Headwind reads your heart rate, calories, distance and any paired power or cadence sensor during a workout, and your power and form on a run, to add them to what it records.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Headwind saves your rides, runs, swims and sessions to Apple Health as workouts, with their route.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Headwind records your route with GPS while you ride, run, walk or swim outdoors.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "Headwind records the height from the altimeter of your Watch beside the height from GPS.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = io.github.atombrake.headwind;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;

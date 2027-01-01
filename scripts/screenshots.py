@@ -324,6 +324,7 @@ shot('ride-detail-light', scheme='light')(_ride_map)
 shot('dashboard-light', scheme='light')(go('/dashboard'))
 shot('ride-detail-ai')(go(lambda k: f'/activities/{k.ride}', '#kudosCard'))
 shot('run-detail')(go(lambda k: f'/activities/{k.run}', '#map'))
+shot('watch-altitudes')(go(lambda k: f'/activities/{k.run}', '#heightsCard'))
 
 
 @shot('ride-create-segment')

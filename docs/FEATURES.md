@@ -46,6 +46,21 @@ A Zwift ride or run shows only on the map of its Zwift world. It has no weather,
 
 <img src="screenshots/ride-detail.jpg" alt="Ride detail" width="900">
 
+**Altitude** shows on an outdoor activity that you recorded with the Watch app. The Watch records its altitude in more than one way, so that you can find out which one is the best:
+
+- **GPS** is the altitude that the climb of the activity uses.
+- **Altimeter** is the altitude above sea level that the Watch calculates.
+- **Air pressure** is the change of altitude from the barometer. It has no height above sea level of its own, thus Headwind moves it to the level of the altimeter.
+- **Map** is the height of the ground on your route. It shows after Headwind compared the activity with the map.
+
+The table shows the climb, the loss, and the lowest and highest point of each one. If your iPhone is near, the values of the altimeter and the barometer can come from the iPhone. Apple does not tell which device it is. Thus the page shows for how much of the recording the iPhone was near. For a sure test of the Watch, leave the iPhone at home.
+
+<img src="screenshots/watch-altitudes.jpg" alt="The altitude of the Watch, recorded in more than one way: GPS, altimeter and air pressure, with the climb of each" width="900">
+
+A run that you recorded with the Watch also shows your **stride length**, **ground contact time** and **vertical oscillation**. The apps show them too. If the Watch measured your power, the page has a chart for it.
+
+If a sensor gives no value for some time, for example when the Watch is loose on your wrist, its chart has a gap there.
+
 ### Heatmap
 The heatmap shows all the places where you did an activity. You can filter it by date range and sport, use any of the map types, and export it in HD (3440×1440). When you change the dates, the map zooms to the activities of that period.
 
@@ -1419,7 +1434,8 @@ A token works until you revoke it. The same page shows when each token was last 
   - Swims, on the Watch.
   - Timed sessions (indoor rides, indoor runs, strength, HIIT, yoga).
   - On the Watch, all the sports of the web, in the same families and with the same names. Tap **Sport**, then a family, then the sport.
-- **Sensors.** The phone reads Bluetooth heart rate straps, power meters, speed and cadence sensors, and smart trainers. The Watch uses the sensors that are paired in its own settings.
+- **Sensors.** The phone reads Bluetooth heart rate straps, power meters, speed and cadence sensors, and smart trainers. The Watch uses the sensors that are paired in its own settings. On a run, it also records your power, stride length, ground contact time and vertical oscillation, if it can measure them.
+- **The altitude, in more than one way.** On an outdoor activity except a swim, the Watch records the altitude from its altimeter and the air pressure, beside the altitude from GPS. The page of the activity compares them (refer to [Activity detail](#activity-detail)).
 - **After the recording**, it goes through the usual import (best times, segments, weather). During the recording, the phone shares its location with Home Assistant.
 - **A live tracking link** to send when you start. You can stop it from the phone, the Watch or **Settings → Privacy and sharing** (refer to [A live tracking link](#a-live-tracking-link)).
 - **On the Lock Screen and in the Dynamic Island**, a recording on the iPhone shows its time, distance, speed or pace and heart rate. It also shows if you share its live link.

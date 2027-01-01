@@ -319,11 +319,16 @@ private struct StatsGrid: View {
         if let c = d.cadence, c > 0 { out.append(Item(value: "\(Units.whole(c)) rpm", caption: "Cadence")) }
         if let k = d.calories, k > 0 { out.append(Item(value: Units.whole(k), caption: "Calories")) }
         if let s = d.steps, s > 0 { out.append(Item(value: Units.whole(s), caption: "Steps")) }
+        if let f = d.runningForm {
+            if let v = f.strideM { out.append(Item(value: "\(v.formatted(.number.precision(.fractionLength(2)))) m", caption: "Stride length")) }
+            if let v = f.contactMs { out.append(Item(value: "\(Units.whole(v)) ms", caption: "Ground contact time")) }
+            if let v = f.oscillationCm { out.append(Item(value: "\(v.formatted(.number.precision(.fractionLength(1)))) cm", caption: "Vertical oscillation")) }
+        }
         return out
     }
 
     var body: some View {
-        // Not lazy: ten at most, and a lazy grid leaves out the ones below the screen, so VoiceOver and the UI tests couldn't find them
+        // Not lazy: thirteen at most, and a lazy grid leaves out the ones below the screen, so VoiceOver and the UI tests couldn't find them
         let all = items
         Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 14) {
             ForEach(Array(stride(from: 0, to: all.count, by: 2)), id: \.self) { i in
