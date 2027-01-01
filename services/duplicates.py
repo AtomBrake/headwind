@@ -28,7 +28,7 @@ def ensure_schema(db):
             id        TEXT PRIMARY KEY,                 -- the parked activity's own id
             primaryId TEXT NOT NULL,                    -- the ride kept in its place
             riderId   INTEGER,
-            source    TEXT,                             -- 'Garmin' / 'Phone or file' (display only)
+            source    TEXT,                             -- source_label when it was set aside (display only)
             reason    TEXT,                             -- why it lost, shown to the user
             status    TEXT NOT NULL DEFAULT 'parked',   -- parked | kept_both
             rowJson   TEXT NOT NULL,                    -- the full Activity row but its streams
@@ -403,7 +403,15 @@ def chosen_gear(row):
 
 
 def source_label(row):
-    return 'Garmin' if str(row['id']).startswith('garmin_') else ('Manual entry' if is_manual(row) else 'Phone or file')
+    """Where a recording came from, in words. The apps send the same for the iPhone and the Watch, so the two can't be told apart."""
+    rid, source = str(row['id']), _get(row, 'source')
+    if rid.startswith('garmin_'):
+        return 'Garmin'
+    if str(_get(row, 'clientId') or '').startswith('ah_'):
+        return 'Apple Health'
+    if is_manual(row):
+        return 'Manual entry'
+    return {'ios': 'iPhone or Apple Watch', 'android': 'Android phone', 'phone': 'Phone'}.get(source) or ('Strava' if rid.isdigit() else 'File')
 
 
 def quality(row):
@@ -414,7 +422,7 @@ def quality(row):
     if rid.startswith('garmin_'):
         s += 40; why.append('recorded on a Garmin device')
     if manual:
-        s -= 50; why.append('typed in by hand')
+        s -= 50; why.append('no GPS track' if source_label(row) == 'Apple Health' else 'typed in by hand')
     if row['averageHeartrate']:
         s += 20; why.append('has heart rate')
     if row['averageWatts']:

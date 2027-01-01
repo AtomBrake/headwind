@@ -974,7 +974,7 @@ def activity_detail(rid):
                 o = _json.loads(d['rowJson'])
             except ValueError:
                 continue
-            dups.append({'id': d['id'], 'source': d['source'], 'reason': d['reason'], 'date': str(o.get('startDateLocal'))[:19], 'distance_m': round(o.get('distance') or 0),
+            dups.append({'id': d['id'], 'source': duplicates.source_label({**o, 'id': d['id']}), 'reason': d['reason'], 'date': str(o.get('startDateLocal'))[:19], 'distance_m': round(o.get('distance') or 0),
                          'moving_s': o.get('movingTime'), 'avg_hr': o.get('averageHeartrate'), 'avg_watts': o.get('averageWatts')})
 
     return jsonify({

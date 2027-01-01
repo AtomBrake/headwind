@@ -173,7 +173,7 @@ _STEP_1_FLAGS = ('distanceBackfillDone', 'utcStartFixDone', 'awayStartRecheckDon
 _REPAIR_FLAGS = tuple(f for f in _STEP_1_FLAGS if f != 'sanityAllSportsDone') + (
     'bestEffortsKmDone', 'upstreamExtrasDone', 'sensorDistanceDone', 'bestEffortsSpreadDone', 'appRouteFixDone', 'averageTopSpeedDone',
     'stravaMovingDone', 'gpxTotalsDone', 'trackClimbDone', 'movingTimeOverDone', 'topsFilledDone', 'leadInDone',
-    'dupTracksDone', 'fileFiguresDone', 'segmentPausedDone', 'videoThumbsDone', 'upliftTraceDone')
+    'dupTracksDone', 'fileFiguresDone', 'segmentPausedDone', 'videoThumbsDone', 'upliftTraceDone', 'healthCopiesDone')
 
 
 # One row per effort: an activity that rides a segment twice (two laps of a trail centre's loop) has two, told apart by startSecs, the seconds
@@ -2131,6 +2131,17 @@ def _step_84(db):
             db.execute(f'ALTER TABLE FeedToken ADD COLUMN {col} {kind}')
 
 
+def _step_85(db):
+    """UploadAlias, the later ids of a workout that Apple Health has more than once (services/rewritten.py), and Settings.healthCopiesDone, the flag
+    of the once-only repair of the copies already saved (rewritten.tidy). Set done where there are no activities. An older Headwind ignores both."""
+    from services import rewritten
+    rewritten.ensure_schema(db)
+    if 'healthCopiesDone' not in {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}:
+        db.execute('ALTER TABLE Settings ADD COLUMN healthCopiesDone INTEGER DEFAULT 0')
+    if not db.execute('SELECT 1 FROM Activity LIMIT 1').fetchone():
+        db.execute('UPDATE Settings SET healthCopiesDone=1')
+
+
 STEPS = (
     # (function, keep_copy)
     (_step_1, False),
@@ -2217,6 +2228,7 @@ STEPS = (
     (_step_82, False),
     (_step_83, False),
     (_step_84, False),
+    (_step_85, False),
 )
 LATEST = len(STEPS)
 

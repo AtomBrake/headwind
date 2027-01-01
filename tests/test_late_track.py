@@ -95,7 +95,7 @@ def test_it_ends_with_the_figures_an_upload_with_the_track_would_have_had(phone,
         send(phone, track, sport=sport, client_id='ah_a')
         late = act(phone, aid)
         assert phone.delete(f'/api/v1/activities/{aid}', headers=phone.H).status_code == 200
-        fresh = act(phone, send(phone, track, sport=sport, client_id='ah_b').get_json()['id'])
+        fresh = act(phone, send(phone, track, sport=sport, client_id='rec-b').get_json()['id'])
         skip = {'id', 'clientId', 'name', 'createdAt', 'updatedAt', 'rawData'}
         assert {k: v for k, v in late.items() if k not in skip} == {k: v for k, v in fresh.items() if k not in skip}
         assert duplicates.quality(late) == duplicates.quality(fresh)
@@ -108,7 +108,7 @@ def test_a_timed_ride_counts_as_typed_in_only_until_it_has_its_track(phone):
     assert aid.startswith('man_') and duplicates.is_manual(act(phone, aid))
     send(phone, RIDE, sport='Ride', client_id='ah_r')
     a = act(phone, aid)
-    assert not duplicates.is_manual(a) and duplicates.source_label(a) == 'Phone or file' and 'typed in by hand' not in duplicates.quality(a)[1]
+    assert not duplicates.is_manual(a) and duplicates.source_label(a) == 'Apple Health' and 'typed in by hand' not in duplicates.quality(a)[1]
     assert duplicates.is_manual({**a, 'source': 'converted'}) and duplicates.is_manual({**a, 'source': None})
 
 
@@ -220,7 +220,7 @@ def test_one_set_aside_behind_a_better_recording_gets_its_track_there(phone, spo
     r = send(phone, track, sport=sport, client_id='ah_dup').get_json()
     assert (r['status'], r['id'], r['duplicate']) == ('exists', 'garmin_5', None)
     assert act(phone, 'garmin_5') == kept and sql(phone, 'SELECT id FROM Activity') == [('garmin_5',)]
-    assert sql(phone, 'SELECT id, primaryId, status, source FROM ActivityDuplicate') == [(aid, 'garmin_5', 'parked', 'Phone or file')]
+    assert sql(phone, 'SELECT id, primaryId, status, source FROM ActivityDuplicate') == [(aid, 'garmin_5', 'parked', 'Apple Health')]
     with phone.app_.app_context():
         from services import duplicates
         d = database.get_db()

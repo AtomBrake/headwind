@@ -8,7 +8,8 @@ clientId: it is found by the id it was given from its client_id (workouts.track_
 What it goes through depends on what it is: a ride with a track, the single-file import (best efforts, segments, PRs, the bike, Home Assistant);
 another sport with a track, services/workouts (best times, foot segments, weather, calories); a session with no track, services/manual_activity.
 Each ends in the same check for the same session from another source (services/duplicates.resolve). An upload with a track whose client_id was
-stored without one is a route that reached Apple Health late: the track goes on the activity already here (services/late_track.py)."""
+stored without one is a route that reached Apple Health late: the track goes on the activity already here (services/late_track.py). A workout
+that an app saved again in Apple Health has a new client_id, which becomes another name of the first one's (services/rewritten.py)."""
 import logging
 import os
 import re
@@ -47,8 +48,9 @@ def find(db, rider_id, client_id):
     """Where an upload with this client_id went: {'id': its own id, 'where': 'live', 'parked' (set aside behind another recording), 'discarded' (set
     aside, then thrown away) or 'deleted', 'stands': the live activity that stands for it (its own, or the one it was set aside behind), or None
     when that's deleted}, or None when it was never sent."""
-    from services import duplicates
+    from services import duplicates, rewritten
     duplicates.ensure_schema(db)
+    client_id = rewritten.first_id(db, rider_id, client_id)
     row = db.execute('SELECT id FROM Activity WHERE riderId=? AND clientId=?', [rider_id, client_id]).fetchone()
     if row:
         return {'id': row['id'], 'where': 'live', 'stands': row['id']}
@@ -81,11 +83,13 @@ def _late(db, rider_id, client_id, had):
 def known(db, rider_id, client_ids):
     """Which of these client ids the server has: live, set aside behind another recording (discarded since or not), or deleted (an automatic
     sync mustn't bring a deleted one back). Those uploaded before clientId was kept are found by their old ids."""
-    from services import duplicates
+    from services import duplicates, rewritten
     duplicates.ensure_schema(db)
-    ids = list(dict.fromkeys(c for c in map(clean_id, client_ids) if c))[:MAX_KNOWN]
-    if not ids:
+    asked = list(dict.fromkeys(c for c in map(clean_id, client_ids) if c))[:MAX_KNOWN]
+    if not asked:
         return []
+    first = rewritten.first_ids(db, rider_id, asked)
+    ids = list(dict.fromkeys(first.get(c, c) for c in asked))
     marks = ','.join('?' * len(ids))
     have = {r[0] for r in db.execute(f'SELECT clientId FROM Activity WHERE riderId=? AND clientId IN ({marks})', [rider_id, *ids])}
     have |= {r[0] for r in db.execute(f"""SELECT json_extract(rowJson, '$.clientId') FROM ActivityDuplicate WHERE riderId=?
@@ -99,7 +103,7 @@ def known(db, rider_id, client_ids):
                                 UNION SELECT id FROM ActivityDuplicate WHERE riderId=? AND status IN ('parked', 'discarded', 'deleted') AND id IN ({marks})""",
                             [rider_id, *by_old, rider_id, *by_old]):
             have.add(by_old[r[0]])
-    return [c for c in ids if c in have]
+    return [c for c in asked if first.get(c, c) in have]
 
 
 def remember(db, act_id, client_id):
@@ -139,9 +143,18 @@ def receive(db, rider_id, client_id=None, source=None, gpx=None, filename=None, 
 
 
 def _receive(db, rider_id, client_id, source, gpx, filename, sport, name, bike_id, calories, steps, session):
+    from services import rewritten
     sport = canonical(sport) if sport else None
     if client_id:
+        client_id = rewritten.first_id(db, rider_id, client_id)
         had = find(db, rider_id, client_id)
+        same = None if had else rewritten.match(db, rider_id, client_id, sport, session or {}, gpx, filename, _times(gpx)[0] if gpx is not None else None)
+        if same:                                       # the same workout, saved again in Apple Health under a new id
+            log.info('Upload %s from Apple Health is the same workout as %s', client_id, same)
+            rewritten.remember(db, rider_id, client_id, same)
+            had = find(db, rider_id, same)
+            db.commit()
+            return _reply(db, had['stands'] or had['id'], False, None)
         if had and had['stands']:                      # sent before: a retry after a lost reply, or a sync going over the same workouts again
             added = _add_track(db, rider_id, client_id, source, gpx, filename, calories) if gpx is not None else None
             if added:
@@ -179,9 +192,22 @@ def _no_time(data):
     Health has given a workout's route): stored, it would be an activity with no distance and no time. A scan of the <trkpt> times only, not a
     parse, as the ride and workout paths parse the file themselves. A FIT or gzipped file, a track with no times, or a time that can't be read
     is left to them: they refuse those with their own reason."""
+    first, last = _times(data)
+    if first is None:
+        return False
+    from gpxpy.gpxfield import parse_time
+    try:
+        a, b = (parse_time(s.upper()) for s in (first, last))
+    except Exception:
+        return False
+    return a == b
+
+
+def _times(data):
+    """The times of a GPX track's first and last timed points, as the file has them, or (None, None)."""
     from services.parser import sniff
     if sniff(data) != 'gpx':
-        return False
+        return None, None
     first = last = None
     waiting = False                                     # in a track point, its time not seen yet
     for m in _TAG.finditer(data):
@@ -193,14 +219,7 @@ def _no_time(data):
             t = data[m.end():stop].strip() if stop > 0 else b''
             if t:
                 first, last, waiting = first or t, t, False
-    if first is None:
-        return False
-    from gpxpy.gpxfield import parse_time
-    try:
-        a, b = (parse_time(s.decode('ascii').upper()) for s in (first, last))
-    except Exception:
-        return False
-    return a == b
+    return (None, None) if first is None else (first.decode('ascii', 'replace'), last.decode('ascii', 'replace'))
 
 
 def _file_is_ride(data, filename):
@@ -283,5 +302,9 @@ def _session(db, rider_id, client_id, source, sport, name, bike_id, s):
         gear.set_ride_bike(db, res['id'], bike_id)
     elif not res['created'] and client_id:
         remember(db, res['id'], client_id)
+    parked = (res.get('duplicate') or {}).get('parked')
+    if parked:
+        from services import rewritten
+        rewritten.drop_bare(db, parked)
     db.commit()
     return _reply(db, _standing(db, res['id']), res['created'], 'session', res.get('duplicate'))
