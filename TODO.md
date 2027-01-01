@@ -116,6 +116,21 @@ The sequence is: the dev branch and the channels, the new name, then the first s
     - **To review** must show how many wait. After **Check**, an activity with the heights of the ground must have the shape of the ground through the zone on its chart. No activity with an answer must wait again.
     - This was tried on a copy of the data of 30 Nov (localhost:5171, 385 such checks).
 
+- [ ] **A segment with no efforts cannot be deleted** (Tom, 2027-01-01). First find out which segment and which screen it is. **Delete** is in the **⋯** menu of the page of a segment (`templates/segment.html`), and `delete` in `routes/segments.py` does not look at the efforts. In a test on 2027-01-01, it deleted one of your own segments that had no efforts. These cases can look like the fault:
+  - **A segment from a friend comes back.** `delete` also removes its `SegmentSource` row. The next sync then sees it as new (`outdated` in `services/segment_sources.py`) and adds it again. The message before the delete does not say this.
+  - **A segment that is here only for a race has no ⋯ menu** (`challengeOnly`). The page does not tell you how to remove it.
+  - **The Segments page and the two apps have no delete.** The only × is adjacent to an effort, thus a segment with no efforts shows no delete until you open **⋯**.
+  - [ ] Remember a segment from a friend that the athlete deleted, so that the sync does not add it again. Give a way to get it back.
+  - [ ] Let the athlete select segments on the Segments page and delete them together, with a filter for the ones with no efforts. Do this for all sports.
+  - [ ] Add a test that deletes a segment with no efforts: your own, one from a friend (then a sync), and one in a race. `delete` does not clear `ChallengeSegment.segmentId`, but the other code that deletes a segment does.
+
+- [ ] **Analyse a segment effort: where you waited, and where you were ahead or behind** (Tom, 2027-01-01). It is for all sports that have segments. Now the page of a segment shows one time for each effort, and the total time of its stops (`pausedSecs`, from `paused_secs` in `services/segments.py`). It does not show where the stops were, and you cannot compare two efforts. `SegmentEffort` has the start of each effort in its activity (`startSecs`), thus the server can cut the effort from the streams.
+  - [ ] **Stops:** show each stop on the map and on a chart, with its length. `paused_secs` finds the stops but returns only their sum. Also show the time without the stops.
+  - [ ] **Ahead or behind:** compare an effort with your PR, the PR of a friend, or an effort that you select. Show the difference in time along the distance of the segment, and where you gained or lost the most. Match the two tracks by their position along the line of the segment, and not by the distance of each device.
+  - [ ] Show speed or pace, heart rate and power of the two efforts on the same charts, if they have them. Use the shared point of `static/js/chart_link.js`.
+  - [ ] Find out what to show when the track of a friend has gaps, for example from a privacy zone. Never show more of a track than the friend shares.
+  - [ ] Put the calculation on the server, behind `/api/v1`. Then show it in the iPhone and Android apps too (`SegmentView.swift`, `SegmentScreen.kt`).
+
 ### Nutrition
 
 - [ ] **Log anything you eat or drink from a photo and a description** (asked 2026-11-22). This is built on the web (CHANGELOG, Unreleased):
@@ -151,6 +166,25 @@ The sequence is: the dev branch and the channels, the new name, then the first s
   - [ ] **Running data.** The Watch measures power, stride length, ground contact time and vertical oscillation on outdoor runs. The app does not ask for any of these types (`requestAuthorization` in `WorkoutManager.swift` reads only cycling power and cadence).
 
 - [ ] **Send log to iPhone, on a real Watch.** On the simulators, the Watch showed that the phone had the file, but the phone app never got it. The same occurred with a recording. Thus no person saw the log arrive in **Settings → Export logs** yet.
+
+- [ ] **Change the page on the Watch while the screen is locked** (Tom, 2027-01-01). **Lock** uses Water Lock of watchOS (`lockScreen` in `ios/HeadwindWatch/WorkoutManager.swift`), which stops all touches. The pages are a `TabView` with the `.page` style (`RecordingView` in `HeadwindWatchApp.swift`), and only a swipe changes them. Thus you cannot go between the map and the figures until you unlock the screen. Tom suggests the Digital Crown. It is for all sports that have more than one page.
+  - [ ] First find out on a real Watch if an app gets the rotation of the Digital Crown during Water Lock. The simulator is not sufficient.
+  - [ ] If it does, let the Crown change the page while the screen is locked. The Crown now zooms the map (`MapPage.swift`), so decide what it does on the map when the screen is not locked.
+  - [ ] If it does not, examine a lock of our own, which ignores touches in the app but keeps the Crown. Compare what rain and a sleeve can still do. A different option is to change the page with the Action button of an Ultra.
+
+- [ ] **Show the time of day on the Watch during a recording** (Tom, 2027-01-01). No page of the recording draws the time of day (`MetricsPage`, `MapPage` and `WorkoutStepPage` in `ios/HeadwindWatch/`). The large figure of `MetricsPage` is the elapsed time. The app relies on the clock that watchOS puts at the top right, and Tom does not see it.
+  - [ ] Find out on a real Watch on which pages the clock of watchOS is missing, also with the screen locked and with the wrist down. `RecordingView` is not in a `NavigationStack`, and the start screen is. See if that is the cause.
+  - [ ] Show the time of day on each page, for all sports, in the 12-hour or 24-hour format of the Watch. Make sure that it does not cover the route status at the top of the map, and that the figures still fit on the smallest Watch.
+
+- [ ] **Some activities from the Watch have more than one recording in Headwind** (Tom, 2027-01-01). The cause is not known. Headwind is designed to keep one: the Watch and the iPhone send the same `client_id`, and `receive` in `services/uploads.py` finds the first upload by it. `HealthSync.swift` leaves out the workouts that Headwind itself wrote to Apple Health.
+  - [ ] **Find the cause first**, on a copy of the data. For each of these activities, compare the `id`, `clientId`, `source`, start and length of its copies in `Activity` and `ActivityDuplicate`. See if the copies are separate activities, or are on the card "was also recorded by another device". The card says only "Phone or file" for all sources except Garmin and manual entries (`source_label` in `services/duplicates.py`), so it does not show where a copy came from.
+  - [ ] **Possible causes to examine:**
+    - A different app (for example, Strava or Garmin Connect) wrote the same session to Apple Health. `HealthSync` then sends it with an `ah_` id, as a second recording.
+    - A Garmin device or the phone also recorded the session.
+    - A Strava export or a file has the same session.
+    - The Watch app stopped during the activity, and the rest was a second recording (`saveRecovered` in `WorkoutManager.swift`).
+  - [ ] Correct the cause, with a test. Then clean up the activities that are already saved, without the loss of a recording that is different.
+  - [ ] Show the true source of each copy on the card, such as Apple Watch, iPhone, Apple Health or Strava.
 
 - [ ] **Test on devices.** Try each new screen on an iPhone, an iPhone Duo, a Watch and an Ultra (the Action button). Then try real Bluetooth sensors, which no simulator has:
   - the pairing, and a new connection when a sensor disconnects during a ride
