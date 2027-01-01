@@ -67,7 +67,8 @@ def test_bars_link_to_their_week_and_speed_points_to_their_ride(client):
     today = date.today()                                # a new install counts the past 7 days (services/periods): the last bar ends today
     assert weekly[-1]['from'] == (today - timedelta(days=6)).isoformat() and weekly[-1]['to'] == today.isoformat()
     assert all((date.fromisoformat(b['from']) - date.fromisoformat(a['from'])).days == 7 for a, b in zip(weekly, weekly[1:]))
-    assert {r['id'] for r in speed} >= {'good', 'huge'}
+    this_year = {aid for aid, days_ago in (('good', 1), ('huge', 2)) if (today - timedelta(days=days_ago)).year == today.year}   # fewer on 1 and 2 January
+    assert {r['id'] for r in speed} == this_year
 
 
 def test_calendar_weeks_from_sunday_give_sunday_to_saturday_bars(client):
@@ -101,7 +102,7 @@ def test_tiles_rows_and_history_are_real_links(client):
     assert 'class="metric-tile dash-link" href="#ride-history"' in html
     assert 'href="/data#climbing"' in html and 'href="/data#distance"' in html and 'href="/data#calories"' in html
     assert 'onclick="location.href=' not in html                          # every row is an <a>, so new-tab and keyboard work
-    year = date.today().year
+    year = (date.today() - timedelta(days=1)).year                        # of the newest ride: on 1 January, that is last year
     assert f'from={year}-01-01&amp;to={year}-12-31#ride-history' in html     # the year heading's List link
 
 
