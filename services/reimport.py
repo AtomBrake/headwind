@@ -187,7 +187,8 @@ def _out_of_step(streams):
     return bool(ll and tm and len(ll) != len(tm))
 
 
-CHANNELS = ('altitude', 'heartrate', 'cadence', 'watts', 'velocity_smooth', 'distance')
+CHANNELS = ('altitude', 'heartrate', 'cadence', 'watts', 'velocity_smooth', 'distance', 'altimeter', 'pressure', 'phoneNear', 'strideLength',
+            'groundContact', 'verticalOscillation')
 SHORT_BY = 5                # values: a channel this far short of the times is hardly out, and reading the file again isn't worth it
 
 

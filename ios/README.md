@@ -181,6 +181,23 @@ A recording runs as a HealthKit workout of the selected sport. This keeps the ap
 
 The phone uploads the ride with its own pairing, thus you never pair the Watch. You can ride without the phone: the system keeps the transfer in a queue until the two are near each other.
 
+**What goes on each point.** `Shared/PointReadings.swift` keeps the latest value of each sensor with its time. A value goes on a point only if the sensor gave it near the time of the point: 15 s for the heart rate, 10 s for power, cadence and the altimeter, 30 s for the running data. Without a new value, the point has none. `Shared/GPXWriter.swift` writes:
+
+- the time with parts of a second, and the speed from GPS (`gpxtpx:speed`)
+- the accuracy of the position and of the altitude (`hw:hacc`, `hw:vacc`), which the server does not use
+- on the Watch, the altitude from the altimeter and the air pressure (`hw:altimeter`, `hw:pressure`), and if the iPhone was near (`hw:phone`)
+- on a run with the Watch, the stride length, ground contact time and vertical oscillation (`hw:stride`, `hw:contact`, `hw:oscillation`), and the power of the Watch as `<power>`
+
+The parser of the server reads these names (`_APP_STREAMS` in `services/parser.py`). An older server ignores them.
+
+**The altimeter.** `HeadwindWatch/Altimeter.swift` reads the absolute altitude and the air pressure from Core Motion, for each sport with GPS except a swim. Watch these points:
+
+- The climb still uses the altitude from GPS. The altimeter is there to compare the two.
+- watchOS asks one time for permission for **Motion & Fitness**. Without it, the recording has the altitude from GPS only.
+- Apple does not tell if the values come from the Watch or from an iPhone near it. `hw:phone` is what watchOS says about the reach of the iPhone.
+- The relative altitude of Core Motion is wrong during a pause of the workout and for some seconds after it. Thus the app does not record it, and ignores the absolute altitude for 5 s after a pause.
+- A simulator has no altimeter.
+
 ### The Watch without the phone
 The phone gives the Watch its own token (`POST /api/v1/devices/watch`). The token is listed below the phone in **Settings → Phones**, and is revoked with it.
 

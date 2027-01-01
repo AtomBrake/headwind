@@ -92,6 +92,10 @@ final class WorkoutManager: NSObject {
     @ObservationIgnored private var lastLinkTry = Date.distantPast
     @ObservationIgnored private var lastLivePost = Date.distantPast
     @ObservationIgnored private var lastLocation: CLLocation?
+    /// What goes on each point besides the position, each only while it's recent; and the altimeter, for the outdoor sports on land and water.
+    @ObservationIgnored private var readings = PointReadings()
+    @ObservationIgnored private let altimeter = Altimeter()
+    @ObservationIgnored private var phoneWasNear: Bool?
     /// For the log: gaps in the GPS, heart rate and power, the fixes left out, and the last GPS error, which Core Location repeats.
     @ObservationIgnored private var gps = QuietSpell()
     @ObservationIgnored private var heartBeats = QuietSpell()
@@ -141,7 +145,8 @@ final class WorkoutManager: NSObject {
         guard state == .recording || state == .paused else { return nil }
         let elapsed = clock.elapsed()
         return .init(elapsed: elapsed, distance: sport.usesGPS ? tracker.distance : healthDistance, running: state == .recording,
-                     heartRate: heartRate, power: livePower(at: .now), speed: sport.usesGPS ? tracker.currentSpeed : nil)
+                     heartRate: readings.heartRate?.value(near: .now, within: PointReadings.heartRateLasts),
+                     power: livePower(at: .now), speed: sport.usesGPS ? tracker.currentSpeed : nil)
     }
 
     /// Do this planned workout next (nil: none), and record its sport.
@@ -160,13 +165,17 @@ final class WorkoutManager: NSObject {
     /// readings have stopped.
     func livePower(at now: Date) -> Int? { recentPower.average(at: now) }
 
+    /// What the Watch measures about the steps of a run.
+    private static let formTypes: [HKQuantityType] = [HKQuantityType(.runningStrideLength), HKQuantityType(.runningGroundContactTime),
+                                                     HKQuantityType(.runningVerticalOscillation)]
+
     func requestAuthorization() async {
         let share: Set<HKSampleType> = [HKQuantityType.workoutType(), HKSeriesType.workoutRoute()]
         let read: Set<HKObjectType> = [HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned),
                                        HKQuantityType(.distanceCycling), HKQuantityType(.distanceWalkingRunning),
                                        HKQuantityType(.distanceSwimming), HKQuantityType(.cyclingPower), HKQuantityType(.cyclingCadence),
-                                       HKQuantityType(.cyclingSpeed)]
-        try? await healthStore.requestAuthorization(toShare: share, read: read)
+                                       HKQuantityType(.cyclingSpeed), HKQuantityType(.runningPower)]
+        try? await healthStore.requestAuthorization(toShare: share, read: read.union(Self.formTypes.map { $0 as HKObjectType }))
         if sport.usesGPS, location.authorizationStatus == .notDetermined { location.requestWhenInUseAuthorization() }
     }
 
@@ -224,7 +233,11 @@ final class WorkoutManager: NSObject {
             let session = try HKWorkoutSession(healthStore: healthStore, configuration: config)
             started = session
             let builder = session.associatedWorkoutBuilder()
-            builder.dataSource = HKLiveWorkoutDataSource(healthStore: healthStore, workoutConfiguration: config)
+            let source = HKLiveWorkoutDataSource(healthStore: healthStore, workoutConfiguration: config)
+            if sport.workoutType == .running {              // Apple doesn't say that a run collects these on its own
+                for type in Self.formTypes + [HKQuantityType(.runningPower)] { source.enableCollection(for: type, predicate: nil) }
+            }
+            builder.dataSource = source
             session.delegate = self
             builder.delegate = self
             self.session = session
@@ -251,6 +264,8 @@ final class WorkoutManager: NSObject {
             heartBeats = QuietSpell()
             powerReadings = QuietSpell()
             leftOut = 0
+            readings = PointReadings()
+            phoneWasNear = nil
             clock.start(at: now)
             heartRate = nil
             averageHeartRate = nil
@@ -266,6 +281,9 @@ final class WorkoutManager: NSObject {
             // The session can fail or end while collection starts, and has then already been cleaned up or finished.
             guard self.session === session, state == .starting else { return }
             if sport.usesGPS { location.startUpdatingLocation() }
+            if sport.usesGPS, !sport.isSwim {               // under water the pressure is the water's
+                altimeter.start { [weak self] in self?.heard($0) }
+            }
             if sport.isSwim { lockScreen() }
             if !sport.usesGPS { startNotes() }
             state = .recording
@@ -324,6 +342,7 @@ final class WorkoutManager: NSObject {
         state = .saving
         clock.pause()
         location.stopUpdatingLocation()
+        altimeter.stop()
         session?.end()   // finishing continues in workoutSession(_:didChangeTo:) once HealthKit confirms
     }
 
@@ -427,6 +446,7 @@ final class WorkoutManager: NSObject {
         noteTask?.cancel()
         noteTask = nil
         location.stopUpdatingLocation()
+        altimeter.stop()
         let elapsed = clock.elapsed(at: end)
         let kcal = activeEnergy > 0 ? activeEnergy : nil
         var summary = sport.usesGPS
@@ -608,11 +628,17 @@ final class WorkoutManager: NSObject {
             AppLog.sensors.info("The recording had no heart rate")
         }
         if let quiet = powerReadings.quiet() { AppLog.sensors.info("At the recording's end the last power reading was \(seconds: quiet) before") }
+        if sport.usesGPS, !sport.isSwim {
+            let points = tracker.points
+            let heights = points.count(where: { $0.altimeter != nil }), pressures = points.count(where: { $0.pressure != nil })
+            AppLog.sensors.info("Of \(count: points.count) points, \(count: heights) have the altimeter's height and \(count: pressures) the air pressure")
+        }
         if let quiet = gps.quiet(), quiet > 20 { AppLog.recording.info("No GPS for the last \(seconds: quiet)") }
     }
 
     private func reset() {
         location.stopUpdatingLocation()
+        altimeter.stop()
         recordingID = nil
         postingLive = false
         noteTask?.cancel()
@@ -653,6 +679,7 @@ final class WorkoutManager: NSObject {
             tracker.resume()
             mapTrack.newSegment()
             clock.resume(at: date)
+            readings.resumed(at: .now)
             if sport.usesGPS { journal.newSegment() }
         case .paused where state == .recording:
             state = .paused
@@ -689,8 +716,13 @@ final class WorkoutManager: NSObject {
         if let quiet = gps.heard(limit: 20) { AppLog.recording.info("GPS came back after \(seconds: quiet)") }
         let fresh = locations.filter { $0.timestamp >= (clock.startedAt ?? .distantPast) }
         var kept: [CLLocation] = []
+        let near = phone.isNear
+        if near != phoneWasNear {
+            phoneWasNear = near
+            AppLog.sensors.info("The iPhone is \(fixed: near ? "near" : "not near")")
+        }
         for loc in fresh {
-            let point = RidePoint(loc, hr: heartRate, power: power, cadence: cadence)
+            let point = readings.filled(RidePoint(loc), phoneNear: near)
             if tracker.add(point) {
                 journal.append(point)
                 mapTrack.add(point)
@@ -717,27 +749,52 @@ final class WorkoutManager: NSObject {
         let perMinute = HKUnit.count().unitDivided(by: .minute())
         if let hr = statistics[HKQuantityType(.heartRate)] {
             if let quiet = heartBeats.heard(limit: 30) { AppLog.sensors.info("Heart rate again after \(seconds: quiet)") }
-            if let latest = hr.mostRecentQuantity() { heartRate = Int(latest.doubleValue(for: perMinute).rounded()) }
+            if let latest = hr.mostRecentQuantity() {
+                let bpm = Int(latest.doubleValue(for: perMinute).rounded())
+                heartRate = bpm
+                readings.heartRate = Latest(value: bpm, at: Self.taken(hr))
+            }
             if let avg = hr.averageQuantity() { averageHeartRate = Int(avg.doubleValue(for: perMinute).rounded()) }
         }
         if let energy = statistics[HKQuantityType(.activeEnergyBurned)]?.sumQuantity() {
             activeEnergy = energy.doubleValue(for: .kilocalorie())
         }
-        if let stats = statistics[HKQuantityType(.cyclingPower)], let watts = stats.mostRecentQuantity() {
+        // A power meter on the bike, or on a run the Watch's own running power
+        if let stats = statistics[HKQuantityType(.cyclingPower)] ?? statistics[HKQuantityType(.runningPower)], let watts = stats.mostRecentQuantity() {
             let reading = Int(watts.doubleValue(for: .watt()).rounded())
             power = reading
-            let at = stats.mostRecentQuantityDateInterval()?.end ?? .now
+            let at = Self.taken(stats)
+            readings.power = Latest(value: reading, at: at)
             if at != lastPowerAt {
                 lastPowerAt = at
                 if let quiet = powerReadings.heard(limit: 30) { AppLog.sensors.info("Power readings again after \(seconds: quiet)") }
                 recentPower.add(reading, at: .now)
             }
         }
-        if let rpm = statistics[HKQuantityType(.cyclingCadence)]?.mostRecentQuantity() {
-            cadence = Int(rpm.doubleValue(for: perMinute).rounded())
+        if let stats = statistics[HKQuantityType(.cyclingCadence)], let rpm = stats.mostRecentQuantity() {
+            let reading = Int(rpm.doubleValue(for: perMinute).rounded())
+            cadence = reading
+            readings.cadence = Latest(value: reading, at: Self.taken(stats))
         }
+        func latest(_ type: HKQuantityTypeIdentifier, _ unit: HKUnit) -> Latest<Double>? {
+            guard let stats = statistics[HKQuantityType(type)], let quantity = stats.mostRecentQuantity() else { return nil }
+            return Latest(value: quantity.doubleValue(for: unit), at: Self.taken(stats))
+        }
+        readings.stride = latest(.runningStrideLength, .meter()) ?? readings.stride
+        readings.contact = latest(.runningGroundContactTime, .secondUnit(with: .milli)) ?? readings.contact
+        readings.oscillation = latest(.runningVerticalOscillation, .meterUnit(with: .centi)) ?? readings.oscillation
         if let type = sport.distanceType, let d = statistics[type]?.sumQuantity() {
             healthDistance = d.doubleValue(for: .meter())
+        }
+    }
+
+    /// When the latest reading of a sensor was taken, not when HealthKit handed it over.
+    private static func taken(_ stats: HKStatistics) -> Date { stats.mostRecentQuantityDateInterval()?.end ?? .now }
+
+    private func heard(_ reading: Altimeter.Reading) {
+        switch reading {
+        case .altitude(let metres): readings.heard(altitude: metres, at: .now)
+        case .pressure(let kilopascals): readings.heard(kilopascals: kilopascals, at: .now)
         }
     }
 }

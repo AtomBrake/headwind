@@ -51,7 +51,9 @@ def find(streams, sport):
     import numpy as np
     at = np.arange(int(t[0]), int(t[-1]) + 1)
     times = np.asarray(t, dtype=float)
-    watts, dist, hr = stream('watts'), stream('distance'), stream('heartrate')
+    watts, dist = stream('watts'), stream('distance')
+    hr = (streams.get('heartrate') or {}).get('data') or []
+    beat = [(x, h) for x, h in zip(t, hr) if h] if len(hr) == len(t) else []      # without the gaps
     if sports.is_ride(sport) and watts and any(watts) and not sports.is_ebike(sport):
         by, v = 'power', np.interp(at, times, np.clip(np.asarray(watts, dtype=float), 0, 2500))
     elif sports.family(sport) == 'run' and dist:
@@ -79,7 +81,7 @@ def find(streams, sport):
     easy = float(np.concatenate(rests).mean())
     if median(e[2] for e in best) < MIN_RATIO * easy:
         return None, []
-    beats = np.interp(at, times, np.asarray(hr, dtype=float)) if hr and any(hr) else None
+    beats = np.interp(at, [x for x, _ in beat], [float(h) for _, h in beat]) if beat else None
     return by, [{'n': i + 1, 't': int(at[a]), 'secs': b - a, 'value': round(value, 3 if by == 'pace' else 0),
                  'hr': round(float(beats[a:b].mean())) if beats is not None else None,
                  'rest': best[i + 1][0] - b if i + 1 < len(best) else None} for i, (a, b, value) in enumerate(best)]
