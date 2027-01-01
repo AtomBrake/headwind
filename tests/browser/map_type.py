@@ -12,7 +12,7 @@ STATIC = Path(sys.argv[1])
 BASE = 'http://headwind.test'
 PAGES = {                                                        # path -> the maps on it
     '/activity': [{'page': 'activity', 'base': 'satlabel'}],
-    '/heatmap': [{'page': 'heatmap', 'base': 'scheme'}],
+    '/heatmap': [{'page': 'heatmap', 'base': 'scheme', 'world': True}],
     '/late': [{'page': 'activity', 'base': 'satlabel', 'late': True}],       # its view comes after attach(), as on the real pages
     '/zwift': [{'page': 'activity', 'base': 'satlabel', 'types': False}],
     '/review': [{'page': 'segment-choice', 'base': 'satlabel'}, {'page': 'segment-choice', 'base': 'satlabel'}],
@@ -21,10 +21,10 @@ PAGES = {                                                        # path -> the m
 
 def html(maps):
     return ('<!DOCTYPE html><html data-scheme="dark"><head><link rel="stylesheet" href="/static/vendor/leaflet-1.9.4/leaflet.css">'
-            '<script src="/static/vendor/leaflet-1.9.4/leaflet.js"></script><script type="application/json" id="mapKeys">{}</script>'
-            '<script src="/static/js/maps.js"></script></head><body><script>var types = ' + repr(maps).replace('False', 'false').replace('True', 'true')
+            '<script src="/static/vendor/leaflet-1.9.4/leaflet.js"></script><script type="application/json" id="mapKeys">{"os": "made-up"}</script>'
+            '<script src="/static/js/maps.js"></script></head><body><script>var maps = []; var types = ' + repr(maps).replace('False', 'false').replace('True', 'true')
             + '.map(function (o) { var d = document.createElement("div"); d.style.height = "300px"; document.body.appendChild(d);'
-              ' var m = L.map(d); if (!o.late) m.setView([51, -1], 10); var t = HWMap.attach(m, o); if (o.late) m.setView([51, -1], 10); return t; });'
+              ' var m = L.map(d); if (!o.late) m.setView([51, -1], 10); maps.push(m); var t = HWMap.attach(m, o); if (o.late) m.setView([51, -1], 10); return t; });'
               '</script></body></html>')
 
 
@@ -97,6 +97,17 @@ def main():
         pick(page, 'Light')
         scheme(page, 'dark')
         check('a picked grey follows the scheme on every map', types(page, '/activity'), ['dark'])
+
+        pick(page, 'OS Outdoor (GB)')
+        check('a map of one country is a pick for other maps', types(page, '/review'), ['os', 'os'])
+        check('but the heatmap does not start on it', types(page, '/heatmap'), ['dark'])
+        check('so it can show the whole world', page.evaluate('() => maps[0].getMinZoom()'), 0)
+        check('and it stays the pick of the others', types(page, '/activity'), ['os'])
+        types(page, '/heatmap')
+        pick(page, 'OS Outdoor (GB)')
+        check('it can be picked on the heatmap', types(page), ['os'])
+        ctx.clear_cookies()
+        check('which does not start on it in the next session', types(page, '/heatmap'), ['dark'])
         check('no script errors', errors, [])
         browser.close()
 

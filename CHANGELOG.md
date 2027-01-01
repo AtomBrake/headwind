@@ -40,6 +40,8 @@
   - The file now has the climb of the activity, and a new track section after each pause. On an uplift day it does not have the climb, because Headwind does not count the lifts.
   - A file that you exported before does not change. Export the activity again to get the climb and the pauses.
 - **A second lap that did not exist, in FIT files from the iPhone app of Strava.** The file repeats the last lap after the end of the activity, thus the **Laps** table showed the full distance two times. Headwind now ignores that lap, also for activities that you already have.
+- **The heatmap opens on your activities if you use the Ordnance Survey map.** That map shows only Great Britain and cannot zoom out. With one activity in a different country, the heatmap opened between the two places, with no tracks in view. The heatmap now opens on the grey map, and you can still select the Ordnance Survey map there.
+- **A map no longer covers an open menu.** On the page of a segment, the map hid the last items of the **⋯** menu, such as **Delete**. The correction applies to all the pages with a map.
 
 ## [1.0.0-beta.6] - 2026-12-27
 

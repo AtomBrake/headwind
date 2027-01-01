@@ -8,8 +8,9 @@ var worldGroup = L.layerGroup().addTo(map);
 var ZWIFT_WORLDS = PAGE.zwiftWorlds;
 var ZWIFT_CREDIT = PAGE.zwiftCredit;
 var shownWorlds = [];                  // the worlds drawn now, for the HD export
-// Starts on the grey map that matches the page, and follows the page when it flips between light and dark (unless on another type)
-var mapTypes = HWMap.attach(map, { page: 'heatmap', base: 'scheme', position: 'topleft' });
+// Starts on the grey map that matches the page, and follows the page when it flips between light and dark (unless on another type). Never on
+// the OS map: it can't zoom out past Great Britain, so with one activity abroad it opened half way there, with no tracks in view
+var mapTypes = HWMap.attach(map, { page: 'heatmap', base: 'scheme', world: true, position: 'topleft' });
 layerGroup.addTo(map);
 var fitNext = true;                    // zoom to the tracks on the next load: the first, and after a change of the dates, whose activities or Zwift
 var currentFrom = '', currentTo = '';
