@@ -105,14 +105,11 @@ The sequence is: the dev branch and the channels, the new name, then the first s
 
 - [ ] **On a phone, the map buttons cover the filters of the Heatmap.** `#mapOverlay` (`templates/heatmap.html`) is at the top right and is almost as wide as a phone. The zoom and map type buttons are at the top left (`static/js/heatmap.js`), above the filters. They cover "All Time", "30 Days" and the start date, as `docs/screenshots/m-heatmap.jpg` shows. Put the buttons below the filters on a narrow screen, or let the athlete fold the filters.
 
-- [ ] **The Heatmap opens zoomed in on a place that is not the usual area** (Tom, 2027-01-01). For Tom, it opens in the Middle East. It also did this in the last days of December, so the start of a new year is not the cause. The page starts with **This Year** (the last line of `static/js/heatmap.js`), and `loadRange` fits the map to all the tracks of that period (`fitNext`).
-  - [ ] **Find the cause first.** Note the map type, the number of activities in the panel, and if the panel says "Headwind still examines". Examine these causes:
-    - **The OS Outdoor (GB) map and one activity far away.** This map cannot zoom out below level 7 (`minZoom` in `static/js/maps.js`). In a test on 2027-01-01 with tracks in England and one in south-east Asia, the map opened at level 7 in the Middle East, with no tracks in view. The other map types opened at level 4, with all the tracks in view.
-    - **Only some tracks were ready.** While Headwind corrects activities after an update, the page shows the tracks that are ready and fits the map to them (`fill_for_page` in `services/tracks.py`).
-    - **An incorrect position, or a virtual activity that has a different sport.** **Zwift → Leave out** uses only the name of the sport (`virtual_sql` in `services/sports.py`).
-  - [ ] Open on the area with the most activities, for all sports, and not on the middle of all the tracks. Keep a button that shows all the tracks. If the map type cannot zoom out sufficiently, the map must still show tracks.
+- [ ] **The first view of the Heatmap: what is left** (Tom, 2027-01-01). For Tom, it opened in the Middle East with no tracks in view. The probable cause was the **OS Outdoor (GB)** map, which cannot zoom out below level 7. The heatmap no longer opens on that map (`world` in `static/js/maps.js`, CHANGELOG, Unreleased).
+  - [ ] Make sure on the live server that it now opens on the tracks. If it does not, look for an activity with an incorrect position, and for a virtual activity that has a different sport (`virtual_sql` in `services/sports.py`).
+  - [ ] Open on the area with the most activities, for all sports, and not on all the tracks (`loadRange` in `static/js/heatmap.js`). One activity far away makes the usual area very small. Keep a button that shows all the tracks.
+  - [ ] If you select the OS map on the heatmap and then change the dates, the map can still show a place with no tracks.
   - [ ] **A year with no activities gives an empty map.** With no tracks, `loadRange` never gives the map a position (found in a test on 2027-01-01). On 1 January, **This Year** has almost no activities. Use the usual area, or start with the last 12 months.
-  - [ ] Add tests: one activity far from the others with each map type, a period with no activities, and a period with only one.
 
 - [ ] **Show the same point on all the charts of an activity in the iPhone and Android apps** (asked 2026-12-26). The web has this (`static/js/chart_link.js`). In the apps, the charts of an activity do not react to touch: `SeriesChart` in `ios/Headwind/Activities/ActivityDetailView.swift`, and `ActivitySeriesChart` in `ActivityDetailScreen.kt` in `android/`.
   - [ ] When you drag on a chart, show the values at that point on all the charts, and a dot on the map. The page must still scroll.
@@ -125,16 +122,12 @@ The sequence is: the dev branch and the channels, the new name, then the first s
     - **To review** must show how many wait. After **Check**, an activity with the heights of the ground must have the shape of the ground through the zone on its chart. No activity with an answer must wait again.
     - This was tried on a copy of the data of 30 Nov (localhost:5171, 385 such checks).
 
-- [ ] **A segment from the Strava import has no efforts, and the map covers its delete** (Tom, 2027-01-01). It is a segment of Tom, and several runs must match it. These are two faults.
+- [ ] **A segment from the Strava import has no efforts** (Tom, 2027-01-01). It is a segment of Tom, and several runs must match it.
   - [ ] **Find out why no run matches,** on a copy of the data. `import_strava` in `services/segments.py` makes a segment only if an activity goes along it, so one with no efforts is always a sign of a fault. Examine these causes:
     - **The sport is wrong.** The Strava export does not give it. Headwind takes it from the activity on which the segment was made, or from the activities along it. A ride segment never matches a run (`match_activity`). **⋯ → Another sport** on the page of the segment corrects one segment. This is not the cause for the segment of Tom, which is already on foot.
     - **The ends are too far from the track.** The import accepts a track within 50 m of the ends (`IMPORT_TOL_M`), but an exact match must be within 30 m (`TOLERANCE_M`). The close match helps only from 225 m (`CLOSE_MIN_LEN_M`). Thus a shorter segment can be made and then match nothing. Put the ends on the line of the segment, or use one limit.
     - **The scan after the import failed or did not run.** Look at **Status and logs**.
   - [ ] After an import, tell the athlete which segments have no efforts. The activity from which a segment was made must always match it. Add a test for this, with runs.
-  - [ ] **The map covers the ⋯ menu.** On the page of a segment, **Delete** is the last item of this menu (`templates/segment.html`), and the map hides it. The menu has `z-index: 50` (`.more-menu-list` in `static/css/style.css`), but the parts of a Leaflet map go up to 1000. On a phone, `.main` has `isolation: isolate`, but that keeps the map below the side menu only. The map hides more of the menu when the bar with notices does not show, or when the menu has the list **Merge with…**.
-    - Put `isolation: isolate` on `.leaflet-container`. In a test in a browser on 2027-01-01, this showed the full menu. Examine the other pages with a map, and the panels that are on top of a map (Heatmap, route planner).
-    - The form of **Rename** (`.seg-rename`, `z-index: 20`) and the ⋯ menu of an activity can have the same fault.
-    - Add a browser test that looks at the picture. The tiles of a map ignore clicks, so a test that only clicks **Delete** passes while the map hides it.
   - [ ] **Make the delete easier to find.** Show **Delete this segment** in the card "No efforts yet". On the Segments page, let the athlete select segments and delete them together, with a filter for the ones with no efforts.
   - [ ] **A deleted segment can come back.** A second import of the Strava export makes it again, and the next sync brings back one from a friend (`outdated` in `services/segment_sources.py`). Remember it, and give a way to get it back.
 
