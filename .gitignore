@@ -71,9 +71,11 @@ scripts/headwind-both.sh
 # Personal HA dashboards / per-person deploys (kept locally, not published)
 docs/ha/build_home.py
 docs/ha/deploy_home.py
-docs/ha/build_leanne.py
-docs/ha/deploy_leanne.py
-docs/ha/deploy_leanne_notifications.py
+docs/ha/build_*.py
+!docs/ha/build_dashboard.py
+docs/ha/deploy_*.py
+!docs/ha/deploy_hydration.py
+!docs/ha/deploy_protein_check.py
 # docs/ha/shot_*.js: its Playwright install, the temporary HA token file and the screenshots
 docs/ha/node_modules/
 docs/ha/package*.json

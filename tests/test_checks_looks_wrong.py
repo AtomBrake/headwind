@@ -44,7 +44,7 @@ def test_every_old_answer_comes_through(app):
         act(d, 'kept', avg=10.0)
         act(d, 'fine')
         act(d, 'elapsed', dist=11779.9, moving=4200, elapsed=4200, avg=2.8047, raw={'fileMoving': 9, 'stravaClimb': 4})
-        act(d, 'dated', local='2025-04-21T14:30:00', raw={'fileStart': '2106-02-08T23:46:37', 'fileClimb': 41539})
+        act(d, 'dated', local='2025-06-18T14:30:00', raw={'fileStart': '2106-02-07T23:40:00', 'fileClimb': 41539})
         d.execute("UPDATE Activity SET flagReason='average speed of 22 mph is not possible running' WHERE id IN ('waits', 'kept')")
         d.execute("UPDATE Activity SET flagDismissed=1, flagReason=NULL WHERE id='kept'")
         d.execute("DELETE FROM ActivityCheck WHERE kind='looks_wrong'")
@@ -71,9 +71,9 @@ def test_every_old_answer_comes_through(app):
         assert 'moving time of 9 s' in _row(d, 'elapsed')['flagReason']
 
         (h,) = checks.history(d, 'dated')
-        assert [(f['before'], f['after']) for f in h['figures']] == [('2106-02-08T23:46:37', '2025-04-21T14:30:00')]
+        assert [(f['before'], f['after']) for f in h['figures']] == [('2106-02-07T23:40:00', '2025-06-18T14:30:00')]
         checks.undo(d, 'dated', 1, h['id'])
-        assert _row(d, 'dated')['startDateLocal'] == '2106-02-08T23:46:37' and _status(d, 'dated') == ('open', None)
+        assert _row(d, 'dated')['startDateLocal'] == '2106-02-07T23:40:00' and _status(d, 'dated') == ('open', None)
 
 
 def test_one_with_no_row_is_checked_at_the_next_start(app):
@@ -159,7 +159,7 @@ def test_a_fixed_one_that_looks_wrong_again_is_asked_again(app):
 def test_the_date_is_set_and_undone(app):
     with app.app_context():
         d = database.get_db()
-        act(d, 'avinox', local='2106-02-08T23:46:37')
+        act(d, 'avinox', local='2106-02-07T23:40:00')
         sanity.flag(d, 'avinox')
         f = checks.findings(d, 'avinox', 1)[0]
         assert [a['id'] for a in f['answers']] == []                         # nothing an app without inputs can send
@@ -172,10 +172,10 @@ def test_the_date_is_set_and_undone(app):
             checks.answer(d, 'avinox', 1, 'looks_wrong', 'set_start')
         with pytest.raises(checks.NotWaiting):
             checks.answer(d, 'avinox', 1, 'looks_wrong', 'keep')             # a date that can't be right isn't kept
-        assert checks.answer(d, 'avinox', 1, 'looks_wrong', 'set_start', '2025-04-21T14:30') == 'avinox'
-        assert _row(d, 'avinox')['startDateLocal'] == '2025-04-21T14:30:00' and _status(d, 'avinox') == ('fixed', 'set_start')
+        assert checks.answer(d, 'avinox', 1, 'looks_wrong', 'set_start', '2025-06-18T14:30') == 'avinox'
+        assert _row(d, 'avinox')['startDateLocal'] == '2025-06-18T14:30:00' and _status(d, 'avinox') == ('fixed', 'set_start')
         checks.answer(d, 'avinox', 1, 'looks_wrong', 'undo')
-        assert _row(d, 'avinox')['startDateLocal'] == '2106-02-08T23:46:37' and _status(d, 'avinox') == ('open', None)
+        assert _row(d, 'avinox')['startDateLocal'] == '2106-02-07T23:40:00' and _status(d, 'avinox') == ('open', None)
         assert [h['undone'] is not None for h in checks.history(d, 'avinox')] == [True]
 
 
@@ -232,7 +232,7 @@ def test_not_the_athletes_and_answers_there_arent(app):
 # ---------- where a spike is, and leaving it out ----------
 
 def spiky_run(d, aid='spiky', rider=1):
-    """A run like a real one: 102 km/h one second in, and 39 km/h after it, as the GPS settled; the distance never counted it."""
+    """A run: 102 km/h one second in, and 39 km/h after it, as the GPS settled; the distance never counted it."""
     act(d, aid, dist=1797, moving=600, elapsed=600, top=28.33, rider=rider)
     s = track()
     s['velocity_smooth']['data'][1:3] = [28.33, 10.8]
@@ -386,7 +386,7 @@ def test_the_phone_gets_it_first_and_answers_it(phone):
     with phone.app_.app_context():
         d = database.get_db()
         act(d, 'gpx', **GPX)
-        act(d, 'avinox', local='2106-02-08T23:46:37')
+        act(d, 'avinox', local='2106-02-07T23:40:00')
         for a in ('gpx', 'avinox'):
             sanity.flag(d, a)
         d.commit()
@@ -415,5 +415,5 @@ def test_the_phone_gets_it_first_and_answers_it(phone):
     url = '/api/v1/activities/avinox/findings/looks_wrong/set_start?inputs=1'
     r = phone.post(url, headers=phone.H, json={'input': '2107-01-01T10:00'})
     assert r.status_code == 409 and r.get_json()['error'] == 'That date is also in the future.'
-    r = phone.post(url, headers=phone.H, json={'input': '2025-04-21T14:30'})
+    r = phone.post(url, headers=phone.H, json={'input': '2025-06-18T14:30'})
     assert r.status_code == 200 and r.get_json()['id'] == 'avinox' and r.get_json()['findings'][0]['answers'][0]['id'] == 'undo'

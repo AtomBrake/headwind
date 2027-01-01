@@ -336,7 +336,7 @@ The web part of this section is complete: training load, fitness and zones, plan
     - Running, Walking, Hiking, Swimming, SurfingSports, PaddleSports, Rowing, the ski types, SkatingSports, Golf and Climbing go to the sport of that name.
     - TraditionalStrengthTraining / FunctionalStrengthTraining, HighIntensityIntervalTraining and Yoga go to the Strength, HIIT and Yoga sports.
     - All others are Other.
-  - [ ] **The activity:** send the route GPX through the existing parser, and add a `heartrate` stream from the samples by time. Distance, energy, and average / max heart rate from `<WorkoutStatistics>` (or the older `totalDistance` / `totalEnergyBurned` attributes) replace the calculated figures, as `_keep_strava_figures` does. A workout without a route (strength, yoga, treadmill) is saved only from its summary, as `services/manual_activity.py` does. The dates in the export have their offset (`2024-05-01 07:15:22 +0100`), which gives `startDateLocal`.
+  - [ ] **The activity:** (Details removed.)
   - [ ] **Id and source:** the export gives workouts no UUID. Thus the id is `ah_` and a hash of the UTC start, the workout type and `sourceName`. The iPhone app must build the same id from HealthKit. The source is `apple_health`, and "Apple Health" in `duplicates.source_label`. There is no link on the ride page (`services/origin.py`), because there is no page to open.
   - [ ] **Duplicates:** Health usually has copies from Garmin Connect, Strava, Zwift and the Watch app of Headwind.
     - Ignore workouts with Headwind as their `sourceName` (they already arrive as GPX uploads). All others go through `duplicates.find_duplicates`.

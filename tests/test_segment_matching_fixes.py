@@ -14,7 +14,7 @@ import database
 from services import parser, reimport, segments as S
 from services import streams as _streams
 
-LAT0, LNG0 = 50.70, -3.50
+LAT0, LNG0 = 52.70, -1.50
 M_LAT = 1 / 111_320.0
 M_LNG = 1 / (111_320.0 * cos(radians(LAT0)))
 
@@ -92,7 +92,7 @@ def test_a_loop_is_timed_round_the_whole_lap():
 
 
 def test_a_short_segment_whose_ends_are_close_is_still_found():
-    """Hammer Time: 63 m long with its ends 33 m apart, so the track is in the end zone the moment it leaves the start."""
+    """Short loop: 63 m long with its ends 33 m apart, so the track is in the end zone the moment it leaves the start."""
     path = [(-100, 0), (0, 0), (20, 25), (33, 0), (130, 0)]    # out and back round a hairpin: ~63 m from (0, 0) to (33, 0)
     st = walk(path, speed=4)
     shape = S.shape_from_streams(st, at(0, 0), at(33, 0))
@@ -120,7 +120,7 @@ def test_no_close_matching_on_a_short_segment():
 
 
 def test_a_straighter_line_nearby_is_not_the_twisty_segment():
-    """Badgers Hole: a trail zig-zagging either side of a road, within CLOSE_TOL_M of it; the road is about 3/4 of its length."""
+    """Zigzag trail: a trail zig-zagging either side of a road, within CLOSE_TOL_M of it; the road is about 3/4 of its length."""
     zig = [(x, 50 if (x // 50) % 2 else -50) for x in range(0, 801, 50)]
     trail = walk(zig, speed=4)
     poly = trail['latlng']['data'][::3]
@@ -552,14 +552,14 @@ def test_a_road_running_beside_the_segment_is_not_it():
 # ── Moving time from a broken lap timer ──────────────────────────
 
 TCX = """<?xml version="1.0"?><TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">
-<Activities><Activity Sport="Biking"><Id>2014-05-30T00:38:02Z</Id><Lap StartTime="2014-05-30T00:38:02Z">
+<Activities><Activity Sport="Biking"><Id>2014-07-16T00:38:02Z</Id><Lap StartTime="2014-07-16T00:38:02Z">
 <TotalTimeSeconds>9.89</TotalTimeSeconds><DistanceMeters>{dist}</DistanceMeters><Track>{points}</Track></Lap></Activity></Activities>
 </TrainingCenterDatabase>"""
 
 
 def test_a_lap_timer_of_seconds_is_not_the_moving_time():
-    """Makara Peak, 'Garmin fail!': the lap says 9.89 s for 11 km; the trackpoints cover the ride."""
-    t0 = datetime(2014, 5, 30, 0, 38, 2, tzinfo=timezone.utc)
+    """A mountain bike ride: the lap says 9.89 s for 11 km; the trackpoints cover the ride."""
+    t0 = datetime(2014, 7, 16, 0, 38, 2, tzinfo=timezone.utc)
     pts = ''.join(f'<Trackpoint><Time>{(t0 + timedelta(seconds=10 * i)).strftime("%Y-%m-%dT%H:%M:%SZ")}</Time>'
                   f'<Position><LatitudeDegrees>{at(0, 30 * i)[0]}</LatitudeDegrees><LongitudeDegrees>{LNG0}</LongitudeDegrees></Position>'
                   f'<DistanceMeters>{30 * i}</DistanceMeters></Trackpoint>' for i in range(361))     # 10.8 km in an hour

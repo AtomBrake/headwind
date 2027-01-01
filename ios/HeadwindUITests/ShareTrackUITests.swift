@@ -4,8 +4,8 @@ import XCTest
 /// ended; the GPX file goes to the share sheet; and what the sheet says with no outside address. Needs a server at api 20 with an https outside
 /// address, and none for the test that wants it missing:
 ///
-///     TEST_RUNNER_HW_SERVER=http://localhost:5471 TEST_RUNNER_HW_TOKEN=hw_... TEST_RUNNER_HW_SHARE_ACTIVITY="Lanhydrock Parkrun" \
-///         TEST_RUNNER_HW_FRIEND_ACTIVITY="Up to the castle" TEST_RUNNER_HW_WITH_FRIEND=Sam TEST_RUNNER_HW_SHARE=links|no-address|older \
+///     TEST_RUNNER_HW_SERVER=http://localhost:5471 TEST_RUNNER_HW_TOKEN=hw_... TEST_RUNNER_HW_SHARE_ACTIVITY="Riverside 5 km run" \
+///         TEST_RUNNER_HW_FRIEND_ACTIVITY="Evening loop" TEST_RUNNER_HW_WITH_FRIEND=Sam TEST_RUNNER_HW_SHARE=links|no-address|older \
 ///         xcodebuild test -only-testing:HeadwindUITests/ShareTrackUITests -parallel-testing-enabled NO ...
 ///
 /// HW_SHARE says how the server is set up: links (with an address), no-address, or older (before api 20). Location permission granted

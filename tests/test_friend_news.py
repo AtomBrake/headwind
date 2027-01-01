@@ -153,7 +153,7 @@ def test_a_start_that_hasnt_happened_isnt_their_newest(alex, tom):
     sync()
     add_ride(tom, 'b', 'Evening Ride', '2026-10-20')
     sync()
-    arrived('f1_avinox', 'Clock reset', '2106-02-08T23:46:37+00:00', '2106-02-08T23:46:37')
+    arrived('f1_avinox', 'Clock reset', '2106-02-07T23:40:00+00:00', '2106-02-07T23:40:00')
     assert news(alex) == (('1 new ride', 'Evening Ride'), 'Evening Ride'), 'neither the newest nor new'
     now = datetime.now(timezone.utc)
     arrived('f1_kiwi', 'Kiwi ride', (now - timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M:%SZ'),

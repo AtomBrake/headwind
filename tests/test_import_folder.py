@@ -10,9 +10,9 @@ import database
 from services import import_folder, jobs
 
 
-def gpx(day, lat0=50.4):
+def gpx(day, lat0=52.4):
     return ('<?xml version="1.0"?><gpx version="1.1" creator="t" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>'
-            + ''.join(f'<trkpt lat="{lat0 + i * 0.0003:.5f}" lon="-4.7"><ele>{50 + i}</ele><time>2026-07-{day:02d}T09:{i * 10 // 60:02d}:{i * 10 % 60:02d}Z</time></trkpt>'
+            + ''.join(f'<trkpt lat="{lat0 + i * 0.0003:.5f}" lon="-1.7"><ele>{50 + i}</ele><time>2026-07-{day:02d}T09:{i * 10 // 60:02d}:{i * 10 % 60:02d}Z</time></trkpt>'
                       for i in range(60))
             + '</trkseg></trk></gpx>')
 
@@ -120,7 +120,7 @@ def test_one_already_here_is_skipped_and_a_name_taken_in_imported_gets_another(a
 
 def test_another_recording_of_one_already_here_counts_as_already_here(app, box):
     (box / 'phone.gpx').write_text(gpx(1), encoding='utf-8')
-    (box / 'watch.gpx').write_text(gpx(1).replace('creator="t"', 'creator="watch"').replace('lon="-4.7"', 'lon="-4.70001"'), encoding='utf-8')
+    (box / 'watch.gpx').write_text(gpx(1).replace('creator="t"', 'creator="watch"').replace('lon="-1.7"', 'lon="-1.70001"'), encoding='utf-8')
     _run(app, import_folder.Watcher(), quick=True, sleep=lambda s: None)
     statuses = sorted(f['status'] for f in _files(app))
     assert len(_activities(app)) == 1 and statuses == ['imported', 'skipped'], _files(app)

@@ -17,7 +17,7 @@ M_PER_DEG = 111_195.0             # the haversine's, along a meridian
 def _run(secs=1800, mps=3.0, every=30):
     """A run at `mps` along a straight line, one point a second, its distance written only every `every` seconds and held in between."""
     return {'time': {'data': list(range(secs + 1))},
-            'latlng': {'data': [[50.6 + i * mps / M_PER_DEG, -3.5] for i in range(secs + 1)]},
+            'latlng': {'data': [[52.6 + i * mps / M_PER_DEG, -1.5] for i in range(secs + 1)]},
             'distance': {'data': [(i // every) * every * mps for i in range(secs + 1)]}}
 
 

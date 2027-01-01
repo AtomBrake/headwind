@@ -4,7 +4,7 @@ import XCTest
 /// is off; and a friend code that runs out and is replaced. Needs an activity of a friend's with two photos, the first captioned "The view", their
 /// Headwind running; one of another friend's with a photo, theirs stopped; and codes that last under a minute (services/friend_codes.TTL):
 ///
-///     TEST_RUNNER_HW_SERVER=http://localhost:5501 TEST_RUNNER_HW_TOKEN=hw_... TEST_RUNNER_HW_PHOTO_ACTIVITY="Planks, Masts" \
+///     TEST_RUNNER_HW_SERVER=http://localhost:5501 TEST_RUNNER_HW_TOKEN=hw_... TEST_RUNNER_HW_PHOTO_ACTIVITY="Morning run" \
 ///         TEST_RUNNER_HW_OFFLINE_ACTIVITY="..." TEST_RUNNER_HW_CODE_SECONDS=25 \
 ///         xcodebuild test -only-testing:HeadwindUITests/FriendPhotosUITests -parallel-testing-enabled NO ...
 ///

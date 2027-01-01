@@ -71,7 +71,7 @@ def test_a_file_before_the_floor_is_saved_and_flagged(db):
 def test_a_phone_recording_before_the_floor_is_saved_and_flagged(db):
     for i, (day, flagged) in enumerate(STARTS):
         gpx = ('<?xml version="1.0"?><gpx version="1.1" creator="t" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>'
-               + ''.join(f'<trkpt lat="{50.70 + j * 1e-4}" lon="-3.50"><time>{day}T08:{j // 60:02d}:{j % 60:02d}Z</time></trkpt>'
+               + ''.join(f'<trkpt lat="{52.70 + j * 1e-4}" lon="-1.50"><time>{day}T08:{j // 60:02d}:{j % 60:02d}Z</time></trkpt>'
                          for j in range(0, 1800, 10))
                + '</trkseg></trk></gpx>').encode()
         w, created = workouts.save_from_gpx(1, gpx, sport='Walk', client_id=f'c-{i}')

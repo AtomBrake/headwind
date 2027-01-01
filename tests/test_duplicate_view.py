@@ -34,7 +34,7 @@ def client(tmp_path, monkeypatch):
         db.execute("INSERT INTO Rider (id, name, isDefault) VALUES (1, 'Tom', 1)")
         for aid, hr, gps in (('garmin_1', 140, False), ('imp_2', 103, True)):
             db.execute("INSERT INTO Activity (id, name, type, sportType, riderId, startDateLocal, distance, movingTime, elapsedTime, averageHeartrate) "
-                       "VALUES (?, ?, 'Ride', 'Ride', 1, '2024-05-30T10:00:00', 0, 3602, 3602, ?)", [aid, aid, hr])
+                       "VALUES (?, ?, 'Ride', 'Ride', 1, '2024-06-12T10:00:00', 0, 3602, 3602, ?)", [aid, aid, hr])
             stream_store.save(db, aid, _streams(hr, gps=gps))
         duplicates.park(db, 'imp_2', 'garmin_1', 'Kept the Garmin recording.')
         db.commit()

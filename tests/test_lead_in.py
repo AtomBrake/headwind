@@ -27,7 +27,7 @@ def late(first=20, n=61, timer=None):
 
 
 def streams(t, d):
-    return {'time': {'data': t}, 'distance': {'data': d}, 'latlng': {'data': [[50.6 + x / 111_000, -3.5] for x in d]}}
+    return {'time': {'data': t}, 'distance': {'data': d}, 'latlng': {'data': [[52.6 + x / 111_000, -1.5] for x in d]}}
 
 
 @pytest.mark.parametrize('t0, d0, want', [

@@ -16,7 +16,7 @@ from services import streams as _streams
 
 # 60 points heading north, 10 s and ~33 m apart (12 km/h): fast enough for a ride segment to match
 GPX = ('<?xml version="1.0"?><gpx version="1.1" creator="t" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Tour</name><trkseg>'
-       + ''.join(f'<trkpt lat="{50.4 + i * 0.0003:.5f}" lon="-4.7"><ele>{50 + i}</ele><time>2026-07-04T09:{i * 10 // 60:02d}:{i * 10 % 60:02d}Z</time></trkpt>'
+       + ''.join(f'<trkpt lat="{52.4 + i * 0.0003:.5f}" lon="-1.7"><ele>{50 + i}</ele><time>2026-07-04T09:{i * 10 // 60:02d}:{i * 10 % 60:02d}Z</time></trkpt>'
                  for i in range(60))
        + '</trkseg></trk></gpx>')
 CSV_HEAD = 'Activity ID,Activity Date,Activity Name,Activity Type,Elapsed Time,Distance,Commute,Filename,Moving Time,Distance,Commute,Media\n'
@@ -178,11 +178,11 @@ def test_only_photo_file_names_are_served():
 # ---------- segments ----------
 
 def lat(i):
-    return f'{50.4 + i * 0.0003:.6f}'
+    return f'{52.4 + i * 0.0003:.6f}'
 
 
 def test_a_strava_segment_is_made_from_the_ride_it_was_drawn_on_and_matched(db):
-    done = run_import(db, strava_zip([row()], segs=[f'Hill,101,{lat(10)},-4.7,{lat(50)},-4.7\n']), segments=True)
+    done = run_import(db, strava_zip([row()], segs=[f'Hill,101,{lat(10)},-1.7,{lat(50)},-1.7\n']), segments=True)
     assert done['segments_created'] == 1
     seg = db.execute('SELECT * FROM Segment').fetchone()
     assert seg['name'] == 'Hill' and seg['sourceActivityId'] == '101' and seg['sport'] == 'ride'
@@ -193,31 +193,31 @@ def test_a_strava_segment_is_made_from_the_ride_it_was_drawn_on_and_matched(db):
 
 
 def test_segments_are_only_imported_when_asked(db):
-    done = run_import(db, strava_zip([row()], segs=[f'Hill,101,{lat(10)},-4.7,{lat(50)},-4.7\n']))
+    done = run_import(db, strava_zip([row()], segs=[f'Hill,101,{lat(10)},-1.7,{lat(50)},-1.7\n']))
     assert 'segments_created' not in done and not db.execute('SELECT 1 FROM Segment').fetchone()
 
 
 def test_segment_rows_that_cant_be_made_are_counted_not_failed(db):
     segs = ['Name only\n',                                                  # rows like this are in real exports
-            f'Hill,101,{lat(10)},-4.7,{lat(50)},-4.7\n',
-            f'Hill again,101,{lat(10)},-4.7,{lat(50)},-4.7\n',               # same ends: already here
-            f'Backwards,101,{lat(50)},-4.7,{lat(10)},-4.7\n',                # the ride went the other way
+            f'Hill,101,{lat(10)},-1.7,{lat(50)},-1.7\n',
+            f'Hill again,101,{lat(10)},-1.7,{lat(50)},-1.7\n',               # same ends: already here
+            f'Backwards,101,{lat(50)},-1.7,{lat(10)},-1.7\n',                # the ride went the other way
             f'Elsewhere,999,51.5,-0.1,51.51,-0.1\n']                         # nobody here rode it
     done = run_import(db, strava_zip([row()], segs=segs), segments=True)
     assert (done['segments_created'], done['segments_existing'], done['segments_unridden']) == (1, 1, 2)
 
 
 def test_a_segment_whose_activity_is_missing_takes_its_shape_from_another_ride(db):
-    done = run_import(db, strava_zip([row()], segs=[f'Hill,,{lat(5)},-4.7,{lat(20)},-4.7\n', f'Climb,424242,{lat(30)},-4.7,{lat(40)},-4.7\n']),
+    done = run_import(db, strava_zip([row()], segs=[f'Hill,,{lat(5)},-1.7,{lat(20)},-1.7\n', f'Climb,424242,{lat(30)},-1.7,{lat(40)},-1.7\n']),
                       segments=True)
     assert done['segments_created'] == 2
     assert {r[0] for r in db.execute('SELECT sourceActivityId FROM Segment')} == {'101'}
 
 
 def test_shape_from_a_loop_takes_the_shortest_way_from_start_to_end():
-    out = [[50.4 + i * 0.0003, -4.7] for i in range(40)]
+    out = [[52.4 + i * 0.0003, -1.7] for i in range(40)]
     track = out + out[::-1] + out                       # out, back past the start, out again
-    shape = segments.shape_from_streams(json.dumps({'latlng': {'data': track}}), [50.4 + 10 * 0.0003, -4.7], [50.4 + 20 * 0.0003, -4.7])
+    shape = segments.shape_from_streams(json.dumps({'latlng': {'data': track}}), [52.4 + 10 * 0.0003, -1.7], [52.4 + 20 * 0.0003, -1.7])
     assert shape and 300 < shape[1] < 360               # 10 gaps, not the whole loop
 
 
@@ -359,10 +359,10 @@ def test_a_backup_carries_activity_photos_and_restore_stages_only_real_ones(db, 
 
 
 def test_shape_takes_the_pass_through_the_ends_not_a_shorter_one_that_skirts_them():
-    # the real TQ3 case: the ride first cuts between the two ends ~25 m off them, then later rides the segment through both ends
-    start, end = [50.4, -4.7], [50.4 + 20 * 0.0003, -4.7]
-    skirt = [[50.4 + i * 0.0003, -4.7 + 0.00035] for i in range(21)]                   # ~25 m east of the line, straight
-    real = [[50.4 + i * 0.0003, -4.7 + (0.002 if 5 <= i <= 15 else 0)] for i in range(21)]  # through both ends, with a dog-leg: longer
-    away = [[50.39, -4.69]]
+    # one case: the ride first cuts between the two ends ~25 m off them, then later rides the segment through both ends
+    start, end = [52.4, -1.7], [52.4 + 20 * 0.0003, -1.7]
+    skirt = [[52.4 + i * 0.0003, -1.7 + 0.00035] for i in range(21)]                   # ~25 m east of the line, straight
+    real = [[52.4 + i * 0.0003, -1.7 + (0.002 if 5 <= i <= 15 else 0)] for i in range(21)]  # through both ends, with a dog-leg: longer
+    away = [[52.39, -1.69]]
     shape = segments.shape_from_streams(json.dumps({'latlng': {'data': skirt + away + real}}), start, end)
     assert shape and shape[0][0] == start and shape[0][-1] == end and shape[1] > 700

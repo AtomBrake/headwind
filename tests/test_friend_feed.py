@@ -71,12 +71,12 @@ def _dated(client, aid, utc, local):
 
 @pytest.fixture
 def future(client):
-    """Rob's 2106 ride (a device clock reset to 1970, wrapped round), and two that are only ahead of the clock here: one recorded in New Zealand,
+    """A ride dated 2106 (a device clock reset to 1970, wrapped round), and two that are only ahead of the clock here: one recorded in New Zealand,
     its local time tomorrow, and one saved with no zone, 14 hours on."""
     from datetime import datetime, timedelta, timezone
     now = datetime.now(timezone.utc)
     at = lambda h: (now + timedelta(hours=h)).strftime('%Y-%m-%dT%H:%M:%S')
-    _dated(client, 'avinox', '2106-02-08T23:46:37+00:00', '2106-02-08T23:46:37')
+    _dated(client, 'avinox', '2106-02-07T23:40:00+00:00', '2106-02-07T23:40:00')
     _dated(client, 'kiwi', at(-1) + 'Z', at(12))
     _dated(client, 'naive', at(14), at(14))
     return client

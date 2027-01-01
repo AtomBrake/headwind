@@ -158,8 +158,8 @@ def test_no_climbing_record_on_the_water():
 
 def _ride_with_a_faulty_sensor():
     """A 2,000 s ride at 8 m/s along a straight line; for 300 s in the middle the speed sensor says 37 m/s while the GPS still shows 8."""
-    lat0, d_lat = 50.6, 8.0 / 111_320.0
-    ll = [[lat0 + i * d_lat, -3.5] for i in range(2001)]
+    lat0, d_lat = 52.6, 8.0 / 111_320.0
+    ll = [[lat0 + i * d_lat, -1.5] for i in range(2001)]
     d, acc = [0.0], 0.0
     for i in range(1, 2001):
         acc += 37.0 if 800 <= i < 1100 else 8.0
@@ -196,9 +196,9 @@ def test_start_up_repairs_put_right_what_is_saved(app):
         db.execute("UPDATE Activity SET movingTime=7000 WHERE id='r1'")
         _streams.save(db, 'r1', json.dumps(stops))
         db.execute("INSERT INTO Activity (id, name, riderId, sportType, startDateLocal, distance, movingTime) "
-                   "VALUES ('bad', 'Morning Paddle', 1, 'Ride', '2021-05-16T10:45:00', 26000, 2000)", [])
+                   "VALUES ('bad', 'Morning Paddle', 1, 'Ride', '2021-06-09T10:45:00', 26000, 2000)", [])
         _streams.save(db, 'bad', json.dumps(streams))
-        db.execute("INSERT INTO BestEffort (activityId, activityDate, distanceMi, elapsedSecs, avgSpeedMps) VALUES ('bad', '2021-05-16', 5, 215, 37.4)")
+        db.execute("INSERT INTO BestEffort (activityId, activityDate, distanceMi, elapsedSecs, avgSpeedMps) VALUES ('bad', '2021-06-09', 5, 215, 37.4)")
         db.execute('UPDATE Settings SET movingTimePausedDone=0, bestEffortsCleanDone=0')
         db.commit()
         res = moving_time.repair_paused(db)
@@ -219,11 +219,11 @@ def test_best_times_rescan_with_a_friends_rider_reports_only_the_owners_records(
         db = database.get_db()
         db.execute("INSERT INTO Rider (id, name, isDefault) VALUES (2, 'Rachel', 0)")
         db.execute("INSERT INTO Activity (id, name, riderId, sportType, startDateLocal, distance, movingTime) "
-                   "VALUES ('bad', 'Morning Paddle', 1, 'Ride', '2021-05-16T10:45:00', 26000, 2000)", [])
+                   "VALUES ('bad', 'Morning Paddle', 1, 'Ride', '2021-06-09T10:45:00', 26000, 2000)", [])
         _streams.save(db, 'bad', json.dumps(_ride_with_a_faulty_sensor()))
-        db.execute("INSERT INTO BestEffort (activityId, activityDate, distanceMi, elapsedSecs, avgSpeedMps) VALUES ('bad', '2021-05-16', 5, 215, 37.4)")
+        db.execute("INSERT INTO BestEffort (activityId, activityDate, distanceMi, elapsedSecs, avgSpeedMps) VALUES ('bad', '2021-06-09', 5, 215, 37.4)")
         db.execute("INSERT INTO Activity (id, name, riderId, sportType, startDateLocal, distance, movingTime) "
-                   "VALUES ('f1', 'Friend ride', 2, 'Ride', '2021-05-17T10:00:00', 28800, 3600)", [])
+                   "VALUES ('f1', 'Friend ride', 2, 'Ride', '2021-06-10T10:00:00', 28800, 3600)", [])
         _streams.save(db, 'f1', track(3600, 8.0))
         db.execute('DELETE FROM BestEffort WHERE activityId=?', ['f1'])
         db.execute('UPDATE Settings SET bestEffortsCleanDone=0')
@@ -242,11 +242,11 @@ def test_a_faulty_speed_sensor_gives_no_top_speed_beyond_what_the_gps_shows(app)
     assert abs(extremes_from_streams(streams)['maxSpeed'] - 8.0) < 0.2                # the GPS's 8 m/s, not the sensor's 37
     noisy = {**streams, 'velocity_smooth': {'data': [3.0] * 2001}}                       # a device that says slower than the GPS: kept
     assert extremes_from_streams(noisy)['maxSpeed'] == 3.0
-    assert not sensor_fault({'time': {'data': [0, 1]}, 'distance': {'data': [0, 8]}, 'latlng': {'data': [[50.6, -3.5], [50.60007, -3.5]]}})
+    assert not sensor_fault({'time': {'data': [0, 1]}, 'distance': {'data': [0, 8]}, 'latlng': {'data': [[52.6, -1.5], [52.60007, -1.5]]}})
     with app.app_context():
         db = database.get_db()
         db.execute("INSERT INTO Activity (id, name, riderId, sportType, startDateLocal, distance, movingTime, maxSpeed) "
-                   "VALUES ('mp', 'Morning Paddle', 1, 'Ride', '2021-05-16T10:45:00', 26000, 2000, 29.86)", [])
+                   "VALUES ('mp', 'Morning Paddle', 1, 'Ride', '2021-06-09T10:45:00', 26000, 2000, 29.86)", [])
         _streams.save(db, 'mp', json.dumps(streams))
         db.execute('UPDATE Settings SET sensorTopSpeedDone=0')
         db.commit()

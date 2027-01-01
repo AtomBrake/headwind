@@ -5,7 +5,7 @@ import XCTest
 /// Needs a running server with the climb check done (Settings → Sharing → Check climbs against the map), an activity flagged with one
 /// stretch where the recording left the ground, and a device token:
 ///
-///     TEST_RUNNER_HW_SERVER=http://localhost:5151 TEST_RUNNER_HW_TOKEN=hw_... TEST_RUNNER_HW_CLIMB_ACTIVITY="Newborough Forest Parkrun" \
+///     TEST_RUNNER_HW_SERVER=http://localhost:5151 TEST_RUNNER_HW_TOKEN=hw_... TEST_RUNNER_HW_CLIMB_ACTIVITY="Forest 5 km run" \
 ///         xcodebuild test -only-testing:HeadwindUITests/ClimbCheckUITests -parallel-testing-enabled NO ...
 ///
 /// Without them the test is skipped. Screenshots are kept in the .xcresult.

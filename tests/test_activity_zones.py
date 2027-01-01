@@ -13,7 +13,7 @@ from services import manual_activity, start_times, tz, workouts
 from services import streams as stream_store
 
 PARIS = (48.86, 2.35)
-DEVON = (50.62, -3.73)
+HOME_AT = (52.62, -1.73)
 
 
 @pytest.fixture
@@ -99,7 +99,7 @@ def test_a_naive_time_is_saved_with_a_real_utc_start(db):
 def test_a_phone_recording_without_a_zone_is_saved_in_utc():
     local, utc, zone = workouts._local('2026-07-01T10:00:00', *PARIS, 'Walk')
     assert (local, utc, zone) == ('2026-07-01T10:00:00', '2026-07-01T08:00:00Z', 'Europe/Paris')
-    assert workouts._local('2026-07-01T08:00:00+00:00', *DEVON, 'Walk') == ('2026-07-01T09:00:00', '2026-07-01T08:00:00Z', 'Europe/London')
+    assert workouts._local('2026-07-01T08:00:00+00:00', *HOME_AT, 'Walk') == ('2026-07-01T09:00:00', '2026-07-01T08:00:00Z', 'Europe/London')
 
 
 def test_a_typed_in_activity_keeps_its_zone(db):
@@ -135,7 +135,7 @@ def test_moving_a_start_keeps_the_zone_with_it(db):
 
 def test_setting_the_real_start_reads_it_in_the_kept_zone(db):
     """A device whose clock was wrong: the rider's time is read in the zone kept with the activity, not the home zone (no position here)."""
-    _add(db, 's1', '2106-02-08T23:46:37', '2106-02-09T00:46:37', 'Europe/Paris')
+    _add(db, 's1', '2106-02-07T23:40:00', '2106-02-09T00:40:00', 'Europe/Paris')
     from services import sanity
     assert sanity.set_start(db, 's1', '2026-07-01T10:00') is None
     assert tuple(_row(db, 's1')) == ('2026-07-01T08:00:00', '2026-07-01T10:00:00', 'Europe/Paris')
@@ -161,7 +161,7 @@ def test_fill_in_gaps_never_sets_the_zone_on_its_own(db):
 # ---------- the repair ----------
 def test_the_repair_fills_the_zone_and_leaves_a_hand_moved_time_alone(db):
     _add(db, 'paris', '2026-07-01T08:00:00', '2026-07-01T10:00:00', at=PARIS)
-    _add(db, 'home', '2026-07-01T08:00:00', '2026-07-01T09:00:00', at=DEVON)
+    _add(db, 'home', '2026-07-01T08:00:00', '2026-07-01T09:00:00', at=HOME_AT)
     _add(db, 'moved', '2026-07-01T08:00:00', '2026-07-01T13:30:00', at=PARIS)                    # a time someone moved by hand
     _add(db, 'upstream', '2026-01-10T08:00:00', '2026-01-10T09:00:00', '(GMT+01:00) Europe/Paris')
     _add(db, 'virtual', '2026-07-01T08:00:00', '2026-07-01T09:00:00', sport='VirtualRide', at=(-11.64, 166.95))     # Watopia: home time
@@ -197,7 +197,7 @@ def test_the_page_names_the_zone_away_from_home(tmp_path, monkeypatch):
         d.execute("INSERT INTO Rider (id, name, isDefault) VALUES (1, 'Tom', 1)")
         d.commit()
         _add(d, 'p1', '2026-07-01T08:00:00', '2026-07-01T10:00:00', 'Europe/Paris', at=PARIS)
-        _add(d, 'p2', '2026-07-01T08:00:00', '2026-07-01T09:00:00', 'Europe/London', at=DEVON)
+        _add(d, 'p2', '2026-07-01T08:00:00', '2026-07-01T09:00:00', 'Europe/London', at=HOME_AT)
         av = credentials.auth_version()
     c = a.test_client()
     with c.session_transaction() as s:

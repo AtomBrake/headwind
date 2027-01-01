@@ -7,7 +7,7 @@ The ride sensors' entity ids start with the Headwind's MQTT prefix (Settings →
 `python3 build_dashboard.py <prefix>`; bike_tracker when none is given.
 """
 
-SC = 'sensor.etekcity_smart_fitness_scale_d0_4d_00_5f_81_c1_esf_551_robert_s_'
+SC = 'sensor.smart_scale_'
 N = 'sensor.headwind_nutrition_'
 PREFIX = 'bike_tracker'
 B = f'sensor.{PREFIX}_'
@@ -742,7 +742,7 @@ return panel('Road to ' + st(A.goal_lb), pct + '%', null, `
   <div style="font-size:11px;color:${MUTED};margin-top:10px;white-space:normal;overflow-wrap:break-word;line-height:1.35">This is an estimate from your recent weigh-ins. Weight loss usually becomes slower, and some days away or a gain in weight change the date.</div>`);""")
 
     s1 = {'type': 'grid', 'cards': [
-        title('Body', "Etekcity scale · last weigh-in {{ relative_time(states.%s.last_changed) }} ago" % w),
+        title('Body', "Scale · last weigh-in {{ relative_time(states.%s.last_changed) }} ago" % w),
         hero,
         goal,
         tile('Body fat', SC + 'body_fat_percentage', '%', '#f472b6'),

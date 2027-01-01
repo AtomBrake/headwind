@@ -133,7 +133,7 @@ def test_a_ski_tour_without_what_it_needs():
 
 
 def _fit_msgs():
-    start = datetime(2020, 10, 29, 19, 1, 9)
+    start = datetime(2020, 11, 18, 19, 5, 0)
     laps = [{'start_time': start, 'total_timer_time': 600.0, 'total_distance': 1675.0, 'avg_heart_rate': 120, 'swim_stroke': 'mixed'}]
     lengths = [{'start_time': start + timedelta(seconds=30 * i), 'total_timer_time': 30.0, 'total_strokes': 14, 'swim_stroke': 'freestyle',
                 'length_type': 'active', 'avg_swimming_cadence': 22} for i in range(3)]
@@ -205,10 +205,10 @@ def test_reimport_fills_in_laps_without_asking(tmp_path):
     with app.app_context():
         database.migrate_db()
         db = database.get_db()
-        db.execute("INSERT INTO Activity (id, name, sportType, startDateLocal, distance, movingTime, elapsedTime) VALUES ('s', 'Swim', 'Swim', '2020-10-29T19:01:09', 1675, 2550, 2550)")
+        db.execute("INSERT INTO Activity (id, name, sportType, startDateLocal, distance, movingTime, elapsedTime) VALUES ('s', 'Swim', 'Swim', '2020-11-18T19:05:00', 1675, 2550, 2550)")
         saved = db.execute(f"SELECT *, {stream_store.sql()} FROM Activity WHERE id='s'").fetchone()
         start, laps, lengths = _fit_msgs()
-        act = {'distance': 1675, 'movingTime': 2550, 'elapsedTime': 2550, 'startDateLocal': '2020-10-29T19:01:09',
+        act = {'distance': 1675, 'movingTime': 2550, 'elapsedTime': 2550, 'startDateLocal': '2020-11-18T19:05:00',
                'laps': parser.fit_laps(laps, lengths, {'pool_length': 25.0}, start)}
         assert reimport.propose(db, saved, act, 'Strava export') is False      # the same swim: nothing to choose
         assert json.loads(db.execute("SELECT laps FROM Activity WHERE id='s'").fetchone()[0])['pool_m'] == 25.0

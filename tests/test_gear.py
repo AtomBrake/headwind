@@ -19,7 +19,7 @@ def db(tmp_path):
         database.migrate_db()
         d = database.get_db()
         d.execute("INSERT INTO Rider(name,isDefault) VALUES ('Rob',1)")
-        d.execute("INSERT INTO Rider(name,isDefault) VALUES ('Leanne',0)")
+        d.execute("INSERT INTO Rider(name,isDefault) VALUES ('Sam',0)")
         d.commit()
         yield d
 

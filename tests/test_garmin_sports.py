@@ -25,7 +25,7 @@ def db(tmp_path):
         yield d
 
 
-def add_ride(db, rid, sport='Ride', name='Activity', dist=20000.0, max_speed=8.0, streams=None, day='2021-07-05', calories=400):
+def add_ride(db, rid, sport='Ride', name='Activity', dist=20000.0, max_speed=8.0, streams=None, day='2021-08-11', calories=400):
     db.execute("INSERT INTO Activity (id,name,type,sportType,startDate,startDateLocal,distance,movingTime,elapsedTime,totalElevationGain,averageSpeed,maxSpeed,calories,rawData,riderId,createdAt,updatedAt)"
                " VALUES (?,?,?,?,?,?,?,3600,3700,100,?,?,?,'{}',1,'n','n')",
                [rid, name, sport, sport, day + 'T09:00:00', day + 'T10:00:00', dist, dist / 3600, max_speed, calories])
@@ -58,14 +58,14 @@ class FakeGarmin:
 
 def test_check_lists_the_wrong_sports_and_apply_moves_them(db):
     add_ride(db, 'garmin_1', name='Pool Swimming', dist=140, calories=210)        # flagged as a 140 m "ride"
-    add_ride(db, 'garmin_2', name='Exeter Mountain Biking')
+    add_ride(db, 'garmin_2', name='Anytown Mountain Biking')
     add_ride(db, 'garmin_3', name='Trail run', dist=8000)
-    add_ride(db, 'garmin_4', name='Zwift', day='2021-07-04')
-    add_ride(db, 'garmin_5', name='Surfing', dist=1, day='2021-06-20')
+    add_ride(db, 'garmin_4', name='Zwift', day='2021-08-10')
+    add_ride(db, 'garmin_5', name='Surfing', dist=1, day='2021-07-20')
     add_ride(db, 'imp_9')                                                           # not from Garmin: never touched
     assert sanity.flagged(db, 1)[0]['isBlip']
     keys = {'1': 'lap_swimming', '2': 'mountain_biking', '3': 'trail_running', '4': 'indoor_cycling', '5': 'surfing'}
-    api = FakeGarmin([{'activityId': int(k), 'activityType': {'typeKey': v}, 'startTimeLocal': '2021-07-05 10:00:00'} for k, v in keys.items()])
+    api = FakeGarmin([{'activityId': int(k), 'activityType': {'typeKey': v}, 'startTimeLocal': '2021-08-11 10:00:00'} for k, v in keys.items()])
 
     res = sport_fix.scan(db, api, 1)
     assert res == {'checked': 5, 'found': 5, 'proposed': 5}
@@ -94,14 +94,14 @@ def test_a_type_check_keeps_what_garmin_says_so_the_next_start_does_not_propose_
     """Walking in Garmin when it came in, a Hike here, then made hiking in Garmin. Check with Garmin finds nothing wrong; the start-up check
     (from_seen) reads the type kept from the sync, so that must be Garmin's new one too, or every restart lists it again."""
     from services import garmin_changes
-    add_ride(db, 'garmin_1', sport='Hike', name='Haytor Walk')
-    garmin_changes.remember(db, {'activityId': 1, 'activityName': 'Teignbridge Walking', 'activityType': {'typeKey': 'walking'},
-                                 'distance': 6417, 'duration': 7939, 'startTimeGMT': '2021-07-05 09:00:00'})
+    add_ride(db, 'garmin_1', sport='Hike', name='Hilltop Walk')
+    garmin_changes.remember(db, {'activityId': 1, 'activityName': 'Anytown Walking', 'activityType': {'typeKey': 'walking'},
+                                 'distance': 6417, 'duration': 7939, 'startTimeGMT': '2021-08-11 09:00:00'})
     assert sport_fix.from_seen(db) == {1: 1}
-    api = FakeGarmin([{'activityId': 1, 'activityName': 'Teignbridge Walking', 'activityType': {'typeKey': 'hiking'}, 'startTimeLocal': '2021-07-05 10:00:00'}])
+    api = FakeGarmin([{'activityId': 1, 'activityName': 'Anytown Walking', 'activityType': {'typeKey': 'hiking'}, 'startTimeLocal': '2021-08-11 10:00:00'}])
     assert sport_fix.scan(db, api, 1)['proposed'] == 0 and sport_fix.pending(db, 1) == []
     seen = json.loads(db.execute("SELECT summary FROM GarminSeen WHERE garminId='1'").fetchone()[0])
-    assert (seen['typeKey'], seen['name'], seen['distance']) == ('hiking', 'Teignbridge Walking', 6417)     # only the type taken
+    assert (seen['typeKey'], seen['name'], seen['distance']) == ('hiking', 'Anytown Walking', 6417)     # only the type taken
     assert sport_fix.from_seen(db) == {} and sport_fix.pending(db, 1) == []
 
 
@@ -170,7 +170,7 @@ def test_sync_puts_a_swim_in_workouts_and_a_ride_in_rides_with_a_sane_top_speed(
     assert list(garmin.sync_garmin_activities(1))[-1]['imported'] == 0          # a full re-sync adds neither again
 
 
-def _park_phone_copy(db, under, day='2024-05-30'):
+def _park_phone_copy(db, under, day='2024-06-12'):
     """The same session arriving again from a phone / file import, set aside under the Garmin one."""
     add_ride(db, 'imp_hiit', dist=0.0, day=day)
     duplicates.park(db, 'imp_hiit', under, 'Kept the Garmin recording.')
@@ -178,9 +178,9 @@ def _park_phone_copy(db, under, day='2024-05-30'):
 
 
 def test_apply_moves_a_ride_with_a_copy_set_aside_and_throws_the_copy_away(db):
-    add_ride(db, 'garmin_20', name='HIIT', dist=0.0, day='2024-05-30')
+    add_ride(db, 'garmin_20', name='HIIT', dist=0.0, day='2024-06-12')
     _park_phone_copy(db, 'garmin_20')
-    api = FakeGarmin([{'activityId': 20, 'activityType': {'typeKey': 'hiit'}, 'startTimeLocal': '2024-05-30 10:00:00'}])
+    api = FakeGarmin([{'activityId': 20, 'activityType': {'typeKey': 'hiit'}, 'startTimeLocal': '2024-06-12 10:00:00'}])
     sport_fix.scan(db, api, 1)
     assert [p['parked'] for p in sport_fix.pending(db, 1)] == [1]
     [f] = checks.findings(db, 'garmin_20', 1)
@@ -195,7 +195,7 @@ def test_apply_moves_a_ride_with_a_copy_set_aside_and_throws_the_copy_away(db):
 
 
 def test_changing_one_ride_by_hand_keeps_its_copy_and_asks_nothing(db):
-    add_ride(db, 'garmin_21', dist=0.0, day='2024-05-30')
+    add_ride(db, 'garmin_21', dist=0.0, day='2024-06-12')
     _park_phone_copy(db, 'garmin_21')
     assert checks.sport.change(db, 'garmin_21', 'Other')['changed']                             # the type card, the selection bar, the phone
     db.commit()

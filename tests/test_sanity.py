@@ -155,8 +155,8 @@ def dated(db, rid, local, utc=None, **kw):
 
 def test_a_start_after_today_is_flagged(db):
     from datetime import datetime, timedelta, timezone
-    dated(db, 'avinox', '2106-02-08T23:46:37')                                    # a clock reset to 1970, wrapped round to 2106
-    assert 'starts on 8 Feb 2106, which is in the future: the clock of the device was wrong' in sanity.flag(db, 'avinox')
+    dated(db, 'avinox', '2106-02-07T23:40:00')                                    # a clock reset to 1970, wrapped round to 2106
+    assert 'starts on 7 Feb 2106, which is in the future: the clock of the device was wrong' in sanity.flag(db, 'avinox')
     soon = (datetime.now(timezone.utc) + timedelta(hours=14)).strftime('%Y-%m-%dT%H:%M:%S')
     dated(db, 'kiwi', soon, sport='Run')                                          # New Zealand's evening is still today here
     assert sanity.flag(db, 'kiwi') is None
@@ -164,28 +164,28 @@ def test_a_start_after_today_is_flagged(db):
 
 def test_the_real_start_can_be_given(db):
     import json
-    dated(db, 'avinox', '2106-02-08T23:46:37', utc='2106-02-08T23:46:37+00:00')
+    dated(db, 'avinox', '2106-02-07T23:40:00', utc='2106-02-07T23:40:00+00:00')
     db.execute("UPDATE Activity SET startLat=51.5, startLng=-0.12, weatherSummary='Sunny', weatherTempC=9 WHERE id='avinox'")
-    db.execute("INSERT INTO BestEffort (activityId, activityDate, distanceMi, elapsedSecs) VALUES ('avinox', '2106-02-08', 1, 180)")
+    db.execute("INSERT INTO BestEffort (activityId, activityDate, distanceMi, elapsedSecs) VALUES ('avinox', '2106-02-07', 1, 180)")
     sanity.flag(db, 'avinox')
     for refused in ('not a date', '2107-01-01T10:00'):
         with pytest.raises(ValueError):
             looks_wrong.set_start(db, 'avinox', refused)
-    assert looks_wrong.set_start(db, 'avinox', '2025-04-21T14:30') == 'avinox'
+    assert looks_wrong.set_start(db, 'avinox', '2025-06-18T14:30') == 'avinox'
     r = db.execute("SELECT startDate, startDateLocal, flagReason, weatherSummary, rawData FROM Activity WHERE id='avinox'").fetchone()
-    assert (r['startDateLocal'], r['startDate']) == ('2025-04-21T14:30:00', '2025-04-21T13:30:00')       # London in summer time
+    assert (r['startDateLocal'], r['startDate']) == ('2025-06-18T14:30:00', '2025-06-18T13:30:00')       # London in summer time
     assert r['flagReason'] is None and r['weatherSummary'] is None                                       # looked up again for the real hour
     assert 'fileStart' not in json.loads(r['rawData'])
-    assert [(f['before'], f['after']) for f in checks.history(db, 'avinox')[0]['figures']] == [('2106-02-08T23:46:37', '2025-04-21T14:30:00')]
-    assert db.execute("SELECT activityDate FROM BestEffort WHERE activityId='avinox'").fetchone()[0] == '2025-04-21'
+    assert [(f['before'], f['after']) for f in checks.history(db, 'avinox')[0]['figures']] == [('2106-02-07T23:40:00', '2025-06-18T14:30:00')]
+    assert db.execute("SELECT activityDate FROM BestEffort WHERE activityId='avinox'").fetchone()[0] == '2025-06-18'
 
 
 def test_a_reimport_does_not_offer_the_wrong_date_back(db):
     from services import reimport
-    dated(db, 'r', '2025-04-21T14:30:00')
+    dated(db, 'r', '2025-06-18T14:30:00')
     saved = db.execute(f"SELECT *, {_streams.sql()} FROM Activity WHERE id='r'").fetchone()
-    assert reimport.differences(saved, {'startDateLocal': '2106-02-08T23:46:37'}) == []
-    assert [d['label'] for d in reimport.differences(saved, {'startDateLocal': '2025-04-21T16:30:00'})] == ['Start']
+    assert reimport.differences(saved, {'startDateLocal': '2106-02-07T23:40:00'}) == []
+    assert [d['label'] for d in reimport.differences(saved, {'startDateLocal': '2025-06-18T16:30:00'})] == ['Start']
 
 
 def test_gps_altitude_noise_is_not_counted_as_climbing():
@@ -244,7 +244,7 @@ def test_the_top_speed_limit_is_the_sports_own():
 
 
 def test_a_spike_as_the_gps_settles_is_found_where_it_is_and_can_be_left_out():
-    """A real run's: 102 km/h at 0:01 and 39 km/h after it, while the distance moved 3 m a second."""
+    """A run's: 100 km/h at 0:01 and 40 km/h after it, while the distance moved 3 m a second."""
     s = track()
     s['velocity_smooth']['data'][1:3] = [28.33, 10.8]
     s['velocity_smooth']['data'][300] = 4.5                                 # its real fastest, at 15 km
@@ -264,7 +264,7 @@ def test_a_spike_mid_way_says_how_far_and_how_long_in():
 
 
 def test_a_walk_that_ends_in_a_car_is_not_a_spike():
-    """A real walk's last 25 s: the watch left on in the car, 45 to 76 km/h, and the distance counted it."""
+    """A walk's last 25 s: the watch left on in the car, 45 to 76 km/h, and the distance counted it."""
     s = track(n=600, mps=1.4)
     for k, i in enumerate(range(575, 600)):
         v = 12.5 + k * 0.33
@@ -283,7 +283,7 @@ def test_minutes_over_the_limit_are_more_than_a_spike():
 
 
 def test_a_heart_rate_spike_is_found_and_left_out_below_the_limit():
-    """A real ride's: 237 to 239 bpm for 4 readings at 6:36, strap contact."""
+    """A ride's: 237 to 239 bpm for 4 readings at 6:36, strap contact."""
     s = track(n=1200, mps=6.0, hr=150)
     s['heartrate']['data'][396:400] = [239, 237, 237, 237]
     s['heartrate']['data'][800] = 182

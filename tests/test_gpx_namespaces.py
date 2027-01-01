@@ -5,12 +5,12 @@ from services.parser import _declare_missing_prefixes, parse_gpx
 
 
 def _avinox_gpx(n=30):
-    pts = ''.join(f'<trkpt lat="52.97{i:03d}" lon="-3.166"><time>2026-09-06T14:18:{i:02d}.000Z</time><ele>196.0</ele></trkpt>'
+    pts = ''.join(f'<trkpt lat="52.97{i:03d}" lon="-1.166"><time>2026-09-06T14:18:{i:02d}.000Z</time><ele>196.0</ele></trkpt>'
                   for i in range(n))
     return ('<?xml version="1.0" encoding="UTF-8"?><gpx version="1.0" creator="Avinox">'
             '<metadata><name>Avinox</name><time>2026-10-17T20:39:29.243662Z</time></metadata>'
-            '<trk><name>ebike</name><extensions><avinox:totalDistance>13936.0</avinox:totalDistance>'
-            '<avinox:totalAscent>477.0</avinox:totalAscent></extensions>'
+            '<trk><name>ebike</name><extensions><avinox:totalDistance>14000.0</avinox:totalDistance>'
+            '<avinox:totalAscent>480.0</avinox:totalAscent></extensions>'
             f'<trkseg>{pts}</trkseg></trk></gpx>').encode()
 
 

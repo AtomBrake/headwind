@@ -141,7 +141,7 @@ def test_a_run_whose_file_made_its_moving_time_seconds_takes_the_elapsed_time(cl
     with client.application.app_context():
         db = database.get_db()
         db.execute("INSERT INTO Activity (id, name, sportType, riderId, startDateLocal, distance, movingTime, elapsedTime, averageSpeed) "
-                   "VALUES ('gpx', 'Neyland', 'Run', 1, '2011-12-28T13:01:58', 11779.9, 9, 4200, 1308.8778)")
+                   "VALUES ('gpx', 'Harbour run', 'Run', 1, '2011-02-09T13:01:58', 11780.0, 9, 4200, 1308.8889)")
         sanity.flag(db, 'gpx')
         db.commit()
     html, _, _ = _page(client)

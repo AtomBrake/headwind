@@ -25,7 +25,7 @@ class _NoThread:
 
 def trk(n=50, name='Bodmin loop', kind='mountain_biking', meta=True, ele=True):
     """A GPX <trk> heading north, ~33 m between points, climbing 1 m each."""
-    pts = ''.join(f'<trkpt lat="{50.4 + i * 0.0003:.5f}" lon="-4.7">' + (f'<ele>{100 + i}</ele>' if ele else '') + '</trkpt>' for i in range(n))
+    pts = ''.join(f'<trkpt lat="{52.4 + i * 0.0003:.5f}" lon="-1.7">' + (f'<ele>{100 + i}</ele>' if ele else '') + '</trkpt>' for i in range(n))
     return ('<?xml version="1.0"?><gpx version="1.1" creator="StravaGPX" xmlns="http://www.topografix.com/GPX/1/1">'
             + (f'<metadata><name>{name}</name></metadata>' if meta else '')
             + f'<trk><name>{name}</name>' + (f'<type>{kind}</type>' if kind else '') + f'<trkseg>{pts}</trkseg></trk></gpx>').encode()
@@ -92,17 +92,17 @@ def no_network(monkeypatch):
 def test_a_gpx_track_reads_with_its_name_sport_and_heights():
     got = planned_routes.from_gpx(trk(), 'routes/1.gpx')
     assert got['name'] == 'Bodmin loop' and got['sportType'] == 'MountainBikeRide'
-    assert len(got['track']) == 50 and got['track'][0] == [50.4, -4.7, 100.0]
+    assert len(got['track']) == 50 and got['track'][0] == [52.4, -1.7, 100.0]
     assert 1600 < planned_routes.distance_m(got['track']) < 1700
     assert planned_routes.gain_m(got['track']) == pytest.approx(49, abs=1)
 
 
 def test_a_gpx_route_reads_when_there_is_no_track_so_the_planner_export_goes_round_trip():
     from routes.route_builder import _build_gpx
-    wps = [{'lat': 50.4, 'lng': -4.7}, {'lat': 50.41, 'lng': -4.7}, {'lat': 50.41, 'lng': -4.69}]
+    wps = [{'lat': 52.4, 'lng': -1.7}, {'lat': 52.41, 'lng': -1.7}, {'lat': 52.41, 'lng': -1.69}]
     got = planned_routes.from_gpx(_build_gpx('Planned', wps, [10, 20, None]).encode())
     assert got['name'] == 'Planned' and got['sportType'] is None
-    assert got['track'] == [[50.4, -4.7, 10.0], [50.41, -4.7, 20.0], [50.41, -4.69, None]]
+    assert got['track'] == [[52.4, -1.7, 10.0], [52.41, -1.7, 20.0], [52.41, -1.69, None]]
 
 
 def test_the_name_falls_back_to_the_file_and_an_empty_file_gives_nothing():
@@ -118,12 +118,12 @@ def test_a_broken_file_is_read_with_parse_gpx_s_fixes():
 
 
 def test_simplify_keeps_the_corners_and_drops_the_straights():
-    line = [[50.4 + i * 0.0001, -4.7, None] for i in range(100)] + [[50.4 + 99 * 0.0001, -4.7 + i * 0.0001, None] for i in range(1, 100)]
+    line = [[52.4 + i * 0.0001, -1.7, None] for i in range(100)] + [[52.4 + 99 * 0.0001, -1.7 + i * 0.0001, None] for i in range(1, 100)]
     keep = planned_routes.simplify(line, 5)
     assert keep == [0, 99, 198]
-    wiggle = [[50.4 + i * 0.0001, -4.7 + (0.0002 if i % 2 else 0), None] for i in range(20)]     # ~14 m either side
+    wiggle = [[52.4 + i * 0.0001, -1.7 + (0.0002 if i % 2 else 0), None] for i in range(20)]     # ~14 m either side
     assert len(planned_routes.simplify(wiggle, 5)) == 20
-    assert planned_routes.as_waypoints(line)[1] == {'lat': line[99][0], 'lng': -4.7}
+    assert planned_routes.as_waypoints(line)[1] == {'lat': line[99][0], 'lng': -1.7}
 
 
 def test_clean_rounds_and_drops_standing_still_and_nonsense():
@@ -158,7 +158,7 @@ def test_step_4_gives_old_routes_the_owner_and_a_distance(tmp_path):
     conn.execute('DROP TABLE PlannedRoute')                                    # as it was before step 4
     conn.execute("CREATE TABLE PlannedRoute (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, waypoints TEXT NOT NULL, "
                  "createdAt TEXT DEFAULT (datetime('now')))")
-    conn.execute('INSERT INTO PlannedRoute (name, waypoints) VALUES (?, ?)', ['Old', json.dumps([{'lat': 50.4, 'lng': -4.7}, {'lat': 50.41, 'lng': -4.7}])])
+    conn.execute('INSERT INTO PlannedRoute (name, waypoints) VALUES (?, ?)', ['Old', json.dumps([{'lat': 52.4, 'lng': -1.7}, {'lat': 52.41, 'lng': -1.7}])])
     conn.execute("INSERT INTO PlannedRoute (name, waypoints) VALUES ('Broken', 'not json')")
     conn.execute('PRAGMA user_version = 3')
     conn.commit()
@@ -223,7 +223,7 @@ def test_a_track_route_exports_its_own_heights_and_reads_back(client, monkeypatc
     route = client.get(f'/planner/routes/{rid}').get_json()
     assert len(route['track']) == 50 and route['waypoints'] == []
     gpx = client.get(f'/planner/routes/{rid}/export.gpx').data
-    assert b'<trkpt lat="50.4" lon="-4.7"><ele>100.0</ele></trkpt>' in gpx
+    assert b'<trkpt lat="52.4" lon="-1.7"><ele>100.0</ele></trkpt>' in gpx
     assert planned_routes.from_gpx(gpx)['track'] == route['track']
 
 
@@ -231,7 +231,7 @@ def test_editing_a_track_gives_waypoints_and_saving_them_leaves_the_track(client
     client.post('/planner/routes/import', data={'files': [(io.BytesIO(trk()), 'a.gpx')]}, content_type='multipart/form-data')
     rid = client.get('/planner/routes').get_json()[0]['id']
     wps = client.get(f'/planner/routes/{rid}/waypoints').get_json()['waypoints']
-    assert wps == [{'lat': 50.4, 'lng': -4.7, 'straight': True}, {'lat': 50.4147, 'lng': -4.7, 'straight': True}]     # a straight line: its two ends
+    assert wps == [{'lat': 52.4, 'lng': -1.7, 'straight': True}, {'lat': 52.4147, 'lng': -1.7, 'straight': True}]     # a straight line: its two ends
     new = client.post('/planner/routes', json={'name': 'Bodmin loop (edited)', 'waypoints': wps}).get_json()
     assert new['id'] != rid
     assert client.get(f'/planner/routes/{rid}').get_json()['track']             # the original stays
@@ -243,7 +243,7 @@ def test_routes_cannot_be_renamed_or_deleted_by_a_friend_rider(app, client):
         db.execute("INSERT INTO Rider (id, name, isDefault) VALUES (2, 'Sam', 0)")
         db.execute("INSERT INTO Friend (id, name, url, token, riderId) VALUES (1, 'Sam', 'https://sam.example', 't', 2)")
         rid = db.execute("""INSERT INTO PlannedRoute (name, riderId, waypoints, source)
-                            VALUES ('Sam route', 2, '[{\"lat\":50.4,\"lng\":-4.7},{\"lat\":50.5,\"lng\":-4.8}]', 'planner')""").lastrowid
+                            VALUES ('Sam route', 2, '[{\"lat\":52.4,\"lng\":-1.7},{\"lat\":52.5,\"lng\":-1.8}]', 'planner')""").lastrowid
         db.commit()
     assert client.post(f'/routes/{rid}', json={'name': 'Changed'}).status_code == 404
     assert client.delete(f'/planner/routes/{rid}').status_code == 404
@@ -253,7 +253,7 @@ def test_a_route_with_no_rider_is_the_owners_to_rename_and_delete(app, client):
     with app.app_context():
         db = database.get_db()
         rid = db.execute("""INSERT INTO PlannedRoute (name, riderId, waypoints, source)
-                            VALUES ('Old route', NULL, '[{\"lat\":50.4,\"lng\":-4.7},{\"lat\":50.5,\"lng\":-4.8}]', 'planner')""").lastrowid
+                            VALUES ('Old route', NULL, '[{\"lat\":52.4,\"lng\":-1.7},{\"lat\":52.5,\"lng\":-1.8}]', 'planner')""").lastrowid
         db.commit()
     assert client.post(f'/routes/{rid}', json={'name': 'Renamed'}).get_json()['name'] == 'Renamed'
     assert client.delete(f'/planner/routes/{rid}').status_code == 204

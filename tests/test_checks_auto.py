@@ -65,7 +65,7 @@ def _status(d, act_id, kind):
     return r and r['status']
 
 
-def _ins(d, aid, sport='Ride', dist=16000, moving=2000, top=8.0, at=(50.6, -3.5), raw=None, created=None, streams=None, gain=100):
+def _ins(d, aid, sport='Ride', dist=16000, moving=2000, top=8.0, at=(52.6, -1.5), raw=None, created=None, streams=None, gain=100):
     d.execute('''INSERT INTO Activity (id, name, sportType, riderId, startDate, startDateLocal, distance, movingTime, elapsedTime, averageSpeed,
                  maxSpeed, totalElevationGain, startLat, startLng, rawData, createdAt, updatedAt)
                  VALUES (?, ?, ?, 1, '2026-05-01T08:00:00Z', '2026-05-01T08:00:00', ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')),

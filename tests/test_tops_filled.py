@@ -11,7 +11,7 @@ WATTS = [100, 300, 250, 150]
 
 def streams(hr=HR, watts=WATTS):
     n = len(hr)
-    return {'time': {'data': list(range(n))}, 'latlng': {'data': [[50.6 + i / 1e4, -3.5] for i in range(n)]}, 'heartrate': {'data': hr},
+    return {'time': {'data': list(range(n))}, 'latlng': {'data': [[52.6 + i / 1e4, -1.5] for i in range(n)]}, 'heartrate': {'data': hr},
             'watts': {'data': watts}}
 
 

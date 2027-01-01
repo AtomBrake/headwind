@@ -48,7 +48,7 @@ def test_points_that_look_still_for_a_moment_are_not_a_stop():
 
 
 def test_a_slow_swim_is_not_a_stop():
-    ll, tm = [[50 + i * 0.2 / 111_195, -3.5] for i in range(100)], list(range(100))         # 0.2 m/s
+    ll, tm = [[50 + i * 0.2 / 111_195, -1.5] for i in range(100)], list(range(100))         # 0.2 m/s
     assert S.paused_secs(ll, tm, 0, 99, 'swim') == 0 and S.paused_secs(ll, tm, 0, 99) == 99
 
 

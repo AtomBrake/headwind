@@ -13,7 +13,7 @@ from services import reimport, sanity
 from services import streams as _streams
 
 GPX = ('<?xml version="1.0"?><gpx version="1.1" creator="t" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Tour</name><trkseg>'
-       + ''.join(f'<trkpt lat="{50.4 + i * 0.0001:.5f}" lon="-4.7"><ele>{50 + i % 5}</ele><time>2026-07-04T09:{i // 60:02d}:{i % 60:02d}Z</time></trkpt>'
+       + ''.join(f'<trkpt lat="{52.4 + i * 0.0001:.5f}" lon="-1.7"><ele>{50 + i % 5}</ele><time>2026-07-04T09:{i // 60:02d}:{i % 60:02d}Z</time></trkpt>'
                  for i in range(0, 600, 10))
        + '</trkseg></trk></gpx>')
 CSV_HEAD = 'Activity ID,Activity Date,Activity Name,Activity Type,Elapsed Time,Distance,Moving Time,Elapsed Time,Distance,Filename\n'
@@ -52,14 +52,14 @@ def run_import(db, z):
 def test_a_broken_ride_imported_again_waits_for_review_then_is_repaired(db):
     # first import: no readable file, and the CSV distance read 1000x too big (the 0.5.7 bug)
     db.execute("INSERT INTO Activity (id, name, type, sportType, startDate, startDateLocal, distance, movingTime, elapsedTime, totalElevationGain, averageSpeed, "
-               "rawData, riderId, bikeId, createdAt, updatedAt) VALUES ('20294689368', 'Lanhydrock loop (renamed)', 'Ride', 'Ride', '2026-07-04T09:00:00', "
+               "rawData, riderId, bikeId, createdAt, updatedAt) VALUES ('20000000009', 'Riverside loop (renamed)', 'Ride', 'Ride', '2026-07-04T09:00:00', "
                "'2026-07-04T10:00:00', 45959500, 590, 600, 0, 77897, '{}', 1, 1, 'n', 'n')")
-    _streams.save(db, '20294689368', '{}')
-    sanity.flag(db, '20294689368')
+    _streams.save(db, '20000000009', '{}')
+    sanity.flag(db, '20000000009')
     db.commit()
     assert 'beyond any ride' in db.execute("SELECT flagReason FROM Activity").fetchone()[0]
 
-    z = strava_zip(['20294689368,"Jul 4, 2026, 9:00:00 AM",Lanhydrock Tour,Ride,6000,45.96,5900,6000,45959.5,activities/1.gpx\n'], [('activities/1.gpx', GPX)])
+    z = strava_zip(['20000000009,"Jul 4, 2026, 9:00:00 AM",Riverside Tour,Ride,6000,46.00,5900,6000,46000.0,activities/1.gpx\n'], [('activities/1.gpx', GPX)])
     done = run_import(db, z)
     assert done['changed'] == 1 and done['imported'] == 0
     assert db.execute("SELECT distance FROM Activity").fetchone()[0] == 45959500           # nothing overwritten yet
@@ -70,11 +70,11 @@ def test_a_broken_ride_imported_again_waits_for_review_then_is_repaired(db):
     assert 'streams' not in json.loads(act) and 'latlng' in _streams.unpack(data)            # the file's track compressed beside its figures
     assert 'the recorded track' in c['fills']                                                # which the page knows of without reading it
 
-    assert reimport.resolve(db, '20294689368', 'replace')
+    assert reimport.resolve(db, '20000000009', 'replace')
     db.commit()
     r = db.execute(f"SELECT name, bikeId, distance, flagReason, {_streams.sql()} FROM Activity").fetchone()
-    assert r['name'] == 'Lanhydrock loop (renamed)' and r['bikeId'] == 1                     # the rider's edits stay
-    assert r['distance'] == 45959.5 and r['flagReason'] is None and 'latlng' in json.loads(r['streams'])   # Strava's own figure, in metres
+    assert r['name'] == 'Riverside loop (renamed)' and r['bikeId'] == 1                     # the rider's edits stay
+    assert r['distance'] == 46000.0 and r['flagReason'] is None and 'latlng' in json.loads(r['streams'])   # Strava's own figure, in metres
     assert reimport.pending(db) == []
 
 
@@ -134,7 +134,7 @@ def test_import_page_lists_changes_and_applies_a_choice(tmp_path, monkeypatch):
         db.execute("INSERT INTO Activity (id, name, type, sportType, startDate, startDateLocal, distance, movingTime, elapsedTime, rawData, riderId, createdAt, updatedAt) "
                    "VALUES ('5', 'Tour', 'Ride', 'Ride', '2026-07-04T09:00:00', '2026-07-04T10:00:00', 45959500, 590, 600, '{}', 1, 'n', 'n')")
         _streams.save(db, '5', '{}')
-        reimport.propose(db, db.execute(f"SELECT *, {_streams.sql()} FROM Activity").fetchone(), {'distance': 45959.5}, 'Strava export')
+        reimport.propose(db, db.execute(f"SELECT *, {_streams.sql()} FROM Activity").fetchone(), {'distance': 46000.0}, 'Strava export')
         db.commit()
         av = credentials.auth_version()
     c = app.test_client()
@@ -149,7 +149,7 @@ def test_import_page_lists_changes_and_applies_a_choice(tmp_path, monkeypatch):
         assert len(reimport.pending(database.get_db())) == 1                        # filling all gaps leaves it to be chosen
     assert c.post('/import/changes/all/replace').status_code == 302
     with app.app_context():
-        assert database.get_db().execute("SELECT distance FROM Activity").fetchone()[0] == 45959.5
+        assert database.get_db().execute("SELECT distance FROM Activity").fetchone()[0] == 46000.0
     assert 'id="changes"' not in c.get('/import/review').get_data(as_text=True)
 
 
@@ -189,7 +189,7 @@ def test_a_ride_cropped_on_strava_keeps_only_the_window_strava_kept(db):
     assert run_import(db, z)['imported'] == 1
     t, d, ll = _saved_track(db, '55')
     assert t[0] == 0 and t[-1] == 180 and d[0] == 0 and len(ll) == len(t) == 19
-    assert abs(ll[0][0] - (50.4 + 120 * 0.0001)) < 1e-6                                        # the file's point at 09:02:00
+    assert abs(ll[0][0] - (52.4 + 120 * 0.0001)) < 1e-6                                        # the file's point at 09:02:00
     r = db.execute("SELECT distance, movingTime, elapsedTime, startLat FROM Activity WHERE id='55'").fetchone()
     assert (r['distance'], r['movingTime'], r['elapsedTime']) == (333.0, 170, 180) and abs(r['startLat'] - ll[0][0]) < 1e-9
 
@@ -215,7 +215,7 @@ def test_importing_again_after_a_crop_on_strava_offers_the_cropped_track(db):
 
 
 def test_a_crop_takes_stravas_climb_and_top_speed_even_a_climb_of_nothing(db):
-    """Like "A Cracking Ride": 7 hours recorded, 27:33 kept on Strava, 0.61 km, 0 m climbed, 29.2 km/h top speed."""
+    """Like "A long recording": 7 hours recorded, 27:33 kept on Strava, 0.61 km, 0 m climbed, 29.2 km/h top speed."""
     head = 'Activity ID,Activity Date,Activity Name,Activity Type,Elapsed Time,Distance,Moving Time,Elapsed Time,Distance,Elevation Gain,Max Speed,Filename\n'
 
     def zip_of(row):
@@ -236,7 +236,7 @@ def test_a_crop_takes_stravas_climb_and_top_speed_even_a_climb_of_nothing(db):
 
 def test_a_gap_in_the_recording_is_not_taken_for_a_crop(db):
     # Strava leaves a stopped device's gap out of its elapsed time: 180 s here for a 590 s recording, but its distance is the whole track's
-    whole = round(sum(__import__('services.best_efforts', fromlist=['x'])._haversine(50.4 + i * 0.0001, -4.7, 50.4 + (i + 10) * 0.0001, -4.7)
+    whole = round(sum(__import__('services.best_efforts', fromlist=['x'])._haversine(52.4 + i * 0.0001, -1.7, 52.4 + (i + 10) * 0.0001, -1.7)
                       for i in range(0, 590, 10)), 1)
     run_import(db, strava_zip([f'59,"Jul 4, 2026, 9:00:00 AM",Gap,Ride,180,0.65,170,180,{whole},activities/1.gpx\n'], [('activities/1.gpx', GPX)]))
     t, _, _ = _saved_track(db, '59')
@@ -250,7 +250,7 @@ def test_a_later_start_on_strava_is_always_a_crop(db):
 
 
 def test_a_crop_to_the_end_of_a_session_that_ran_on_past_its_last_record_is_made():
-    """Alpe d'Huez, 13 Mar 2025: the watch's session ran 32 s past its last record, and Strava's crop kept from 625 s in to the session's end.
+    """A ski day, 25 Jan 2025: the watch's session ran 32 s past its last record, and Strava's crop kept from 625 s in to the session's end.
     Taken for a clock that was out, the whole day was kept under the crop's start, 625 s late, and never matched the watch's own copy."""
     from datetime import datetime, timezone
     from services.parser import crop
@@ -264,11 +264,11 @@ def test_a_crop_to_the_end_of_a_session_that_ran_on_past_its_last_record_is_made
 def test_a_paused_recording_is_not_taken_for_a_crop(db):
     """A bike park day: the recording paused for each uplift, so the track jumps from the bottom to the top. Strava leaves the pause out of
     its elapsed time and the jump out of its distance; that is not a crop."""
-    pts = [(s, 50.4 + s * 0.00002) for s in range(0, 300, 10)] + [(s, 50.5 + (s - 1500) * 0.00002) for s in range(1500, 1800, 10)]
+    pts = [(s, 52.4 + s * 0.00002) for s in range(0, 300, 10)] + [(s, 52.5 + (s - 1500) * 0.00002) for s in range(1500, 1800, 10)]
     gpx = ('<?xml version="1.0"?><gpx version="1.1" creator="t" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>'
-           + ''.join(f'<trkpt lat="{lat:.6f}" lon="-4.7"><time>2026-07-04T09:{s // 60:02d}:{s % 60:02d}Z</time></trkpt>' for s, lat in pts)
+           + ''.join(f'<trkpt lat="{lat:.6f}" lon="-1.7"><time>2026-07-04T09:{s // 60:02d}:{s % 60:02d}Z</time></trkpt>' for s, lat in pts)
            + '</trkseg></trk></gpx>')
     ridden = 2 * 29 * 10 * 0.00002 * 111_195          # both runs, not the jump between them
-    run_import(db, strava_zip([f'61,"Jul 4, 2026, 9:00:00 AM",BPW,Ride,590,0.13,580,590,{ridden:.1f},activities/1.gpx\n'], [('activities/1.gpx', gpx)]))
+    run_import(db, strava_zip([f'61,"Jul 4, 2026, 9:00:00 AM",Bike park,Ride,590,0.13,580,590,{ridden:.1f},activities/1.gpx\n'], [('activities/1.gpx', gpx)]))
     t, _, _ = _saved_track(db, '61')
     assert t[-1] == 1790

@@ -15,9 +15,9 @@ from routes import import_rides
 from services import parser, reimport
 
 
-def gpx(day, lat0=50.4):
+def gpx(day, lat0=52.4):
     return ('<?xml version="1.0"?><gpx version="1.1" creator="t" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>'
-            + ''.join(f'<trkpt lat="{lat0 + i * 0.0003:.5f}" lon="-4.7"><ele>{50 + i}</ele><time>2026-07-{day:02d}T09:{i * 10 // 60:02d}:{i * 10 % 60:02d}Z</time></trkpt>'
+            + ''.join(f'<trkpt lat="{lat0 + i * 0.0003:.5f}" lon="-1.7"><ele>{50 + i}</ele><time>2026-07-{day:02d}T09:{i * 10 // 60:02d}:{i * 10 % 60:02d}Z</time></trkpt>'
                       for i in range(60))
             + '</trkseg></trk></gpx>')
 
@@ -104,7 +104,7 @@ def test_a_changed_row_a_changed_file_or_a_deleted_activity_is_read_again(db, re
     reads.clear()
     db.execute("DELETE FROM Activity WHERE id='3'"); db.commit()             # gone (not through the delete button: no tombstone)
     rows = [row('1', 4, name='Tour renamed on Strava'), row('2', 5), row('3', 6)]
-    files = dict(FILES, **{'activities/2.gpx': gpx(5, lat0=50.5)})             # the file itself is different
+    files = dict(FILES, **{'activities/2.gpx': gpx(5, lat0=52.5)})             # the file itself is different
     done = run(db, rows, files)
     assert sorted(reads) == ['activities/1.gpx', 'activities/2.gpx', 'activities/3.gpx'] and done['unchanged'] == 0
     reads.clear()

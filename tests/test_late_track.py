@@ -233,15 +233,15 @@ def test_one_set_aside_behind_a_better_recording_gets_its_track_there(phone, spo
 
 def test_one_set_aside_takes_the_place_of_a_recording_its_track_now_beats(phone):
     aid = session(phone, 'Ride', 'ah_win', 6000)
-    res = garmin(phone, 'Ride', RIDE, hr=None, id='2241486599', name='Box Hill loop', notes='With Sam', bikeId=2, map=False)
+    res = garmin(phone, 'Ride', RIDE, hr=None, id='2000000005', name='Box Hill loop', notes='With Sam', bikeId=2, map=False)
     assert res['parked'] == aid                                              # a recording with no track, but typed-in loses to it
     r = send(phone, RIDE, sport='Ride', client_id='ah_win').get_json()
     assert (r['status'], r['id'], r['track_added']) == ('exists', aid, True)
-    assert r['duplicate']['kept'] == aid and r['duplicate']['parked'] == '2241486599'
+    assert r['duplicate']['kept'] == aid and r['duplicate']['parked'] == '2000000005'
     a = act(phone, aid)
     assert (points(a), a['name'], a['notes'], a['bikeId']) == (900, 'Box Hill loop', 'With Sam', 2)
     assert sql(phone, 'SELECT id FROM Activity') == [(aid,)]                  # one of them, and the other is still there to go back to
-    assert sql(phone, 'SELECT id, primaryId, status FROM ActivityDuplicate') == [('2241486599', aid, 'parked')]
+    assert sql(phone, 'SELECT id, primaryId, status FROM ActivityDuplicate') == [('2000000005', aid, 'parked')]
     assert sql(phone, 'SELECT COUNT(*) FROM BestEffortKm WHERE activityId=?', [aid])[0][0] > 0
     assert send(phone, RIDE, sport='Ride', client_id='ah_win').get_json()['id'] == aid
 
@@ -249,10 +249,10 @@ def test_one_set_aside_takes_the_place_of_a_recording_its_track_now_beats(phone)
 def test_the_recording_the_athlete_chose_or_cropped_stays(phone):
     from services import duplicates
     aid = session(phone, 'Ride', 'ah_ch', 6000)
-    garmin(phone, 'Ride', RIDE, hr=None, id='2241486599', map=False)
+    garmin(phone, 'Ride', RIDE, hr=None, id='2000000005', map=False)
     sql(phone, 'UPDATE ActivityDuplicate SET reason=?', [duplicates.CHOSEN])
-    assert send(phone, RIDE, sport='Ride', client_id='ah_ch').get_json()['id'] == '2241486599'
-    assert sql(phone, 'SELECT id FROM Activity') == [('2241486599',)]
+    assert send(phone, RIDE, sport='Ride', client_id='ah_ch').get_json()['id'] == '2000000005'
+    assert sql(phone, 'SELECT id FROM Activity') == [('2000000005',)]
     assert sql(phone, 'SELECT id, reason FROM ActivityDuplicate') == [(aid, duplicates.CHOSEN)] and no_track(phone, 'ah_ch') == []
 
 

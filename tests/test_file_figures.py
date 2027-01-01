@@ -14,7 +14,7 @@ from tests.test_checks_auto import _ins, db  # noqa: F401  (a fixture)
 
 def track(n=61, step=10, mps=5.0, watts=None, **extra):
     d = [i * step * mps for i in range(n)]
-    out = {'time': {'data': [i * step for i in range(n)]}, 'latlng': {'data': [[50.6 + x / 111_195, -3.5] for x in d]}, 'distance': {'data': d}}
+    out = {'time': {'data': [i * step for i in range(n)]}, 'latlng': {'data': [[52.6 + x / 111_195, -1.5] for x in d]}, 'distance': {'data': d}}
     if watts:
         out['watts'] = {'data': [watts] * n}
     return {**out, **{k: {'data': v} for k, v in extra.items()}}
@@ -25,7 +25,7 @@ def fit(monkeypatch, records, **session):
     from datetime import datetime, timedelta, timezone
     start = datetime(2026, 5, 1, 9, tzinfo=timezone.utc)
     semi = 2 ** 31 / 180
-    msgs = [('record', {'timestamp': start + timedelta(seconds=r.pop('t')), 'position_lat': r.pop('lat') * semi, 'position_long': -3.5 * semi, **r})
+    msgs = [('record', {'timestamp': start + timedelta(seconds=r.pop('t')), 'position_lat': r.pop('lat') * semi, 'position_long': -1.5 * semi, **r})
             for r in records]
     msgs.append(('session', {'start_time': start, 'sport': 'cycling', **session}))
     monkeypatch.setattr(parser, '_fit_messages', lambda data: iter(msgs))
@@ -33,7 +33,7 @@ def fit(monkeypatch, records, **session):
 
 
 def points(n=61, step=10, mps=5.0, **every):
-    return [{'t': i * step, 'lat': 50.6 + i * step * mps / 111_195, 'distance': i * step * mps, **every} for i in range(n)]
+    return [{'t': i * step, 'lat': 52.6 + i * step * mps / 111_195, 'distance': i * step * mps, **every} for i in range(n)]
 
 
 SESSION = dict(total_distance=3000.0, total_elapsed_time=600, total_timer_time=600)
@@ -77,11 +77,11 @@ def test_the_distance_of_a_track(streams, sport, want):
 
 # ---------- average speed ----------
 def test_an_average_without_the_stops_gives_the_moving_time_of_the_track(monkeypatch):
-    stopped = points() + [{'t': 640, 'lat': 50.6 + 3000 / 111_195, 'distance': 3000.0}]
+    stopped = points() + [{'t': 640, 'lat': 52.6 + 3000 / 111_195, 'distance': 3000.0}]
     s = dict(total_distance=3000.0, total_elapsed_time=640, total_timer_time=640)
     act = fit(monkeypatch, stopped, avg_speed=5.0, **s)                   # its timer counted the 40 s stop, its average did not
     assert (act['movingTime'], act['averageSpeed']) == (600, 5.0)
-    act = fit(monkeypatch, [dict(p) for p in points()] + [{'t': 640, 'lat': 50.6 + 3000 / 111_195, 'distance': 3000.0}], avg_speed=4.69, **s)
+    act = fit(monkeypatch, [dict(p) for p in points()] + [{'t': 640, 'lat': 52.6 + 3000 / 111_195, 'distance': 3000.0}], avg_speed=4.69, **s)
     assert (act['movingTime'], act['averageSpeed']) == (640, 4.69)     # near enough: the device's own
     act = fit(monkeypatch, points(), avg_speed=2.0, **SESSION)          # over a longer time than it moved
     assert (act['movingTime'], act['averageSpeed']) == (600, 5.0)
@@ -121,7 +121,7 @@ def _saved(db, act_id):
 def test_the_repair_once_with_undo(db):  # noqa: F811
     def add(name, st, dist=3000, moving=600, elapsed=600, **cols):
         _ins(db, name, dist=dist, moving=moving, streams=st)
-        cols = {'elapsedTime': elapsed, 'startLat': 50.6, **cols}
+        cols = {'elapsedTime': elapsed, 'startLat': 52.6, **cols}
         db.execute(f"UPDATE Activity SET {', '.join(f'{c}=?' for c in cols)} WHERE id=?", [*cols.values(), name])
     stop = track()
     for k, v in (('time', 640), ('distance', 3000.0), ('latlng', stop['latlng']['data'][-1])):
@@ -164,7 +164,7 @@ def test_the_repair_once_with_undo(db):  # noqa: F811
 def test_a_climb_of_0_with_false_heights_is_put_right_at_the_same_start(db):  # noqa: F811
     hills = [100.0 + 30 * abs((i / 15) % 2 - 1) for i in range(61)]
     _ins(db, 'imp_hills', dist=3000, moving=600, streams=track(altitude=[10508.0] * 5 + hills[5:]))
-    db.execute("UPDATE Activity SET elapsedTime=600, startLat=50.6, averageSpeed=5, totalElevationGain=0 WHERE id='imp_hills'")
+    db.execute("UPDATE Activity SET elapsedTime=600, startLat=52.6, averageSpeed=5, totalElevationGain=0 WHERE id='imp_hills'")
     db.execute('UPDATE Settings SET fileFiguresDone=0, trackClimbDone=0')
     db.commit()
     startup_repairs.run(db)

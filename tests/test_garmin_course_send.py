@@ -25,7 +25,7 @@ class FakeGarmin:
         assert path.endswith('.gpx')
         with open(path, encoding='utf-8') as f:
             self.files.append(f.read())
-        read = {'courseName': 'from the file', 'activityTypePk': 4, 'geoPoints': [{'latitude': 50.4, 'longitude': -4.7}]}
+        read = {'courseName': 'from the file', 'activityTypePk': 4, 'geoPoints': [{'latitude': 52.4, 'longitude': -1.7}]}
         return self._new(read) if self.saved else dict(read, courseId=None)
 
     def create_course(self, course):
@@ -131,7 +131,7 @@ def test_a_course_sent_from_here_isnt_brought_back_in_as_a_copy(db):
 def test_the_button_shows_only_when_garmin_is_connected_and_the_route_isnt_from_it(app, client, monkeypatch):
     with app.app_context():
         from database import get_db
-        mine, theirs = a_route(get_db()), a_route(get_db(), name='Tamar trail', source='garmin', source_id='55', n=30)
+        mine, theirs = a_route(get_db()), a_route(get_db(), name='River trail', source='garmin', source_id='55', n=30)
     assert 'id="garminSend"' not in client.get(f'/routes/{mine}').get_data(as_text=True)          # not connected
     monkeypatch.setattr('routes.saved_routes._garmin_on', lambda: True)
     page = client.get(f'/routes/{mine}').get_data(as_text=True)
@@ -143,7 +143,7 @@ def test_the_button_shows_only_when_garmin_is_connected_and_the_route_isnt_from_
 def test_send_to_garmin_from_the_page(app, client, monkeypatch):
     with app.app_context():
         from database import get_db
-        rid, theirs = a_route(get_db()), a_route(get_db(), name='Tamar trail', source='garmin', source_id='55', n=30)
+        rid, theirs = a_route(get_db()), a_route(get_db(), name='River trail', source='garmin', source_id='55', n=30)
     assert client.post(f'/routes/{rid}/garmin').status_code == 400                                 # not connected
     api = FakeGarmin()
     monkeypatch.setattr('routes.saved_routes._garmin_on', lambda: True)

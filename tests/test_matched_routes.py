@@ -11,7 +11,7 @@ import database
 from services import credentials, matched
 from services import streams as _streams
 
-LAT0, LNG0 = 50.72, -3.53
+LAT0, LNG0 = 52.72, -1.53
 M_LAT = 1 / 111_320.0
 M_LNG = 1 / (111_320.0 * cos(radians(LAT0)))
 

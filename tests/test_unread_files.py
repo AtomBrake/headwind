@@ -90,7 +90,7 @@ def uuid_gpx(points=None, start=START, ele=None):
 
 def test_a_fit_named_bin_that_ends_without_its_crc_is_read_whole():
     data = fit_file(track(), session=False, crc=False)
-    act = parser.parse_activity_file('activities/1169465759.bin', data, strava_export=True)
+    act = parser.parse_activity_file('activities/1000000001.bin', data, strava_export=True)
     st = json.loads(act['streams'])
     assert len(st['time']['data']) == 61 and len(st['latlng']['data']) == 61
     assert act['elapsedTime'] == 600 and act['distance'] == pytest.approx(2001.6, abs=1) and act['totalElevationGain'] > 0
@@ -112,7 +112,7 @@ def test_a_fit_saved_as_an_escaped_ruby_string_is_read():
     raw = fit_file(track(alt=lambda i: 27 + i % 9))          # bytes that need \e, \t, \n, \" and the rest
     escaped = ruby_escaped(raw)
     assert parser.unescape_ruby_fit(escaped) == raw
-    act = parser.parse_activity_file('activities/7583442007.fit', escaped, strava_export=True)
+    act = parser.parse_activity_file('activities/7000000022.fit', escaped, strava_export=True)
     assert act['sportType'] == 'Ride' and act['distance'] == pytest.approx(2001.6, abs=1)
     assert len(json.loads(act['streams'])['latlng']['data']) == 61
 
@@ -123,14 +123,14 @@ def test_an_unknown_escape_is_refused():
 
 
 def test_a_recording_from_stravas_own_app():
-    act = parser.parse_activity_file('activities/2973339872.json', strava_app_json(), strava_export=True)
+    act = parser.parse_activity_file('activities/2000000009.json', strava_app_json(), strava_export=True)
     st = json.loads(act['streams'])
     assert act['sportType'] == 'Run' and act['name'] == 'Park loop' and act['startDateLocal'] == START.isoformat()
     assert act['movingTime'] == 500 and act['elapsedTime'] == 600                 # the 100 s paused left out
     assert act['totalElevationGain'] is None                                        # a phone's height: the export's figure is taken instead
     assert st['altitude']['data'][0] == st['altitude']['data'][2]                  # the 0 before the phone had a height isn't a 100 m drop
     assert len(st['latlng']['data']) == 61 and act['distance'] == pytest.approx(2001.6, abs=1)
-    assert parser.parse_activity_file('activities/2973339872.json', strava_app_json(timer=480), strava_export=True)['movingTime'] == 480
+    assert parser.parse_activity_file('activities/2000000009.json', strava_app_json(timer=480), strava_export=True)['movingTime'] == 480
     assert parser.parse_activity_file('upload.json', strava_app_json()) is None    # only inside a Strava export
 
 
@@ -294,27 +294,27 @@ def test_one_file_two_activities_each_get_their_own_window(app):
 def test_a_row_with_no_file_is_a_manual_entry_and_never_swallows_a_ride(app):
     """A 2.5 km top-up typed in on Strava, "lasting" 15 hours, used to park the 24 km ride recorded that evening behind itself."""
     ride = track(n=361)
-    rows = [csv_row('2241486599', '', START - timedelta(hours=1), name='Evening Ride', elapsed=54000, km=2.5),
+    rows = [csv_row('2000000005', '', START - timedelta(hours=1), name='Evening Ride', elapsed=54000, km=2.5),
             csv_row('100', 'activities/100.gpx', START, name='Real ride', elapsed=3600, km=12.0)]
     with app.app_context():
         db = database.get_db()
         done = run(export(rows, {'activities/100.gpx': uuid_gpx(ride)}))
         assert done['imported'] == 2 and done['parked'] == []
-        assert db.execute("SELECT source FROM Activity WHERE id='2241486599'").fetchone()[0] == 'manual'
+        assert db.execute("SELECT source FROM Activity WHERE id='2000000005'").fetchone()[0] == 'manual'
         assert db.execute("SELECT source FROM Activity WHERE id='100'").fetchone()[0] is None
 
 
 def test_a_manual_entry_parked_before_is_brought_back_when_the_export_is_imported_again(app):
     from services import duplicates
     ride = track(n=361)
-    rows = [csv_row('2241486599', '', START - timedelta(hours=1), name='Evening Ride', elapsed=54000, km=2.5),
+    rows = [csv_row('2000000005', '', START - timedelta(hours=1), name='Evening Ride', elapsed=54000, km=2.5),
             csv_row('100', 'activities/100.gpx', START, name='Real ride', elapsed=3600, km=12.0)]
     z = export(rows, {'activities/100.gpx': uuid_gpx(ride)})
     with app.app_context():
         db = database.get_db()
         run(z)
-        db.execute("UPDATE Activity SET source=NULL WHERE id='2241486599'")        # as an import before this one saved it
-        duplicates.park(db, '2241486599', '100', 'Kept the whole ride')            # and set it aside behind the ride, as it used to
+        db.execute("UPDATE Activity SET source=NULL WHERE id='2000000005'")        # as an import before this one saved it
+        duplicates.park(db, '2000000005', '100', 'Kept the whole ride')            # and set it aside behind the ride, as it used to
         db.commit()
         reimport_version = reimport._reader_version
         reimport._reader_version = 'next'
@@ -322,8 +322,8 @@ def test_a_manual_entry_parked_before_is_brought_back_when_the_export_is_importe
             run(export(rows, {'activities/100.gpx': uuid_gpx(ride)}))
         finally:
             reimport._reader_version = reimport_version
-        assert db.execute("SELECT source FROM Activity WHERE id='2241486599'").fetchone()[0] == 'manual'
-        assert db.execute("SELECT status FROM ActivityDuplicate WHERE id='2241486599'").fetchone()[0] == 'kept_both'
+        assert db.execute("SELECT source FROM Activity WHERE id='2000000005'").fetchone()[0] == 'manual'
+        assert db.execute("SELECT status FROM ActivityDuplicate WHERE id='2000000005'").fetchone()[0] == 'kept_both'
 
 
 # ---------- the climb ----------
@@ -372,7 +372,7 @@ def test_use_stravas_climb_on_a_flagged_ride(app, client):
         db = database.get_db()
         streams = json.dumps({'time': {'data': list(range(0, 600, 10))}, 'altitude': {'data': [_broken(i) for i in range(60)]}})
         db.execute("""INSERT INTO Activity (id, riderId, name, sportType, startDateLocal, distance, movingTime, elapsedTime, totalElevationGain, rawData)
-                      VALUES ('w', 1, 'Wahoo', 'Ride', '2021-07-16T09:00:00', 57000, 9000, 9000, 41539, ?)""", [json.dumps({'stravaClimb': 2714})])
+                      VALUES ('w', 1, 'Wahoo', 'Ride', '2021-06-23T09:00:00', 57000, 9000, 9000, 41539, ?)""", [json.dumps({'stravaClimb': 2714})])
         stream_store.save(db, 'w', streams)
         from services import sanity
         sanity.flag(db, 'w')

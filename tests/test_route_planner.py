@@ -457,7 +457,7 @@ def test_a_route_from_before_the_planner_worked_still_opens(client, app):
     with app.app_context():
         from database import get_db
         db = get_db()
-        rid, _ = planned_routes.save(db, 1, 'Old', waypoints=[{'lat': 50.4, 'lng': -4.7}, {'lat': 50.5, 'lng': -4.8}])
+        rid, _ = planned_routes.save(db, 1, 'Old', waypoints=[{'lat': 52.4, 'lng': -1.7}, {'lat': 52.5, 'lng': -1.8}])
         db.commit()
     got = client.get(f'/planner/routes/{rid}').get_json()
     assert got['plan'] is None and len(got['waypoints']) == 2

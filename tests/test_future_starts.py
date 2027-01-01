@@ -22,7 +22,7 @@ def app(tmp_path, monkeypatch):
         db = database.get_db()
         db.execute("INSERT OR IGNORE INTO Settings (id) VALUES (1)")
         db.execute("INSERT INTO Rider (id, name, isDefault) VALUES (1, 'Tom', 1)")
-        for aid, day in (('imp_avinox', '2106-02-08T23:46:37'), ('imp_twin', '2025-04-21T14:30:00'), ('ok', '2025-04-20T12:05:24')):
+        for aid, day in (('imp_avinox', '2106-02-07T23:40:00'), ('imp_twin', '2025-06-18T14:30:00'), ('ok', '2025-06-17T12:05:24')):
             db.execute("INSERT INTO Activity (id, name, type, sportType, riderId, startDate, startDateLocal, distance, movingTime, elapsedTime, "
                        "averageSpeed, startLat, startLng, rawData) VALUES (?, ?, 'Ride', 'Ride', 1, ?, ?, 27377, 7000, 7705, 3.9, 51.5, -0.12, '{}')",
                        [aid, aid, day, day])
@@ -48,7 +48,7 @@ def test_start_up_flags_what_was_saved_before_the_check(app):
         flags = dict(db.execute('SELECT id, flagReason FROM Activity').fetchall())
         assert 'the clock of the device was wrong' in flags['imp_avinox'] and flags['ok'] is None
         note = db.execute("SELECT result FROM TaskLog WHERE task='startup:future_starts'").fetchone()[0]
-        assert note.startswith('1 activity starts after today') and 'the real date' in note and '(8 Feb 2106)' in note
+        assert note.startswith('1 activity starts after today') and 'the real date' in note and '(7 Feb 2106)' in note
 
 
 def test_the_page_asks_for_the_real_date_and_takes_it(app, client):
@@ -62,7 +62,7 @@ def test_the_page_asks_for_the_real_date_and_takes_it(app, client):
     assert r.status_code == 302 and r.headers['Location'].endswith('/activities/imp_avinox#checksCard')     # said on the page
     with client.session_transaction() as s:
         assert ('error', 'That date is also in the future.') in s.pop('_flashes')
-    r = client.post(url, data={'input': '2025-04-21T14:30'})
+    r = client.post(url, data={'input': '2025-06-18T14:30'})
     assert r.status_code == 302 and r.headers['Location'].split('#')[0].rsplit('/', 1)[1] in ('imp_avinox', 'imp_twin')   # it may meet its copy
     with app.app_context():
         db = database.get_db()

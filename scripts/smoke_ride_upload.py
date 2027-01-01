@@ -29,7 +29,7 @@ def ok(label, cond, extra=''):
 
 
 # --- a GPX shaped EXACTLY like Gpx.kt's writer: plain trkpts, no extensions, <type>cycling</type> ---
-def make_gpx(start_iso, n_points, lat0=54.87, lng0=-1.68, step=0.0006, name='Ride'):
+def make_gpx(start_iso, n_points, lat0=53.27, lng0=-1.78, step=0.0006, name='Ride'):
     import datetime
     start = datetime.datetime.fromisoformat(start_iso)
     pts = []

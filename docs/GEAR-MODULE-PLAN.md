@@ -7,7 +7,7 @@ consumables, with notifications that you can configure ("your chain is due a che
 - `Activity` has no column for a bike or gear. Rides come from the Garmin sync, from GPX, FIT and Strava-export imports, and from the phone app. All go through `_insert`/`garmin.py`, so one hook can put a bike on each new ride.
 - Photo functions exist (`routes/riders.py::upload_avatar`: magic-byte detection, Pillow resize, saved under `static/avatars/`). Thus bike photos need no new functions.
 - Notifications exist: `services/notify.py` (ntfy), and the HA `new_ride` MQTT topic (also used for walks). The phone app can show local notifications.
-- The history of the original author has 4,292 rides / ~46,400 miles without a bike. Thus a bulk assignment ("all rides before X on bike Y") is necessary, and not optional.
+- A long history can have thousands of rides without a bike. Thus a bulk assignment ("all rides before X on bike Y") is necessary, and not optional.
 - Headwind is **public, MIT** (github.com/AtomBrake/headwind). This has an effect on the separate sale of Gear (see below).
 
 ## Data model (all additions, removes nothing)
@@ -29,7 +29,7 @@ consumables, with notifications that you can configure ("your chain is due a che
   - a bike menu on the ride page, and a default-bike menu on the riders page.
 - Phone app: a Gear screen, a bike menu on the ride detail, the camera for bike photos, and a local notification when something is due.
 - Alerts: ntfy, the HA mobile-app push (use the `new_ride` channel with `kind: gear`), and a phone local notification. Headwind calculates them each night, and after you add a ride or move it to a different bike.
-- Optional import: some rides of a Strava export have a gear id, but only 12 of those 4,292 rides do (all the same bike). Thus the import of history is useful but does not control the plan.
+- Optional import: some rides of a Strava export have a gear id, but most do not. Thus the import of history is useful but does not control the plan.
 
 ## Selling it separately (the decision to make first)
 The core of Headwind is MIT and public, so any person can copy the contents of the public repo. Thus a paid module must be OUTSIDE the public repo.

@@ -25,7 +25,7 @@ def track(*legs):
         for _ in range(int(secs / every)):
             t.append(t[-1] + every)
             d.append(d[-1] + mps * every)
-    return {'time': {'data': t}, 'distance': {'data': d}, 'latlng': {'data': [[50.4 + x * M_LAT, -4.7] for x in d]}, 'altitude': {'data': [50.0] * len(t)}}
+    return {'time': {'data': t}, 'distance': {'data': d}, 'latlng': {'data': [[52.4 + x * M_LAT, -1.7] for x in d]}, 'altitude': {'data': [50.0] * len(t)}}
 
 
 STOPPY = track(*[(600, 5.0, 10), (300, 0.01, 300)] * 4)             # 2,400 s moving; four stops of 5 minutes with no points: 3,600 s in all

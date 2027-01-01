@@ -52,7 +52,7 @@ def test_garmin_and_files_share_the_rules():
 
 def test_a_gpx_named_as_a_strava_e_mtb_ride_or_paddle_comes_in_as_one():
     def gpx(kind):
-        pts = ''.join(f'<trkpt lat="{50.4 + i * 0.0003:.5f}" lon="-4.7"><time>2026-07-04T09:{i // 6:02d}:{i % 6 * 10:02d}Z</time></trkpt>' for i in range(30))
+        pts = ''.join(f'<trkpt lat="{52.4 + i * 0.0003:.5f}" lon="-1.7"><time>2026-07-04T09:{i // 6:02d}:{i % 6 * 10:02d}Z</time></trkpt>' for i in range(30))
         return (f'<?xml version="1.0"?><gpx version="1.1" creator="t" xmlns="http://www.topografix.com/GPX/1/1"><trk><type>{kind}</type>'
                 f'<trkseg>{pts}</trkseg></trk></gpx>').encode()
     assert parser.parse_gpx(gpx('EMountainBikeRide'))['sportType'] == 'EMountainBikeRide'

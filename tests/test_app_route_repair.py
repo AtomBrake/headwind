@@ -30,10 +30,10 @@ def _track(secs):                                       # Watopia, off the Solom
                        'latlng': {'data': [[-11.64 + s * 1e-5, 166.95] for s in range(0, secs, 2)]}})
 
 
-def _add(db, aid, name='STW Race 6', sport='VirtualRide', track=False, day='2021-03-23', **kw):
+def _add(db, aid, name='Team race 6', sport='VirtualRide', track=False, day='2021-02-10', **kw):
     start = f'{day}T19:30:00'
     r = {'id': aid, 'name': name, 'type': sport, 'sportType': sport, 'riderId': 1, 'startDate': start + 'Z', 'startDateLocal': start,
-         'distance': 27320.6, 'movingTime': 2792, 'elapsedTime': 2792, 'averageSpeed': 9.79, 'averageHeartrate': 152, 'averageWatts': 275,
+         'distance': 27300.0, 'movingTime': 2792, 'elapsedTime': 2792, 'averageSpeed': 9.79, 'averageHeartrate': 150, 'averageWatts': 250,
          'averageCadence': 85, 'rawData': '{}', **kw}
     db.execute(f"INSERT INTO Activity ({','.join(r)}) VALUES ({','.join('?' * len(r))})", list(r.values()))
     if track:
@@ -60,20 +60,20 @@ def _rerun(db):
 
 def test_zwift_with_its_route_is_kept_in_place_of_garmins_copy_with_none(db):
     """The same Zwift file on Garmin Connect (no map) and Strava (the route): every figure the same, Garmin's kept on its +40."""
-    _add(db, 'garmin_6480362355')
-    _add(db, '4998469756', track=True, name='Race 6 in Watopia')
-    _merged_long_ago(db, '4998469756', 'garmin_6480362355')
-    db.execute("UPDATE Activity SET notes='legs gone' WHERE id='garmin_6480362355'")
+    _add(db, 'garmin_6000000017')
+    _add(db, '4000000013', track=True, name='Race 6 in Watopia')
+    _merged_long_ago(db, '4000000013', 'garmin_6000000017')
+    db.execute("UPDATE Activity SET notes='legs gone' WHERE id='garmin_6000000017'")
     db.commit()
-    assert _live(db) == ['garmin_6480362355']
+    assert _live(db) == ['garmin_6000000017']
     res = _rerun(db)
-    assert res == {'ran': True, 'swapped': [('4998469756', 'garmin_6480362355')]}
-    assert _live(db) == ['4998469756']
-    kept_behind, reason = _parked(db)['garmin_6480362355']
-    assert kept_behind == '4998469756' and reason.startswith('Kept the recording from Zwift') and reason != duplicates.CHOSEN      # not "you chose"
-    row = db.execute('SELECT name, notes FROM Activity WHERE id=?', ['4998469756']).fetchone()
+    assert res == {'ran': True, 'swapped': [('4000000013', 'garmin_6000000017')]}
+    assert _live(db) == ['4000000013']
+    kept_behind, reason = _parked(db)['garmin_6000000017']
+    assert kept_behind == '4000000013' and reason.startswith('Kept the recording from Zwift') and reason != duplicates.CHOSEN      # not "you chose"
+    row = db.execute('SELECT name, notes FROM Activity WHERE id=?', ['4000000013']).fetchone()
     assert row['notes'] == 'legs gone'                                                   # carried over by park
-    assert duplicates._gps_points(db.execute(f'SELECT {_streams.sql()} FROM Activity WHERE id=?', ['4998469756']).fetchone()) > 0
+    assert duplicates._gps_points(db.execute(f'SELECT {_streams.sql()} FROM Activity WHERE id=?', ['4000000013']).fetchone()) > 0
     assert duplicates.repair_app_routes(db)['ran'] is False                              # once
 
 
@@ -89,17 +89,17 @@ def test_left_alone_when_the_one_kept_has_a_track_or_isnt_virtual(db):
     _add(db, 'garmin_1', track=True)                                           # both have the route: quality decides, as it did
     _add(db, '111', track=True)
     _merged_long_ago(db, '111', 'garmin_1')
-    _add(db, 'garmin_2', sport='Ride', day='2021-03-24')                         # an outdoor ride: not this rule's
-    _add(db, '222', sport='Ride', track=True, day='2021-03-24')
+    _add(db, 'garmin_2', sport='Ride', day='2021-02-11')                         # an outdoor ride: not this rule's
+    _add(db, '222', sport='Ride', track=True, day='2021-02-11')
     _merged_long_ago(db, '222', 'garmin_2')
     db.commit()
     assert _rerun(db)['swapped'] == [] and _live(db) == ['garmin_1', 'garmin_2']
 
 
 def test_a_watch_session_kept_over_zwift_with_other_figures_is_swapped_too(db):
-    """11 Jan 2022: Zwift's 30-minute warm-up inside the watch's 52 minutes, set aside behind it before the rule."""
-    _add(db, 'garmin_8100935383', distance=13446.4, elapsedTime=3111, movingTime=3111, averageHeartrate=140, day='2022-01-11')
-    _add(db, '6508139881', distance=11751.6, elapsedTime=1816, movingTime=1816, track=True, day='2022-01-11')
-    _merged_long_ago(db, '6508139881', 'garmin_8100935383')
+    """9 Feb 2022: Zwift's 30-minute warm-up inside the watch's 52 minutes, set aside behind it before the rule."""
+    _add(db, 'garmin_8000000026', distance=13450.0, elapsedTime=3111, movingTime=3111, averageHeartrate=140, day='2022-02-09')
+    _add(db, '6000000018', distance=11750.0, elapsedTime=1816, movingTime=1816, track=True, day='2022-02-09')
+    _merged_long_ago(db, '6000000018', 'garmin_8000000026')
     db.commit()
-    assert _rerun(db)['swapped'] == [('6508139881', 'garmin_8100935383')]
+    assert _rerun(db)['swapped'] == [('6000000018', 'garmin_8000000026')]

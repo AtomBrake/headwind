@@ -25,7 +25,7 @@ def _track(speeds, velocity=True, gps=True, distance=True):
     if distance:
         out['distance'] = {'data': d}
     if gps:
-        out['latlng'] = {'data': [[50.6 + x * M_LAT, -3.5] for x in d]}
+        out['latlng'] = {'data': [[52.6 + x * M_LAT, -1.5] for x in d]}
     if velocity:
         out['velocity_smooth'] = {'data': [0.0, *speeds]}
     return out

@@ -32,7 +32,7 @@ def app(tmp_path, monkeypatch):
 def _add(db, aid, sport, dist, elapsed, moving, avg=0, streams=None):
     db.execute('INSERT INTO Activity (id, name, riderId, sportType, type, startDateLocal, distance, elapsedTime, movingTime, averageSpeed) '
                'VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?)',
-               [aid, f'{sport} {aid}', sport, sport, '2019-03-25T19:30:00', dist, elapsed, moving, avg])
+               [aid, f'{sport} {aid}', sport, sport, '2019-02-13T19:30:00', dist, elapsed, moving, avg])
     _streams.save(db, aid, json.dumps(streams) if streams else None)
 
 

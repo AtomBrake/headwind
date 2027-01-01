@@ -16,7 +16,7 @@ from services import streams as _streams
 from services.parser import parse_gpx, parse_tcx
 
 N = 120
-TRACK = {'latlng': {'data': [[50.7 + i * 2e-4, -3.5] for i in range(N)]}, 'time': {'data': list(range(0, N * 5, 5))},
+TRACK = {'latlng': {'data': [[52.7 + i * 2e-4, -1.5] for i in range(N)]}, 'time': {'data': list(range(0, N * 5, 5))},
          'altitude': {'data': [20.0 + i * 0.1 for i in range(N)]}, 'heartrate': {'data': [140 + i % 10 for i in range(N)]},
          'cadence': {'data': [85] * N}, 'distance': {'data': [i * 22.2 for i in range(N)]}}
 INDOOR = {'time': {'data': list(range(0, 600, 5))}, 'watts': {'data': [200 + i % 20 for i in range(120)]},

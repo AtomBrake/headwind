@@ -11,8 +11,8 @@ def test_generic_garmin_name_becomes_daypart_title():
 
 
 def test_real_ride_name_is_kept():
-    title, _ = ride_summary({**RIDE, 'name': 'Sunderland Road Cycling'}, 'Rob')
-    assert 'Sunderland Road Cycling' in title
+    title, _ = ride_summary({**RIDE, 'name': 'Anytown Road Cycling'}, 'Rob')
+    assert 'Anytown Road Cycling' in title
 
 
 def test_message_has_stats_and_omits_missing_sensors():

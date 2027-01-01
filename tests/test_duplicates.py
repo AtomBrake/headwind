@@ -229,24 +229,24 @@ def _timed_gps(n, start_s=0):
 def test_a_whole_ride_with_no_track_keeps_the_totals_and_says_where_the_track_is():
     """A 46 km day saved from activities.csv alone, and an 11.5 km morning piece with a track: the whole is kept for the totals, and the reason
     says its map, profile and segment efforts are on the piece."""
-    whole = _row(id='7583442007', distance=46000.0, elapsedTime=21000, movingTime=10500)
-    piece = _row(id='7583231610', distance=11500.0, elapsedTime=9000, movingTime=2600, streams=_timed_gps(900))
+    whole = _row(id='7000000022', distance=46000.0, elapsedTime=21000, movingTime=10500)
+    piece = _row(id='7000000021', distance=11500.0, elapsedTime=9000, movingTime=2600, streams=_timed_gps(900))
     winner, loser, reason = dup.pick_winner(piece, whole)
-    assert winner['id'] == '7583442007' and loser['id'] == '7583231610'
+    assert winner['id'] == '7000000022' and loser['id'] == '7000000021'
     assert 'no GPS track, but the piece has one' in reason and 'keep the two recordings' in reason
     with_track = _row(id='w', distance=46000.0, elapsedTime=21000, movingTime=10500, streams=_timed_gps(2100))
     assert 'no GPS track, but the piece has one' not in dup.pick_winner(piece, with_track)[2]
 
 
 def test_a_manual_strava_row_is_typed_in_by_hand():
-    manual = _row(id='2241486599', source='manual')
+    manual = _row(id='2000000005', source='manual')
     assert dup.is_manual(manual) and dup.source_label(manual) == 'Manual entry' and 'typed in by hand' in dup.quality(manual)[1]
-    assert not dup.is_manual(_row(id='2241486599')) and dup.is_manual(_row(id='man_1'))
+    assert not dup.is_manual(_row(id='2000000005')) and dup.is_manual(_row(id='man_1'))
 
 
 def test_a_manual_entry_lasting_longer_than_a_ride_is_not_the_whole_of_it():
     """Typed in on Strava: 2.5 km, 15 hours "elapsed" from 18:30. The 24 km recorded at 19:30 is inside it, but isn't a piece of it."""
-    manual = _row(id='2241486599', source='manual', startDateLocal='2019-03-25T18:30:00', elapsedTime=54000, movingTime=54000, distance=2478.0)
-    ride = _row(id='2241000000', startDateLocal='2019-03-25T19:30:00', elapsedTime=5000, movingTime=4500, distance=24000.0, streams=_timed_gps(500))
+    manual = _row(id='2000000005', source='manual', startDateLocal='2019-02-13T18:30:00', elapsedTime=54000, movingTime=54000, distance=2500.0)
+    ride = _row(id='2000000004', startDateLocal='2019-02-13T19:30:00', elapsedTime=5000, movingTime=4500, distance=24000.0, streams=_timed_gps(500))
     assert not dup.fragment_of(ride, manual) and not dup.same_ride(ride, manual) and not dup.same_ride(manual, ride)
     assert dup.fragment_of(ride, dict(manual, source=None))              # what it used to be taken for

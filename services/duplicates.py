@@ -205,7 +205,7 @@ def _sport_family(row):
 def _long_piece(part, whole, sp, sw):
     """For a piece lasting more than FRAGMENT_MAX of the activity it starts in: True when it lies wholly inside it, is the same sport, and either
     both have a GPS track and they agree (strictly: a track on only one side proves nothing at this length), or it is Zwift's recording inside
-    a watch's indoor session with no track (a warm-up and a race in one session). A second Garmin recording of part of a day's ride ("FoD Day 2",
+    a watch's indoor session with no track (a warm-up and a race in one session). A second Garmin recording of part of a day's ride ("Forest day 2",
     68% of it), a ski app's morning inside the watch's (its lifts left out)."""
     if sp[1] > sw[1] + timedelta(seconds=FRAGMENT_SLACK_S) or _sport_family(part) != _sport_family(whole):
         return False
@@ -241,7 +241,7 @@ def fragment_of(part, whole):
 
 def is_empty(row):
     """Nothing was recorded: a ride, run, walk or swim with no distance, no speed, no heart rate, no power and no GPS track (75 Garmin "Cycling"
-    recordings put on Garmin in September 2022, most beside a real ride). Never a manual entry, nor a sport with no distance to record (strength,
+    recordings put on Garmin, most beside a real ride). Never a manual entry, nor a sport with no distance to record (strength,
     yoga, Other). A row read without its streams counts as having no track, and is asked again whole (find_duplicates)."""
     from services.sanity import _family
     if is_manual(row) or not _get(row, 'sportType') or not _family(_get(row, 'sportType')):
@@ -284,7 +284,7 @@ def clock_shift(a, b):
     """Seconds b's start is after a's, when the two are one recording with one start a whole number of quarter hours out (a time zone or summer
     time mistake, or RunKeeper's clock): the same distance within CLOCK_DIST_TOL, the same length within CLOCK_SLACK_S, and the same GPS track
     second for second (_same_track). Else None. Never for two Garmin recordings (startTimeGMT is the device's own UTC), nor for virtual rides
-    (the app's clock, and a route that can be ridden twice in a day). "Arrowtown" and its Strava copy, 10,780 m and 6,384 s each, an hour apart;
+    (the app's clock, and a route that can be ridden twice in a day). "Lake loop" and its Strava copy, 10,800 m and 6,384 s each, an hour apart;
     RunKeeper runs on Strava, hours out from their Garmin copies. Not the 07:15 and 16:59 rides of one commute, at one pace."""
     sa, sb = span(a), span(b)
     if not sa or not sb or _virtual(a) or _virtual(b):

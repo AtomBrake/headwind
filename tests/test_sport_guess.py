@@ -46,12 +46,12 @@ def test_no_guess_with_a_power_meter_or_too_little_track():
 
 def _points(kmh, minutes, step=5):
     for i, s in enumerate(range(0, minutes * 60, step)):
-        yield START + timedelta(seconds=s), 50.7 + i * kmh / 3.6 * step / M_PER_DEG, i * kmh / 3.6 * step
+        yield START + timedelta(seconds=s), 52.7 + i * kmh / 3.6 * step / M_PER_DEG, i * kmh / 3.6 * step
 
 
 def tcx(kmh, sport='Biking', minutes=20):
     pts = ''.join(f'<Trackpoint><Time>{t:%Y-%m-%dT%H:%M:%SZ}</Time><Position><LatitudeDegrees>{lat:.7f}</LatitudeDegrees>'
-                  f'<LongitudeDegrees>-3.5</LongitudeDegrees></Position><DistanceMeters>{dist:.1f}</DistanceMeters></Trackpoint>'
+                  f'<LongitudeDegrees>-1.5</LongitudeDegrees></Position><DistanceMeters>{dist:.1f}</DistanceMeters></Trackpoint>'
                   for t, lat, dist in _points(kmh, minutes))
     sport_attr = f' Sport="{sport}"' if sport else ''
     return (f'<?xml version="1.0" encoding="UTF-8"?><TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">'

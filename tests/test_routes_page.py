@@ -128,7 +128,7 @@ class FakeGarmin:
         return self.files[cid]
 
 
-COURSES = [{'courseId': 11, 'courseName': 'Tamar trail', 'activityType': {'typeKey': 'gravel_cycling'}},
+COURSES = [{'courseId': 11, 'courseName': 'River trail', 'activityType': {'typeKey': 'gravel_cycling'}},
            {'courseId': 12, 'courseName': 'Parkrun', 'activityType': {'typeKey': 'running'}},
            {'courseId': 13, 'courseName': 'Gone'},
            {'courseName': 'No id'}]
@@ -140,7 +140,7 @@ def test_garmin_courses_come_in_with_their_names_and_sports_once(db):
     res = planned_routes.import_garmin(db, api, 1, progress=lambda done, total: seen.append((done, total)))
     assert res == {'created': 2, 'existing': 0, 'unread': 2, 'total': 4} and seen[-1] == (4, 4)
     assert [tuple(r) for r in db.execute('SELECT name, sportType, source, sourceId FROM PlannedRoute ORDER BY id')] == \
-        [('Tamar trail', 'GravelRide', 'garmin', '11'), ('Parkrun', 'Run', 'garmin', '12')]
+        [('River trail', 'GravelRide', 'garmin', '11'), ('Parkrun', 'Run', 'garmin', '12')]
     again = FakeGarmin(COURSES, {11: trk(), 12: trk(30, 'x', None)})
     assert planned_routes.import_garmin(db, again, 1)['existing'] == 2 and again.downloaded == [13]     # only the one it couldn't read
 
@@ -172,7 +172,7 @@ def test_the_garmin_course_list_says_what_each_is_and_which_are_here_without_dow
     got = planned_routes.garmin_course_list(db, api, 1)
     assert api.downloaded == []
     assert got == [{'id': '12', 'name': 'Parkrun', 'sport': 'Run', 'distM': None, 'gainM': None, 'created': '2026-01-01', 'here': False},
-                   {'id': '11', 'name': 'Tamar trail', 'sport': 'GravelRide', 'distM': 42195.0, 'gainM': 610.4, 'created': '2025-01-01',
+                   {'id': '11', 'name': 'River trail', 'sport': 'GravelRide', 'distM': 42195.0, 'gainM': 610.4, 'created': '2025-01-01',
                     'here': True},
                    {'id': '13', 'name': 'Gone', 'sport': None, 'distM': None, 'gainM': None, 'created': None, 'here': False}]  # no id: left out
 

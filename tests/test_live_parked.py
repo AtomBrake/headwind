@@ -63,7 +63,7 @@ def test_live_copies_set_aside_are_decided_again_once(db):
     # B: a converted ski day with a generic name, behind which the Strava day with heart rate was set aside: now the Strava day wins, and a copy
     # set aside behind the converted one follows it
     _add(db, 'wk_b', 'Morning Ski', day='2026-01-11', sport='AlpineSki')
-    _add(db, '222', "Alpe d'Huez day 2", day='2026-01-11', sport='AlpineSki', hr=120)
+    _add(db, '222', "Ski trip day 2", day='2026-01-11', sport='AlpineSki', hr=120)
     _park_stale(db, '222', 'wk_b')
     _park_stale(db, '333', 'wk_b')                         # not live: only its parked row
     # C: no longer the same ride (it starts three hours later): both kept

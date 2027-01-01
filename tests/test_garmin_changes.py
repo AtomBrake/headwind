@@ -302,11 +302,11 @@ def test_the_riders_own_rename_wins(db):
 def test_a_sport_changed_in_garmin_to_the_one_here_is_taken_as_garmins_from_then_on(db):
     """Walking in Garmin, a Hike here; then made hiking in Garmin too. Nothing to offer, but the start-up sport check must stop going by walking."""
     from services import sport_fix
-    imported(db, act(1, '2026-09-01', name='Teignbridge Walking', key='walking'))
+    imported(db, act(1, '2026-09-01', name='Anytown Walking', key='walking'))
     db.execute("UPDATE Activity SET sportType='Hike', type='Hike' WHERE id='garmin_1'")
     sport_fix.from_seen(db)
     assert [p['newSport'] for p in sport_fix.pending(db, 1)] == ['Walk']
-    gc.check(db, FakeAPI([act(1, '2026-09-01', name='Teignbridge Walking', key='hiking')]), 1, '2026-08-01', '2026-10-01')
+    gc.check(db, FakeAPI([act(1, '2026-09-01', name='Anytown Walking', key='hiking')]), 1, '2026-08-01', '2026-10-01')
     assert gc.pending(db) == [] and sport_fix.pending(db, 1) == []
     assert json.loads(db.execute("SELECT summary FROM GarminSeen WHERE garminId='1'").fetchone()[0])['typeKey'] == 'hiking'
     assert sport_fix.from_seen(db) == {}                                    # nor again at the next start
@@ -341,7 +341,7 @@ def walk_then_drive(b):
     """A watch left running after a walk: 1.6 km on foot in 3,200 s, then 25 km in a car. Garmin's original upload keeps all of it."""
     t = list(range(0, 4900, 10))
     d = [x * 0.5 if x <= 3200 else 1600 + (x - 3200) * 15 for x in t]
-    streams = {'time': {'data': t}, 'distance': {'data': d}, 'latlng': {'data': [[50.5 + m / 111_000, -3.5] for m in d]},
+    streams = {'time': {'data': t}, 'distance': {'data': d}, 'latlng': {'data': [[52.5 + m / 111_000, -1.5] for m in d]},
                'heartrate': {'data': [100 if x <= 3200 else 70 for x in t]}}
     return {'distance': d[-1], 'movingTime': 4890, 'elapsedTime': 4890, 'startDateLocal': '2026-09-01T08:00:00', 'calories': 900,
             'streams': json.dumps(streams), 'sportType': 'Walk'}
@@ -402,9 +402,9 @@ def test_only_one_longer_in_distance_and_time_is_read_again(db):
 def _typed_in_earlier(db, gid=1, dist=0.0, secs=0, key='swimming', name='Swimming'):
     """A Garmin activity typed into Garmin Connect as a sync before 0.7.41 saved it: no mark, no streams, and whatever figures it was given then.
     Garmin's list now says 500 m in 40 minutes."""
-    a = {**act(gid, '2016-11-01', name=name, key=key, dist=500.0, dur=2400.0), 'manualActivity': True, 'calories': 180}
+    a = {**act(gid, '2016-02-10', name=name, key=key, dist=500.0, dur=2400.0), 'manualActivity': True, 'calories': 180}
     db.execute("INSERT INTO Activity (id, name, type, sportType, riderId, startDate, startDateLocal, distance, movingTime, elapsedTime, rawData) "
-               "VALUES (?, ?, 'Swim', 'Swim', 1, '2016-11-01T08:00:00', '2016-11-01T09:00:00', ?, ?, ?, '{}')", [f'garmin_{gid}', name, dist, secs, secs])
+               "VALUES (?, ?, 'Swim', 'Swim', 1, '2016-02-10T08:00:00', '2016-02-10T09:00:00', ?, ?, ?, '{}')", [f'garmin_{gid}', name, dist, secs, secs])
     _streams.save(db, f'garmin_{gid}', '{}')
     from services import sanity
     sanity.flag(db, f'garmin_{gid}')
@@ -414,23 +414,23 @@ def _typed_in_earlier(db, gid=1, dist=0.0, secs=0, key='swimming', name='Swimmin
 
 
 def test_one_typed_in_and_saved_empty_takes_garmins_figures(db):
-    """garmin_1430559984, 1 Nov 2016: saved as 0 m in 0 s; Garmin says 500 m in 40 minutes."""
+    """garmin_1000000002, 10 Feb 2016: saved as 0 m in 0 s; Garmin says 500 m in 40 minutes."""
     a = _typed_in_earlier(db)
     assert 'nothing was recorded' in db.execute("SELECT flagReason FROM Activity WHERE id='garmin_1'").fetchone()[0]
-    res = gc.check(db, FakeAPI([a]), 1, '2016-10-01', '2016-12-01')
+    res = gc.check(db, FakeAPI([a]), 1, '2016-01-01', '2016-03-01')
     r = db.execute(f"SELECT *, {_streams.sql()} FROM Activity WHERE id='garmin_1'").fetchone()
     assert (r['distance'], r['movingTime'], r['elapsedTime'], r['source'], r['flagReason']) == (500, 2400, 2400, 'manual', None)
     assert r['averageSpeed'] == pytest.approx(500 / 2400) and r['caloriesRaw'] == 180
     assert res['filled'] == 1 and res['recordings'] == 0 and reimport.pending(db) == []
     assert 'the values from Garmin' in gc.describe(res)
-    assert gc.check(db, FakeAPI([a]), 1, '2016-10-01', '2016-12-01')['filled'] == 0
+    assert gc.check(db, FakeAPI([a]), 1, '2016-01-01', '2016-03-01')['filled'] == 0
 
 
 def _session_only_fit():
-    """A FIT with a session of 0 m in 0 s, 1 Nov 2016 06:55 UTC, and no records."""
+    """A FIT with a session of 0 m in 0 s, 10 Feb 2016 06:55 UTC, and no records."""
     import struct
     from datetime import datetime, timezone
-    ts = int(datetime(2016, 11, 1, 6, 55, tzinfo=timezone.utc).timestamp()) - 631065600       # FIT counts from 31 Dec 1989
+    ts = int(datetime(2016, 2, 10, 6, 55, tzinfo=timezone.utc).timestamp()) - 631065600       # FIT counts from 31 Dec 1989
     fields = ((253, 4, 0x86), (2, 4, 0x86), (7, 4, 0x86), (8, 4, 0x86), (9, 4, 0x86), (5, 1, 0x00))     # timestamp, start, elapsed, timer, distance, sport
     body = struct.pack('<BBBHB', 0x40, 0, 0, 18, len(fields)) + b''.join(struct.pack('BBB', *f) for f in fields)
     body += struct.pack('<BIIIIIB', 0, ts, ts, 0, 0, 0, 5)
@@ -451,19 +451,19 @@ def real_parser(db, monkeypatch):
 
 
 def test_a_file_with_nothing_in_it_is_saved_from_garmins_list(db, real_parser):
-    """garmin_1430559984: Garmin's list has 500 m in 40 minutes and doesn't say it was typed in; its file reads as 0 m in 0 s."""
+    """garmin_1000000002: Garmin's list has 500 m in 40 minutes and doesn't say it was typed in; its file reads as 0 m in 0 s."""
     assert REAL_PARSE_FIT(_session_only_fit())['distance'] == 0                     # read without an error, so it was saved
-    a = act(1, '2016-11-01', name='Swimming', key='swimming', dist=500.0, dur=2400.0)
+    a = act(1, '2016-02-10', name='Swimming', key='swimming', dist=500.0, dur=2400.0)
     assert garmin.save_activity(db, EmptyFileAPI([a]), a, 1) is None
     r = db.execute("SELECT * FROM Activity WHERE id='garmin_1'").fetchone()
     assert (r['distance'], r['movingTime'], r['elapsedTime'], r['source'], r['flagReason']) == (500, 2400, 2400, 'garmin', None)
 
 
 def test_a_file_with_nothing_in_it_and_nothing_in_the_list_is_still_flagged(db, real_parser):
-    a = act(1, '2016-11-01', name='Swimming', key='swimming', dist=0, dur=0)
+    a = act(1, '2016-02-10', name='Swimming', key='swimming', dist=0, dur=0)
     assert garmin.save_activity(db, EmptyFileAPI([a]), a, 1) is None
     assert 'nothing was recorded' in db.execute("SELECT flagReason FROM Activity WHERE id='garmin_1'").fetchone()[0]
-    assert gc.check(db, EmptyFileAPI([a]), 1, '2016-10-01', '2016-12-01')['filled'] == 0
+    assert gc.check(db, EmptyFileAPI([a]), 1, '2016-01-01', '2016-03-01')['filled'] == 0
 
 
 def test_one_saved_empty_that_garmin_doesnt_call_typed_in_takes_garmins_figures(db):
@@ -471,35 +471,35 @@ def test_one_saved_empty_that_garmin_doesnt_call_typed_in_takes_garmins_figures(
     del a['manualActivity']
     db.execute("UPDATE Activity SET source='garmin' WHERE id='garmin_1'")
     db.commit()
-    res = gc.check(db, FakeAPI([a]), 1, '2016-10-01', '2016-12-01')
+    res = gc.check(db, FakeAPI([a]), 1, '2016-01-01', '2016-03-01')
     r = db.execute("SELECT * FROM Activity WHERE id='garmin_1'").fetchone()
     assert (r['distance'], r['movingTime'], r['elapsedTime'], r['source'], r['flagReason']) == (500, 2400, 2400, 'garmin', None)
-    assert res['filled'] == 1 and gc.check(db, FakeAPI([a]), 1, '2016-10-01', '2016-12-01')['filled'] == 0
+    assert res['filled'] == 1 and gc.check(db, FakeAPI([a]), 1, '2016-01-01', '2016-03-01')['filled'] == 0
 
 
 def test_one_typed_in_and_saved_empty_is_then_matched_with_its_strava_copy(db):
     a = _typed_in_earlier(db)
     db.execute("INSERT INTO Activity (id, name, type, sportType, riderId, startDate, startDateLocal, distance, movingTime, elapsedTime, source) "
-               "VALUES ('776859134', 'Swim', 'Swim', 'Swim', 1, '2016-11-01T08:00:00', '2016-11-01T09:00:00', 500, 2400, 2400, 'manual')")
+               "VALUES ('700000007', 'Swim', 'Swim', 'Swim', 1, '2016-02-10T08:00:00', '2016-02-10T09:00:00', 500, 2400, 2400, 'manual')")
     db.commit()
-    gc.check(db, FakeAPI([a]), 1, '2016-10-01', '2016-12-01')
+    gc.check(db, FakeAPI([a]), 1, '2016-01-01', '2016-03-01')
     assert db.execute('SELECT COUNT(*) FROM Activity').fetchone()[0] == 1          # one swim, the other set aside behind it
 
 
 def test_one_typed_in_that_differs_from_garmin_is_offered_once_either_way(db):
     a = _typed_in_earlier(db, dist=300.0, secs=1200)                               # shorter here: a crop check alone never looked
-    res = gc.check(db, FakeAPI([a]), 1, '2016-10-01', '2016-12-01')
+    res = gc.check(db, FakeAPI([a]), 1, '2016-01-01', '2016-03-01')
     assert res['recordings'] == 1 and res['filled'] == 0
     [c] = reimport.pending(db)
     assert {d['label'] for d in c['diffs']} >= {'Distance', 'Moving time', 'Elapsed time'}
     assert db.execute("SELECT distance FROM Activity WHERE id='garmin_1'").fetchone()[0] == 300     # nothing changed until it's reviewed
     db.execute('DELETE FROM ImportChange')
-    assert gc.check(db, FakeAPI([a]), 1, '2016-10-01', '2016-12-01')['recordings'] == 0
+    assert gc.check(db, FakeAPI([a]), 1, '2016-01-01', '2016-03-01')['recordings'] == 0
 
 
 def test_one_typed_in_that_matches_garmin_is_only_marked(db):
     a = _typed_in_earlier(db, dist=500.0, secs=2400)
-    res = gc.check(db, FakeAPI([a]), 1, '2016-10-01', '2016-12-01')
+    res = gc.check(db, FakeAPI([a]), 1, '2016-01-01', '2016-03-01')
     assert (res['recordings'], res['filled']) == (0, 0)
     r = db.execute(f"SELECT source, {_streams.sql()} FROM Activity WHERE id='garmin_1'").fetchone()
     assert r['source'] == 'manual' and r['streams'] is None                     # empty streams are stored as none
@@ -668,7 +668,7 @@ def test_import_page_lists_the_missing_and_its_buttons_work(tmp_path, monkeypatc
 def in_step_ride(b):
     """A ride whose file reads with one time for each position, as the parser has read files since 0.7.7."""
     t = list(range(0, 600))
-    streams = {'time': {'data': t}, 'latlng': {'data': [[50.5 + x * 5 / 111_000, -3.5] for x in t]}, 'distance': {'data': [x * 5.0 for x in t]}}
+    streams = {'time': {'data': t}, 'latlng': {'data': [[52.5 + x * 5 / 111_000, -1.5] for x in t]}, 'distance': {'data': [x * 5.0 for x in t]}}
     return {'distance': 2995.0, 'movingTime': 599, 'elapsedTime': 599, 'startDateLocal': '2026-09-01T08:00:00', 'streams': json.dumps(streams)}
 
 
@@ -721,7 +721,7 @@ def test_a_sensor_out_of_step_is_put_right_or_not_asked_about_again(db, monkeypa
 
 
 def test_a_copy_kept_beside_one_out_of_step_is_set_aside_once_it_is_put_right(db, monkeypatch):
-    """A ski app's copy of the watch's day (Alpe d'Huez, March 2025): the last two thirds of it, so its track must agree with the watch's, and
+    """A ski app's copy of the watch's day (a ski day): the last two thirds of it, so its track must agree with the watch's, and
     the watch's was stored with a time for 200 records with no fix, so it couldn't be compared until Garmin's file was read again."""
     monkeypatch.setattr('services.parser.parse_fit', in_step_ride)
     ride = act(1, '2026-09-01', dist=2995, dur=599)
@@ -731,7 +731,7 @@ def test_a_copy_kept_beside_one_out_of_step_is_set_aside_once_it_is_put_right(db
     db.execute("UPDATE Activity SET sportType='AlpineSki', type='AlpineSki' WHERE id='garmin_1'")
     _streams.save(db, 'garmin_1', st)
     t = list(range(400))
-    piece = {'time': {'data': t}, 'latlng': {'data': [[50.5 + (x + 200) * 5 / 111_000, -3.5] for x in t]}}
+    piece = {'time': {'data': t}, 'latlng': {'data': [[52.5 + (x + 200) * 5 / 111_000, -1.5] for x in t]}}
     db.execute("INSERT INTO Activity (id, name, type, sportType, riderId, startDate, startDateLocal, distance, movingTime, elapsedTime) "
                "VALUES ('14000000001', 'Ski app', 'AlpineSki', 'AlpineSki', 1, '2026-09-01T08:03:20', '2026-09-01T09:03:20', 1200, 399, 399)",
                [])
@@ -765,7 +765,7 @@ def test_no_write_is_held_open_across_a_download_or_the_weather(db, monkeypatch)
         held.append(('weather', db.in_transaction))
     monkeypatch.setattr('services.weather.fetch_weather', weather)
     monkeypatch.setattr('services.parser.parse_fit', lambda b: {'distance': 15000, 'movingTime': 2700, 'elapsedTime': 2700, 'streams': None,
-                                                                'startLat': 50.5, 'startLng': -3.5})
+                                                                'startLat': 52.5, 'startLng': -1.5})
     rides = [act(i, f'2026-09-0{i}') for i in (1, 2, 3)]
     api = FakeAPI(rides)
     download = api.download_activity

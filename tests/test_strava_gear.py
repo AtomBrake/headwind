@@ -13,18 +13,18 @@ from services import gear, strava_gear
 
 CSV_HEAD = 'Activity ID,Activity Date,Activity Name,Activity Type,Activity Gear,Elapsed Time,Moving Time,Distance\n'
 BIKES = ('Bike Name,Bike Brand,Bike Model,Bike Default Sport Types\n'
-         'Stumpy Evo,Specialized,Stumpjumper Evo,Mountain Bike Ride\n'
-         'Co Bikes,,,""\n'
-         'Orange Crush,Orange,Crush,""\n')
-SHOES = 'Shoe Name,Shoe Brand,Shoe Model,Shoe Default Sport Types\nAltra,Altra,timp 3,""\n,Mizuno,Inspire,Run\n'
+         'Trail bike,Alpha,Trail One,Mountain Bike Ride\n'
+         'City hire,,,""\n'
+         'Red bike,Beta,Red,""\n')
+SHOES = 'Shoe Name,Shoe Brand,Shoe Model,Shoe Default Sport Types\nGamma,Gamma,peak 3,""\n,Delta,Road,Run\n'
 
 
 def row(act_id, day, sport='Ride', bike='', km=20):
     return f'{act_id},"{day}, 9:00:00 AM",Ride {act_id},{sport},{bike},3600,3500,{km}\n'
 
 
-ROWS = [row('r1', 'Jul 4, 2026', bike='Stumpy Evo'), row('r2', 'Jul 5, 2026', 'E-Bike Ride', 'Co Bikes'),
-        row('r3', 'Jul 6, 2026', 'Run', 'Altra', 8), row('r4', 'Jul 7, 2026')]
+ROWS = [row('r1', 'Jul 4, 2026', bike='Trail bike'), row('r2', 'Jul 5, 2026', 'E-Bike Ride', 'City hire'),
+        row('r3', 'Jul 6, 2026', 'Run', 'Gamma', 8), row('r4', 'Jul 7, 2026')]
 
 
 @pytest.fixture
@@ -74,38 +74,38 @@ def test_rides_that_name_a_strava_bike_wait_for_it_instead_of_taking_the_default
     assert bike_of(db, 'r1') is None and bike_of(db, 'r2') is None          # not stamped with the default
     assert bike_of(db, 'r4') == road                                        # no Strava bike: the default, as before
     assert bike_of(db, 'r3') is None                                        # a run in shoes has no bike: it goes on the shoes (tests/test_kit.py)
-    assert dict(db.execute('SELECT activityId, gear FROM StravaGear').fetchall()) == {'r1': 'Stumpy Evo', 'r2': 'Co Bikes', 'r3': 'Altra timp 3 Altra'}
+    assert dict(db.execute('SELECT activityId, gear FROM StravaGear').fetchall()) == {'r1': 'Trail bike', 'r2': 'City hire', 'r3': 'Gamma peak 3 Gamma'}
 
     rows = by_name(strava_gear.overview(db, 1))
-    assert set(rows) == {'Stumpy Evo', 'Co Bikes', 'Orange Crush'}
-    assert rows['Stumpy Evo']['kind'] == 'mtb' and rows['Co Bikes']['kind'] == 'ebike'          # from the default sport, from what it rode
-    assert rows['Stumpy Evo']['choice'] == 'new' and rows['Orange Crush']['choice'] == 'ignore'  # no rides: nothing to add
-    assert rows['Stumpy Evo']['brand'] == 'Specialized' and rows['Stumpy Evo']['rides'] == 1
+    assert set(rows) == {'Trail bike', 'City hire', 'Red bike'}
+    assert rows['Trail bike']['kind'] == 'mtb' and rows['City hire']['kind'] == 'ebike'          # from the default sport, from what it rode
+    assert rows['Trail bike']['choice'] == 'new' and rows['Red bike']['choice'] == 'ignore'  # no rides: nothing to add
+    assert rows['Trail bike']['brand'] == 'Alpha' and rows['Trail bike']['rides'] == 1
 
 
 def test_saving_the_matches_creates_bikes_and_moves_the_rides(db):
     road = gear.create_bike(db, 1, 'Road bike'); db.commit()
     run_import(db, ROWS)
-    res = strava_gear.save(db, 1, {'Stumpy Evo': {'match': 'new', 'kind': 'mtb'}, 'Co Bikes': {'match': 'ignore'}, 'Orange Crush': {'match': 'ignore'}})
+    res = strava_gear.save(db, 1, {'Trail bike': {'match': 'new', 'kind': 'mtb'}, 'City hire': {'match': 'ignore'}, 'Red bike': {'match': 'ignore'}})
     db.commit()
-    stumpy = db.execute("SELECT * FROM Bike WHERE name='Stumpy Evo'").fetchone()
-    assert res == {'created': ['Stumpy Evo'], 'moved': 1}
-    assert (stumpy['kind'], stumpy['brand'], stumpy['model']) == ('mtb', 'Specialized', 'Stumpjumper Evo')
+    stumpy = db.execute("SELECT * FROM Bike WHERE name='Trail bike'").fetchone()
+    assert res == {'created': ['Trail bike'], 'moved': 1}
+    assert (stumpy['kind'], stumpy['brand'], stumpy['model']) == ('mtb', 'Alpha', 'Trail One')
     assert bike_of(db, 'r1') == stumpy['id'] and bike_of(db, 'r2') is None and bike_of(db, 'r4') == road
     assert strava_gear.pending(db, 1) == 0
     assert db.execute('SELECT defaultBikeId FROM Rider WHERE id=1').fetchone()[0] == road          # a default already set is kept
-    assert strava_gear.strava_name(db, stumpy['id']) == 'Stumpy Evo'
+    assert strava_gear.strava_name(db, stumpy['id']) == 'Trail bike'
 
-    done = run_import(db, ROWS + [row('r5', 'Aug 1, 2026', bike='Stumpy Evo')])                   # the next export follows the matches
+    done = run_import(db, ROWS + [row('r5', 'Aug 1, 2026', bike='Trail bike')])                   # the next export follows the matches
     assert done['imported'] == 1 and done['bikes_filled'] == 1 and done['bikes_to_match'] == 0
     assert bike_of(db, 'r5') == stumpy['id']
 
 
 def test_a_strava_bike_named_like_one_of_yours_is_matched_straight_away(db):
-    mine = gear.create_bike(db, 1, 'stumpy  EVO'); db.commit()
+    mine = gear.create_bike(db, 1, 'trail  BIKE'); db.commit()
     done = run_import(db, ROWS)
     assert bike_of(db, 'r1') == mine and done['bikes_filled'] == 1
-    assert by_name(strava_gear.overview(db, 1))['Stumpy Evo']['status'] == 'matched'
+    assert by_name(strava_gear.overview(db, 1))['Trail bike']['status'] == 'matched'
 
 
 def test_rides_already_saved_get_their_bike_but_one_you_set_is_kept_unless_asked(db):
@@ -114,14 +114,14 @@ def test_rides_already_saved_get_their_bike_but_one_you_set_is_kept_unless_asked
     gear.set_ride_bike(db, 'r2', spare); db.commit()                        # set by hand
     run_import(db, ROWS)                                                    # imported again: recorded for the saved rides too
     assert strava_gear.pending(db, 1) == 3
-    assert by_name(strava_gear.overview(db, 1))['Co Bikes']['elsewhere'] == 1
+    assert by_name(strava_gear.overview(db, 1))['City hire']['elsewhere'] == 1
 
-    strava_gear.save(db, 1, {'Stumpy Evo': {'match': str(road)}, 'Co Bikes': {'match': 'new', 'kind': 'ebike'}})
+    strava_gear.save(db, 1, {'Trail bike': {'match': str(road)}, 'City hire': {'match': 'new', 'kind': 'ebike'}})
     db.commit()
-    co = db.execute("SELECT id FROM Bike WHERE name='Co Bikes'").fetchone()[0]
+    co = db.execute("SELECT id FROM Bike WHERE name='City hire'").fetchone()[0]
     assert bike_of(db, 'r1') == road and bike_of(db, 'r2') == spare         # the hand-set bike stays
 
-    strava_gear.save(db, 1, {'Co Bikes': {'match': str(co)}}, replace=True)
+    strava_gear.save(db, 1, {'City hire': {'match': str(co)}}, replace=True)
     db.commit()
     assert bike_of(db, 'r2') == co
 
@@ -129,48 +129,48 @@ def test_rides_already_saved_get_their_bike_but_one_you_set_is_kept_unless_asked
 def test_changing_a_match_moves_the_rides_the_old_match_placed(db):
     road = gear.create_bike(db, 1, 'Road bike'); db.commit()
     run_import(db, ROWS)
-    strava_gear.save(db, 1, {'Stumpy Evo': {'match': str(road)}}); db.commit()
+    strava_gear.save(db, 1, {'Trail bike': {'match': str(road)}}); db.commit()
     assert bike_of(db, 'r1') == road
-    strava_gear.save(db, 1, {'Stumpy Evo': {'match': 'new', 'kind': 'mtb'}}); db.commit()
-    stumpy = db.execute("SELECT id FROM Bike WHERE name='Stumpy Evo'").fetchone()[0]
+    strava_gear.save(db, 1, {'Trail bike': {'match': 'new', 'kind': 'mtb'}}); db.commit()
+    stumpy = db.execute("SELECT id FROM Bike WHERE name='Trail bike'").fetchone()[0]
     assert bike_of(db, 'r1') == stumpy
-    strava_gear.save(db, 1, {'Stumpy Evo': {'match': 'ignore'}}); db.commit()
+    strava_gear.save(db, 1, {'Trail bike': {'match': 'ignore'}}); db.commit()
     assert bike_of(db, 'r1') is None and bike_of(db, 'r4') == road         # a ride Strava has no bike for is not touched
 
 
 def test_the_most_recent_bike_becomes_the_default_and_retired_ones_are_archived(db):
-    run_import(db, [row('a', 'Jan 2, 2015', bike='Stumpy Evo'), row('b', 'Jul 5, 2026', 'E-Bike Ride', 'Co Bikes')])
+    run_import(db, [row('a', 'Jan 2, 2015', bike='Trail bike'), row('b', 'Jul 5, 2026', 'E-Bike Ride', 'City hire')])
     rows = by_name(strava_gear.overview(db, 1))
-    assert rows['Stumpy Evo']['retire'] and not rows['Co Bikes']['retire']                         # last ridden over a year ago
-    strava_gear.save(db, 1, {'Stumpy Evo': {'match': 'new', 'kind': 'mtb', 'retired': True}, 'Co Bikes': {'match': 'new', 'kind': 'ebike'}})
+    assert rows['Trail bike']['retire'] and not rows['City hire']['retire']                         # last ridden over a year ago
+    strava_gear.save(db, 1, {'Trail bike': {'match': 'new', 'kind': 'mtb', 'retired': True}, 'City hire': {'match': 'new', 'kind': 'ebike'}})
     db.commit()
-    co, stumpy = (db.execute('SELECT id FROM Bike WHERE name=?', [n]).fetchone()[0] for n in ('Co Bikes', 'Stumpy Evo'))
+    co, stumpy = (db.execute('SELECT id FROM Bike WHERE name=?', [n]).fetchone()[0] for n in ('City hire', 'Trail bike'))
     assert db.execute('SELECT defaultBikeId FROM Rider WHERE id=1').fetchone()[0] == co
     assert gear.get_bike(db, stumpy)['archived'] == 1 and bike_of(db, 'a') == stumpy                # retired, its ride kept
 
 
 def test_a_turbo_is_not_made_the_default_while_there_is_another_bike(db):
-    run_import(db, [row('a', 'Jul 5, 2026', bike='Stumpy Evo'), row('z', 'Oct 17, 2026', 'Virtual Ride', 'Turbo'),
+    run_import(db, [row('a', 'Jul 5, 2026', bike='Trail bike'), row('z', 'Oct 17, 2026', 'Virtual Ride', 'Turbo'),
                     row('x', 'Oct 16, 2026', 'Virtual Ride', 'Turbo'), row('y', 'Oct 1, 2026', bike='Turbo')])
     rows = by_name(strava_gear.overview(db, 1))
     assert rows['Turbo']['kind'] == 'turbo'                                                       # mostly indoor
     strava_gear.save(db, 1, {n: {'match': 'new', 'kind': r['kind']} for n, r in rows.items() if r['rides']}); db.commit()
-    assert db.execute('SELECT b.name FROM Rider r JOIN Bike b ON b.id=r.defaultBikeId').fetchone()[0] == 'Stumpy Evo'
+    assert db.execute('SELECT b.name FROM Rider r JOIN Bike b ON b.id=r.defaultBikeId').fetchone()[0] == 'Trail bike'
 
 
 def test_a_rider_bike_from_someone_else_is_refused(db):
-    db.execute("INSERT INTO Rider (id, name, isDefault) VALUES (2, 'Leanne', 0)")
+    db.execute("INSERT INTO Rider (id, name, isDefault) VALUES (2, 'Sam', 0)")
     theirs = gear.create_bike(db, 2, 'Hers'); db.commit()
     run_import(db, ROWS)
     with pytest.raises(ValueError):
-        strava_gear.save(db, 1, {'Stumpy Evo': {'match': str(theirs)}})
+        strava_gear.save(db, 1, {'Trail bike': {'match': str(theirs)}})
 
 
 def test_deleting_a_matched_bike_puts_the_strava_bike_back_to_match(db):
     run_import(db, ROWS)
-    strava_gear.save(db, 1, {'Stumpy Evo': {'match': 'new'}, 'Co Bikes': {'match': 'ignore'}, 'Orange Crush': {'match': 'ignore'}}); db.commit()
-    gear.delete_bike(db, db.execute("SELECT id FROM Bike WHERE name='Stumpy Evo'").fetchone()[0]); db.commit()
-    assert strava_gear.pending(db, 1) == 1 and by_name(strava_gear.overview(db, 1))['Stumpy Evo']['choice'] == 'new'
+    strava_gear.save(db, 1, {'Trail bike': {'match': 'new'}, 'City hire': {'match': 'ignore'}, 'Red bike': {'match': 'ignore'}}); db.commit()
+    gear.delete_bike(db, db.execute("SELECT id FROM Bike WHERE name='Trail bike'").fetchone()[0]); db.commit()
+    assert strava_gear.pending(db, 1) == 1 and by_name(strava_gear.overview(db, 1))['Trail bike']['choice'] == 'new'
 
 
 def test_guess_kind():
@@ -205,13 +205,13 @@ def test_the_match_page_renders_and_saves(tmp_path, monkeypatch):
         s['logged_in'] = True
         s['av'] = av
     page = c.get('/gear/strava')
-    assert page.status_code == 200 and b'Stumpy Evo' in page.data and b'Add as a new bike' in page.data
+    assert page.status_code == 200 and b'Trail bike' in page.data and b'Add as a new bike' in page.data
     assert b'Match Strava bikes' in c.get('/gear/').data and b'Match Strava bikes' in c.get('/import/review').data
-    r = c.post('/gear/strava', data={'name': ['Co Bikes', 'Orange Crush', 'Stumpy Evo'], 'match_0': 'ignore', 'match_1': 'ignore', 'match_2': 'new', 'kind_2': 'mtb'})
+    r = c.post('/gear/strava', data={'name': ['City hire', 'Red bike', 'Trail bike'], 'match_0': 'ignore', 'match_1': 'ignore', 'match_2': 'new', 'kind_2': 'mtb'})
     assert r.status_code == 302 and 'done=' in r.headers['Location']
     assert b'1 ride is now on its Strava bike' in c.get(r.headers['Location']).data
     with a.app_context():
         d = database.get_db()
         assert strava_gear.pending(d, 1) == 0
-        stumpy = d.execute("SELECT id FROM Bike WHERE name='Stumpy Evo'").fetchone()[0]
+        stumpy = d.execute("SELECT id FROM Bike WHERE name='Trail bike'").fetchone()[0]
     assert b'Strava had on' in c.get(f'/gear/bike/{stumpy}').data

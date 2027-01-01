@@ -225,7 +225,7 @@ def test_a_rate_limit_stops_the_lookups_for_an_hour(db):
 
 
 def test_an_id_with_429_in_it_is_no_rate_limit():
-    assert not gg._is_rate_limit(RuntimeError('Not found: activity 14290018')) and gg._is_rate_limit(RuntimeError('HTTP 429 error'))
+    assert not gg._is_rate_limit(RuntimeError('Not found: activity 10000001')) and gg._is_rate_limit(RuntimeError('HTTP 429 error'))
 
 
 def test_lookups_that_keep_failing_stop(db):

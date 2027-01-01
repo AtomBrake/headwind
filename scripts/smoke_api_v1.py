@@ -25,11 +25,11 @@ ok('token works on nutrition api', c2.get('/nutrition/api/goals', headers=H).sta
 ok('token NOT accepted on web pages', c2.get('/', headers=H).status_code in (301, 302))
 t = c2.get('/api/v1/today', headers=H).get_json()
 ok('today: one call has everything', all(k in t for k in ('goals', 'eaten', 'water_ml', 'steps', 'entries', 'recent', 'favourites', 'workouts')), sorted(t)[:6])
-# --- a 30 min walk: 60 points 30 s apart, ~2.4 km north-east of Sunderland ---
+# --- a 30 min walk: 60 points 30 s apart, ~2.4 km north-east of a made-up start ---
 def gpx(start):
     pts = []
     for i in range(61):
-        lat = 54.905 + i * 0.00033; lng = -1.385 + i * 0.00033; t = start + timedelta(seconds=30 * i)
+        lat = 53.305 + i * 0.00033; lng = -1.785 + i * 0.00033; t = start + timedelta(seconds=30 * i)
         pts.append(f'<trkpt lat="{lat:.6f}" lon="{lng:.6f}"><ele>{20 + i * 0.3:.1f}</ele><time>{t.strftime("%Y-%m-%dT%H:%M:%SZ")}</time></trkpt>')
     return ('<?xml version="1.0"?><gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1.1"><trk><name>Test walk</name><type>walking</type><trkseg>'
             + ''.join(pts) + '</trkseg></trk></gpx>').encode()

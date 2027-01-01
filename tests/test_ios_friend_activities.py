@@ -82,8 +82,8 @@ def test_a_friends_start_that_hasnt_happened_isnt_listed(phone):
     Off it, but it opens on its own. One recorded in New Zealand, its local time tomorrow, and your own 2106 one are listed."""
     from datetime import datetime, timedelta, timezone
     befriend(phone)
-    add(phone, 'sams2106', 'Ride', '2106-02-08', dist=20000, rider=2)
-    add(phone, 'mine2106', 'Ride', '2106-02-08', dist=20000)
+    add(phone, 'sams2106', 'Ride', '2106-02-07', dist=20000, rider=2)
+    add(phone, 'mine2106', 'Ride', '2106-02-07', dist=20000)
     now = datetime.now(timezone.utc)
     with phone.app_.app_context():
         d = database.get_db()

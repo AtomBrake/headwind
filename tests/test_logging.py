@@ -202,16 +202,16 @@ def test_the_logs_card_filters_by_level_and_by_id(client):
 def test_the_logs_card_links_the_activities_a_line_names(app, client):
     with app.app_context():
         db = database.get_db()
-        for aid, name in (('13887314382', 'Morning Ride'), ('wk_cb79ae32fc2f2c01', 'Watch session')):
+        for aid, name in (('10000000003', 'Morning Ride'), ('wk_00112233445566aa', 'Watch session')):
             db.execute("INSERT INTO Activity (id, riderId, name, sportType, startDate) VALUES (?, 1, ?, 'Ride', '2026-11-01T08:00:00Z')", [aid, name])
         db.commit()
         from services import duplicates
-        duplicates.park(db, '13887314382', 'wk_cb79ae32fc2f2c01', 'a piece of it')
+        duplicates.park(db, '10000000003', 'wk_00112233445566aa', 'a piece of it')
         db.commit()
-    logging.getLogger('services.duplicates').warning('Duplicate ride: parked 13887314382, kept wk_cb79ae32fc2f2c01 after 1234567890 bytes')
+    logging.getLogger('services.duplicates').warning('Duplicate ride: parked 10000000003, kept wk_00112233445566aa after 1234567890 bytes')
     links = client.get('/tasks/logs').get_json()['links']
-    assert links['wk_cb79ae32fc2f2c01'] == {'url': '/activities/wk_cb79ae32fc2f2c01', 'name': 'Watch session'}
-    assert links['13887314382'] == {'url': '/activities/wk_cb79ae32fc2f2c01/duplicate/13887314382', 'name': 'Morning Ride'}
+    assert links['wk_00112233445566aa'] == {'url': '/activities/wk_00112233445566aa', 'name': 'Watch session'}
+    assert links['10000000003'] == {'url': '/activities/wk_00112233445566aa/duplicate/10000000003', 'name': 'Morning Ride'}
     assert '1234567890' not in links                    # a number that is no activity stays text
 
 

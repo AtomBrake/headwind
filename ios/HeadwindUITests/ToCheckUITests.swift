@@ -4,8 +4,8 @@ import XCTest
 /// charts, an uplift day counted with a lift unticked and undone from Changes, and the date set on an activity whose clock was wrong. Each
 /// test takes the name of an activity, and is skipped without it:
 ///
-///     TEST_RUNNER_HW_SERVER=http://localhost:5311 TEST_RUNNER_HW_TOKEN=hw_... TEST_RUNNER_HW_SPIKE_ACTIVITY="Did someone say hills?" \
-///         TEST_RUNNER_HW_UPLIFT_ACTIVITY=BPW TEST_RUNNER_HW_DATE_ACTIVITY="..." \
+///     TEST_RUNNER_HW_SERVER=http://localhost:5311 TEST_RUNNER_HW_TOKEN=hw_... TEST_RUNNER_HW_SPIKE_ACTIVITY="Hill repeats" \
+///         TEST_RUNNER_HW_UPLIFT_ACTIVITY=Bike park TEST_RUNNER_HW_DATE_ACTIVITY="..." \
 ///         xcodebuild test -only-testing:HeadwindUITests/ToCheckUITests -parallel-testing-enabled NO ...
 ///
 /// The date one changes the activity's start for good. Screenshots are kept in the .xcresult.

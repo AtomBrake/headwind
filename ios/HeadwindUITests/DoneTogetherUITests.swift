@@ -4,7 +4,7 @@ import XCTest
 /// Compare shows the two side by side (api 11), a row opens the friend's activity, which says it was done with you, and the list says "with Sam" (api 10). Needs a running server with a friend's
 /// activity found together with one of yours for only part of it, and a device token:
 ///
-///     TEST_RUNNER_HW_SERVER=http://localhost:5161 TEST_RUNNER_HW_TOKEN=hw_... TEST_RUNNER_HW_WITH_ACTIVITY="Saved by Rob" \
+///     TEST_RUNNER_HW_SERVER=http://localhost:5161 TEST_RUNNER_HW_TOKEN=hw_... TEST_RUNNER_HW_WITH_ACTIVITY="Saved by Sam" \
 ///         TEST_RUNNER_HW_WITH_FRIEND="Sam Test" xcodebuild test -only-testing:HeadwindUITests/DoneTogetherUITests ...
 ///
 /// Without them the test is skipped. Screenshots are kept in the .xcresult.

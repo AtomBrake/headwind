@@ -25,7 +25,7 @@ def db(tmp_path):
         database.migrate_db()
         d = database.get_db()
         d.execute("INSERT OR IGNORE INTO Settings (id) VALUES (1)")
-        d.execute("INSERT INTO Rider(name,isDefault) VALUES ('Leanne',1)")
+        d.execute("INSERT INTO Rider(name,isDefault) VALUES ('Sam',1)")
         d.commit()
         yield d
 

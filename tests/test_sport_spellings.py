@@ -83,7 +83,7 @@ def test_the_strava_import_saves_headwinds_name(db):
 
 
 def test_a_friend_on_an_older_headwind_is_saved_with_headwinds_name_and_not_changed_on_every_sync(db):
-    obj = {'id': '6631286820', 'name': 'Zwift', 'sportType': 'Virtual Ride', 'startDateLocal': '2026-10-01T08:00:00', 'distance': 20000}
+    obj = {'id': '6000000020', 'name': 'Zwift', 'sportType': 'Virtual Ride', 'startDateLocal': '2026-10-01T08:00:00', 'distance': 20000}
     aid, kind = friends._store_ride(db, 1, 1, obj)
     assert kind == 'new' and sport_of(db, aid) == ('VirtualRide', 'VirtualRide')
     assert friends._store_ride(db, 1, 1, obj)[1] is None

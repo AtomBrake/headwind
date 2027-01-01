@@ -22,7 +22,7 @@ D_LAT = 8.0 / 111_320.0           # 8 m north, in degrees
 def _ride(n=2001, fault=range(800, 1100), sensor=37.0, every=1):
     """n points `every` seconds apart at 8 m/s along a straight line; over `fault` the speed sensor says `sensor` m/s while the GPS still
     shows 8."""
-    ll = [[50.6 + i * every * D_LAT, -3.5] for i in range(n)]
+    ll = [[52.6 + i * every * D_LAT, -1.5] for i in range(n)]
     d, acc = [0.0], 0.0
     for i in range(1, n):
         acc += (sensor if i in fault else 8.0) * every
@@ -51,7 +51,7 @@ def test_a_gps_that_lost_its_fix_or_a_pool_leaves_the_device_distance_alone():
     walk['latlng']['data'][800:1100] = [walk['latlng']['data'][799]] * 300                    # the fix held still for 5 minutes
     assert sensor_distance.checked_stream(walk, 'Walk') is None
     pool = {'time': {'data': list(range(1000))}, 'distance': {'data': [i * 1.0 for i in range(1000)]},
-            'latlng': {'data': [[50.6, -3.5]] * 1000}}                                         # 1 km of lengths, GPS in one place
+            'latlng': {'data': [[52.6, -1.5]] * 1000}}                                         # 1 km of lengths, GPS in one place
     assert sensor_distance.checked_stream(pool, 'Swim') is None
 
 
@@ -60,14 +60,14 @@ def test_a_distance_written_every_30_seconds_is_not_a_fault():
     s['distance']['data'] = [(i // 30) * 30 * 8.0 for i in range(1200)]                      # 240 m at once, every 30 s: held in between
     assert sensor_distance.checked_stream(s, 'Ride') is None
     s['distance']['data'] = [(i // 30) * 30 * 1.4 for i in range(1200)]
-    s['latlng']['data'] = [[50.6 + i * 1.4 / 111_320.0, -3.5] for i in range(1200)]
+    s['latlng']['data'] = [[52.6 + i * 1.4 / 111_320.0, -1.5] for i in range(1200)]
     assert sensor_distance.checked_stream(s, 'Walk') is None                                 # 42 m in a second on a walk, after 29 s of nothing
 
 
 def test_a_watch_that_jumped_a_kilometre_on_a_walk():
     s = _ride(n=600, fault=())
     s['distance']['data'] = [i * 1.4 + (1100 if i >= 300 else 0) for i in range(600)]
-    s['latlng']['data'] = [[50.6 + i * 1.4 / 111_320.0, -3.5] for i in range(600)]
+    s['latlng']['data'] = [[52.6 + i * 1.4 / 111_320.0, -1.5] for i in range(600)]
     assert abs(sensor_distance.checked(s['distance']['data'][-1], s, 'Walk') - 599 * 1.4) < 5
 
 
@@ -205,11 +205,11 @@ def test_the_top_speed_check_reads_the_same_way():
     from services.parser import extremes_from_streams, sensor_fault
     assert sensor_fault(_ride(), 'Ride') and sensor_fault(_ride())
     walk = _ride(n=1200, fault=(), sensor=1.4)
-    walk['latlng']['data'] = [[50.6 + i * 1.4 / 111_320.0, -3.5] for i in range(1200)]
+    walk['latlng']['data'] = [[52.6 + i * 1.4 / 111_320.0, -1.5] for i in range(1200)]
     walk['distance']['data'] = [(i // 30) * 30 * 1.4 for i in range(1200)]
     walk['velocity_smooth'] = {'data': [1.6] * 1200}
     assert not sensor_fault(walk, 'Walk') and extremes_from_streams(walk, 'Walk')['maxSpeed'] == 1.6
-    paused = {'time': {'data': [0, 1, 1801, 1802]}, 'latlng': {'data': [[50.6, -3.5], [50.6, -3.5], [50.6 + 200 / 111_320.0, -3.5]] * 1 + [[50.6 + 201 / 111_320.0, -3.5]]},
+    paused = {'time': {'data': [0, 1, 1801, 1802]}, 'latlng': {'data': [[52.6, -1.5], [52.6, -1.5], [52.6 + 200 / 111_320.0, -1.5]] * 1 + [[52.6 + 201 / 111_320.0, -1.5]]},
               'distance': {'data': [0.0, 1.0, 1200.0, 1201.0]}}                              # 1.2 km round a lake in 30 min, 200 m as the crow flies
     assert not sensor_fault(paused, 'Walk')
 

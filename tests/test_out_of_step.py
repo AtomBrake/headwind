@@ -14,7 +14,7 @@ from tests.test_request_cost import app, client  # noqa: F401  (fixtures)
 
 def streams(n, extra=0, **sensors):
     """sensors: how many values each has, such as heartrate=80."""
-    return json.dumps({'latlng': {'data': [[50.5 + i / 100_000, -3.5] for i in range(n)]}, 'time': {'data': list(range(n + extra))},
+    return json.dumps({'latlng': {'data': [[52.5 + i / 100_000, -1.5] for i in range(n)]}, 'time': {'data': list(range(n + extra))},
                        **{k: {'data': [100] * m} for k, m in sensors.items()}})
 
 

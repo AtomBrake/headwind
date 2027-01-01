@@ -339,7 +339,7 @@ After step 1, a kind that did not move yet keeps its old card and old filter unt
 - **States.** The states are `fine`, `open`, `kept` and `fixed`, as in the design. Only `kept` is final, as `flagDismissed` was. If a `fixed` activity looks wrong again later (an accepted import, a new sport), it is `open` again, as before. If a fix corrects only part of it, it stays `open`, and `detail` has the other reasons.
 - **There are no stale rows.** The check already runs on each save of all sports, and `changed()` runs it last. Thus it has no `REFILL` and no `VERSION` pass. The one-time flag of `scan_every_sport` stayed until step 5, which made it the `VERSION` of this kind.
   - Its `fill` runs at each start, after the repairs, for an activity without a row. A recording that was set aside before step 47, and swapped in after it, has no row. On the 20 Nov backup, these were the 12 Zwift rides that `repair_app_routes` swapped in for the Garmin copies. A swap after the step brings the row back with it.
-- **Real data.** The 20 Nov backup has 5,206 activities and two athletes. After the step, 34 activities of Tom waited (the empty Apple Health copies, all "nothing recorded"). The 10 of the friend waited and did not count, and 5 were kept. The one corrected moving time had an entry that goes back to 9 s, and the mirror agreed with each row.
+- **Real data.** On a large copy with two athletes, the empty Apple Health copies waited (all "nothing recorded"). The activities of the second athlete waited and did not count. The corrected moving time had an entry that goes back to the earlier figure, and the mirror agreed with each row.
 - **The order in which the athlete sees the kinds** is `SHOWN` (`checks.shown`). It is separate from the re-run order. "Looks wrong" is first in `counts` and `findings`, and thus on the dashboard, the page and in the API. It is last in `changed()`.
 - **`changed(..., columns=)`** passes the columns that a fix wrote, if they are fewer than its facets include. Thus an uplift day that already counts uses the moving time and speed from the elapsed-time fix as recorded, and keeps its distance. `rerun` accepts it for all kinds.
 - **History and undo.** Each fix writes `before` and `after`: `movingTime` and `averageSpeed`; `totalElevationGain`; `startDateLocal`, `startDate` and `timezone`. `startDateLocal` joins `FIGURE_COLUMNS`, and shows as a date and time.
@@ -436,8 +436,8 @@ After step 1, a kind that did not move yet keeps its old card and old filter unt
 - **The phone API stays at 14.** There is no new question, and the history joins the API in step 6.
 - **Real data:**
   - We migrated the 20 Nov backup (5,206 activities) from step 10. Step 49 took 27 s and found one top speed (without Undo). The next start ran the one-time repair of the sensor distance, which corrected two activities. Each has a row, Undo and a Tasks line.
-  - The data of 5002 (3,400 activities, at step 48) took 13 s. The step found two false distances (23.5 → 22.7 km and 43.9 → 34.2 km, the same as in the old Tasks line) and two top speeds. Each saved distance was the distance of the device minus the false part from the sensor, to the metre. Each top speed was that of the GPS.
-  - The undo of one restored 43.9 km and its average speed, and the repair did not change it again. Neither has a `rawData.fileClimb`.
+  - The data of 5002 (3,400 activities, at step 48) took 13 s. The step found two false distances, the same as in the old Tasks line, and two top speeds. Each saved distance was the distance of the device minus the false part from the sensor, to the metre. Each top speed was that of the GPS.
+  - The undo of one restored its distance and average speed, and the repair did not change it again. Neither has a `rawData.fileClimb`.
 
 ## Step 6 as built
 
@@ -457,9 +457,9 @@ After step 1, a kind that did not move yet keeps its old card and old filter unt
   - It examines a top speed above the limit of the sport (`sanity.top_limit`: 129 km/h on a bike, 64 km/h on foot, and none for a swim or a ski day). It also examines a top heart rate above `MAX_HR`.
   - It finds the readings above the limit in `velocity_smooth` or `heartrate`. If there is no speed stream, it uses the speeds between GPS points from the distance. It adds the adjacent readings that are still far above the others (`SPIKE_NEAR`).
   - Each run of readings has its index, time, distance along the track, and words (`at`). It goes into `looks_wrong.spikes` of the finding. It also goes into `text` as a sentence, which is how the apps show it. The page shows each one with `showSpan`.
-- **How real spikes look** (the data of 5002, the 20 Nov backup, and the export of a second athlete):
-  - On foot, each flagged spike was one or two readings while the GPS found its position (102 km/h at 0:01, 80 km/h at 0:00). The distance of the device never included them. On one ride, the heart rate had 4 readings of 237 to 239 bpm.
-  - If the distance did include it, it was not a spike. One walk ended with 25 s in a car, and one was half a drive.
+- **How real spikes look**:
+  - On foot, each flagged spike was one or two readings while the GPS found its position. The distance of the device never included them. On a ride, the heart rate can have some readings that are too high.
+  - If the distance did include it, it was not a spike. For example, a recording can end in a car.
   - Single GPS points far from the points before and after them occurred only on ski days. If Headwind removed points, each stream would become shorter, and segment efforts, `altitudeGround` and uplift spans would move. The distance would change by approximately 0 m.
 - **The fix** (`spike`, "Leave out the spike", `sanity.leave_out_spikes`) is only for a spike (`fixable`). The readings above the limit must take a maximum of `SPIKE_MAX_S` in total. For a speed, the distance must not move with it (`SPIKE_SLACK_M`).
   - Headwind removes its readings from their stream and fills the space as it does when a sensor drops out (`parser._carried`). It keeps the recorded stream as `velocity_smoothRecorded` or `heartrateRecorded` (the `streamKey` of the change, with a comma between them if there are two).

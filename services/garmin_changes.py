@@ -208,7 +208,7 @@ def _typed_in(db, row):
 
 def _fill_empty(db, a, row):
     """An activity saved with no distance and no time (_is_empty) takes Garmin's: there's nothing here to lose. Whether or not Garmin's list has it
-    as typed in: a swim of 1 Nov 2016, 0 m in 0 s here and 500 m in 40 minutes in Garmin, isn't marked so there. Returns its row as it is now,
+    as typed in: a swim of 10 Feb 2016, 0 m in 0 s here and 500 m in 40 minutes in Garmin, isn't marked so there. Returns its row as it is now,
     or None when that set it aside as a copy of another. Does not commit."""
     from services import duplicates, sanity
     from services.calorie_adjust import pair

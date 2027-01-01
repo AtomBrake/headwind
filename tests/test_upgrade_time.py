@@ -72,7 +72,7 @@ def _recording(r):
         dist += go + (40 if fault is not None and fault <= i < fault + 60 else 0)
         t.append(now)
         d.append(dist if i % every == 0 or not d else d[-1])
-        ll.append([at, -3.5])
+        ll.append([at, -1.5])
     if r.random() < 0.2:
         for _ in range(3):
             d[r.randrange(n)] = None
@@ -230,7 +230,7 @@ def test_the_repair_after_step_49_uses_what_it_found_once(app, monkeypatch):
     with app.app_context():
         db = database.get_db()
         bad = _run(8.0)
-        bad['latlng'] = {'data': [[50 + i * 8.0 / M_PER_DEG, -3.5] for i in range(1801)]}
+        bad['latlng'] = {'data': [[50 + i * 8.0 / M_PER_DEG, -1.5] for i in range(1801)]}
         bad['distance']['data'] = [i * 8.0 + max(0, min(i - 600, 200)) * 40.0 for i in range(1801)]
         streams.save(db, 'ride', bad)
         db.execute("UPDATE Activity SET distance=22400 WHERE id='ride'")
