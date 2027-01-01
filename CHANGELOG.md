@@ -52,6 +52,7 @@
 - **`docker-compose.yml` has the option `no-new-privileges`.** Your own file does not change. You can add the two lines to it.
 
 ### Changed
+- **Home Assistant keeps no long-term statistics for a new challenge.** The sensors of a challenge go when it ends, thus the statistics only gave errors. You still have the usual history of Home Assistant for them, and the result stays in Headwind. Goals keep their statistics.
 - **The top speed of a recording from the apps is more accurate.** The iPhone, Apple Watch and Android apps now write the speed from GPS in the file. Before, Headwind calculated it from the positions, and it was a few percent too low. This applies to new recordings.
 - **The apps write the time of each point with parts of a second.** Before, Headwind ignored one of two points in the same second.
 - **You can see why Settings has a number.** The number is the count of start-up repairs that you have not seen. These are corrections that Headwind makes to your saved data after an update.
@@ -59,6 +60,8 @@
   - **See what changed** in the notice now opens the list of repairs, and not the top of the page. The number goes when you open the page.
 
 ### Fixed
+- **No more errors in Home Assistant when a challenge ends.** After the end of each challenge, **Developer tools → Statistics** showed errors for statistics without an entity. New challenges do not leave statistics.
+  - A challenge that Headwind sent to Home Assistant before this update keeps its statistics, and can still give these errors when it ends. Use **Settings → Home Assistant → Old statistics** to delete them, also for challenges that already ended.
 - **An edited GPX route follows roads and paths.** After **Edit as a copy**, a waypoint that you moved or added in the line stayed on straight lines. Now the part that you change follows roads and paths, for the sport of the route. All other parts keep the line and the heights of the file.
   - The copy has a maximum of approximately 40 waypoints, and not hundreds. Click the line to add one.
   - The same applies to routes that you saved before you added BRouter.
