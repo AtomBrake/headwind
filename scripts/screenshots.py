@@ -186,6 +186,9 @@ class Picks:
             self.run = one(f"SELECT a.id FROM Activity a WHERE {with_track} AND a.type='Run' ORDER BY a.aiKudos IS NOT NULL DESC, a.startDateLocal DESC")
             self.swim = one("SELECT id FROM Activity WHERE type='Swim' AND riderId=(SELECT MIN(id) FROM Rider) ORDER BY startDateLocal DESC")
             self.segment = one('SELECT segmentId FROM SegmentEffort GROUP BY segmentId ORDER BY COUNT(*) DESC')
+            self.effort = one(f"""SELECT e.segmentId || '/efforts/' || e.id FROM SegmentEffort e JOIN Activity a ON a.id=e.activityId
+                                  WHERE {with_track} AND e.pausedSecs BETWEEN 30 AND 600 AND a.averageHeartrate IS NOT NULL
+                                  ORDER BY (SELECT COUNT(*) FROM SegmentEffort o WHERE o.segmentId=e.segmentId) DESC, e.pausedSecs DESC""")
             self.bike = one('SELECT b.id FROM Bike b JOIN Activity a ON a.bikeId=b.id GROUP BY b.id ORDER BY COUNT(*) DESC')
             self.route = one('SELECT MIN(id) FROM PlannedRoute')
             self.rider = one('SELECT MIN(id) FROM Rider')
@@ -319,6 +322,7 @@ for _name, _path, _scroll in (
         ('about', '/about', None)):
     shot(_name)(go(_path, _scroll))
 
+shot('segment-effort')(go(lambda k: f'/segments/{k.effort}', '#effortMapCard'))
 shot('ride-detail')(_ride_map)
 shot('ride-detail-light', scheme='light')(_ride_map)
 shot('dashboard-light', scheme='light')(go('/dashboard'))
