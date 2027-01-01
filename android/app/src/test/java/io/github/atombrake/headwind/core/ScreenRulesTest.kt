@@ -4,8 +4,11 @@ import io.github.atombrake.headwind.ui.PhotoPrep
 import io.github.atombrake.headwind.ui.ZwiftWorldBox
 import io.github.atombrake.headwind.ui.chartColours
 import io.github.atombrake.headwind.ui.chartValue
+import io.github.atombrake.headwind.ui.effortFigures
+import io.github.atombrake.headwind.ui.gainedAndLost
 import io.github.atombrake.headwind.ui.groupFigures
 import io.github.atombrake.headwind.ui.segmentFigures
+import io.github.atombrake.headwind.ui.stopPlace
 import io.github.atombrake.headwind.ui.ticks
 import io.github.atombrake.headwind.ui.timeTicks
 import io.github.atombrake.headwind.ui.weightFigures
@@ -147,6 +150,40 @@ class ScreenRulesTest {
         assertTrue(notes(""""mine": true, "held_label": "Yours", "friends": ["Sam", "Alex", "Jo"]""").single().contains("Sam, Alex and Jo send you this segment too"))
         assertEquals(2, notes(""""mine": true, "private": true, "races": ["Autumn"]""").size)
         assertTrue(notes(""""challenge_only": true, "races": ["Autumn"]""").single().startsWith("Here only for the race Autumn."))
+    }
+
+    /** As services/segment_compare.compare writes it. */
+    private val compared = """{"segment": {"id": 1, "name": "The Hill", "rate": "speed", "distance_m": 400}, "line": null, "grid_m": [0, 100, 200, 300, 400],
+        "ahead_s": [0, 5, null, -20, -15], "gained": null, "lost": {"from_m": 200, "to_m": 240, "secs": 30}, "summary": "You finished 15 s behind Sam.", "notes": [],
+        "efforts": [
+          {"id": 5, "activity_id": "a", "label": "You", "own": true, "pr": true, "elapsed_s": 75, "stopped_s": 30, "without_stops_s": 45, "avg_speed_mps": 5, "avg_power_w": 210,
+           "stops": [{"secs": 30, "from_s": 20, "at_m": 210, "point": [51.002, -1]}], "secs": [0, 10, 20, 60, 75], "hr": null},
+          {"id": 6, "activity_id": "b", "label": "Sam", "own": false, "elapsed_s": 60, "stopped_s": 0, "without_stops_s": 60, "secs": [0, 15, null, 40, 60]}],
+        "choices": [{"id": 6, "group": "PRs", "label": "PR of Sam"}]}"""
+
+    @Test fun anEffortBesideAnother() {
+        val p = decode<SegmentEffortPage>(compared)
+        val units = Units("metric")
+        assertEquals(listOf(0.0, 5.0, null, -20.0, -15.0), p.aheadS)
+        assertEquals(listOf("You lost the most from 0.20 km to 0.24 km: 0:30."), gainedAndLost(p, units))
+        assertEquals("At 0.21 km, after 0:20", stopPlace(p.efforts[0].stops.single(), units))
+        val figures = effortFigures(p, units).toMap()
+        assertEquals(listOf("1:15 PR", "1:00"), figures["Time"])
+        assertEquals(listOf("0:30", "No stops"), figures["Stopped"])
+        assertEquals(listOf("0:45", "1:00"), figures["Without the stops"])
+        assertEquals(listOf("210 W", null), figures["Avg power"])
+        assertTrue("Avg heart rate" !in figures)
+        assertEquals(3, p.placeAt(260.0))
+    }
+
+    @Test fun whereTheOtherAthleteWasAtThatMoment() {
+        val sam = decode<SegmentEffortPage>(compared).efforts[1]
+        assertEquals(listOf(0, 1, 3, 4), listOf(0.0, 18.0, 45.0, 99.0).map(sam::placeAfter))
+        assertNull(sam.placeAfter(30.0))                        // the part that Sam keeps private
+    }
+
+    @Test fun theEffortScreenNeedsANewerServer() {
+        assertTrue(decode<PingInfo>("""{"api": 40}""").hasEffortScreen && !decode<PingInfo>("""{"api": 39}""").hasEffortScreen)
     }
 
     @Test fun theSegmentScreenAndTheSameRouteNeedANewerServer() {

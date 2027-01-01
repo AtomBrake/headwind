@@ -365,7 +365,7 @@ def detail(rid):
             r = json.loads(d['rowJson'])
         except ValueError:
             continue
-        dups.append({'id': d['id'], 'source': d['source'], 'reason': d['reason'], 'start': r.get('startDateLocal'), 'distance': r.get('distance'),
+        dups.append({'id': d['id'], 'source': duplicates.source_label({**r, 'id': d['id']}), 'reason': d['reason'], 'start': r.get('startDateLocal'), 'distance': r.get('distance'),
                      'moving': r.get('movingTime'), 'hr': r.get('averageHeartrate'), 'watts': r.get('averageWatts')})
     # Its card put away with Hide, on every activity: in the ⋯ menu instead. A cookie, so the page comes without it rather than hiding it once
     # drawn. A sport or gear the two disagree about is asked in To check (services/checks/sport.py, merged_gear.py), not here.

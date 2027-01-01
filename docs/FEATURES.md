@@ -64,6 +64,8 @@ If a sensor gives no value for some time, for example when the Watch is loose on
 ### Heatmap
 The heatmap shows all the places where you did an activity. You can filter it by date range and sport, use any of the map types, and export it in HD (3440×1440). When you change the dates, the map zooms to the activities of that period.
 
+- The heatmap opens with the last 12 months, on your usual area. This is the area with the most activities, for all sports. Thus one activity far away does not make your tracks too small to see. Select **Show all tracks** to see them all, and **Show usual area** to go back.
+- If you have no activities in the dates that you select, the map stays on your usual area.
 - Each track follows your roads to less than 10 m (5 m in the HD export). It keeps the bends and the roundabouts, but a straight road has only a small number of points. Thus the page stays fast with many years of activities.
 - To see which activity a track is, click or tap the track. The pointer changes to a hand above a track. Then you can open the activity.
 - Where tracks are on top of each other, such as a regular commute, you get a list of them all. The newest is first.
@@ -86,7 +88,19 @@ These rules apply to an effort:
 - An effort must follow the line of the segment. A different path between the same start and finish does not count. Examples are a road around a steep path, or the second of two trails down a hill.
 - Each lap counts. If an activity does a segment more than one time, there is one effort for each lap. The activity and the leaderboard show them as lap 1, lap 2, ...
 
+If a segment has no efforts, its page tells you if activities go along it in the other direction, or in a different sport. You can then make a segment in the other direction, or change the sport of the segment.
+
+If you import your Strava export again, Headwind does not bring back the segments that you deleted. **To review** lists them, and you select the ones that you want back.
+
 The segments and efforts of linked friends show on the same leaderboard.
+
+Select the time of an effort to analyse it, on the page of the segment or of the activity. In the phone apps, tap the effort on the screen of the segment. This works for all sports that have segments.
+
+- **Where you stopped:** each stop shows on the map and on the charts, with its length. You also see your time without the stops.
+- **Where you were ahead or behind:** Headwind compares the effort with your PR. You can select a different effort: the PR of a friend, or another effort of yours. A chart shows the seconds between the two along the segment, and the page tells you where you gained and lost the most.
+- **Speed or pace, heart rate and power** of the two efforts show on the same charts, if the recordings have them. Point at a chart to see the same place on all charts, and where each athlete was at that moment on the map.
+
+Headwind compares the two at the same places along the line of the segment, because two devices can measure different distances. If a friend hides a part of their track, for example with a privacy zone, the charts have a gap there. The map shows only the line of the segment and the stops, and not the track of the friend.
 
 <img src="screenshots/segment-leaderboard.jpg" alt="Segment leaderboard" width="900">
 
@@ -544,7 +558,7 @@ Each map (activities, segments, heatmap) has a picker with these types:
 
 On an activity, there are different switches for the direction arrows, the wind arrows and the distance markers at each mile or km. There are fewer markers when you zoom out.
 
-If you select a type on one map, all maps use it until you close the browser. After that, each kind of map uses the last type that you selected on it. The heatmap never opens on the Ordnance Survey map, because that map cannot zoom out to show other countries. You can still select it there. Headwind remembers the switches for each kind of map.
+If you select a type on one map, all maps use it until you close the browser. After that, each kind of map uses the last type that you selected on it. The heatmap never opens on the Ordnance Survey map, because that map cannot zoom out to show other countries. You can still select it there. If you then go to a place that it cannot show, the heatmap changes back to the grey map. Headwind remembers the switches for each kind of map.
 
 ### Pages for each sport
 - On foot: pace and splits for each mile or km.
@@ -1504,6 +1518,8 @@ The app can read steps, resting heart rate, HRV, sleep, vitals in the night, wei
 
 - The app does not read or send a workout that is already on the server, or that was deleted there.
 - Apps save a workout before its route. Thus a route can arrive in Apple Health after the app sent the workout. The app examines again the outdoor workouts of the last 30 days that it sent without a route. The server then adds the track to the activity that it has, and keeps your changes.
+- Some apps save the same workout again, and Apple Health then gives it a new id. Headwind keeps one of them.
+- If an activity already has a track, Headwind does not keep a workout without a route as a second recording of it. It keeps the workout if it has the only heart rate.
 - Some apps save a route that has only one old location. The app sends such a workout as a timed activity, with the time, distance, calories and heart rate of Apple Health. If an older app sends that route, the server refuses it, and does not save an empty activity.
 - On a day with Garmin data, the figure from Garmin is used. Steps follow the source that you selected on the **Steps** page.
 - A weigh-in never replaces a manual weigh-in or one from Garmin.

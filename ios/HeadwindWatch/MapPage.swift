@@ -2,7 +2,7 @@ import MapKit
 import SwiftUI
 
 /// The recording's third page, for a sport with GPS: the track so far and where you are, the map following you and turned to the way
-/// you're going, the Digital Crown zooming. Two figures over it so it stands on its own.
+/// you're going, the Digital Crown zooming (with the screen locked, it changes the page). Two figures over it so it stands on its own.
 ///
 /// The page moves the camera itself, to each new fix at the zoom the crown left, rather than using MapKit's follow mode: that puts the zoom
 /// back to its own each time it starts following again, which would be every time the wrist comes up. It turns to the direction of travel
@@ -19,6 +19,8 @@ struct MapPage: View {
     @Environment(\.scenePhase) private var scenePhase
     /// Whether this is the page on screen: the TabView keeps the others alive.
     var showing: Bool
+    /// The screen is locked: the crown changes the page, so it doesn't zoom.
+    var locked = false
 
     /// Until the first fix, wherever the Watch is.
     @State private var position = MapCameraPosition.userLocation(fallback: .automatic)
@@ -33,7 +35,7 @@ struct MapPage: View {
         // Read the live track only while awake, so a resting page isn't redrawn with each fix.
         let track = resting ? frozen : workout.mapTrack
         ZStack {
-            Map(position: $position, interactionModes: resting ? [] : [.zoom]) {
+            Map(position: $position, interactionModes: resting || locked ? [] : [.zoom]) {
                 // Layers, bottom first: the route being followed under the track.
                 if workout.routes.drawn.count > 1 {
                     TrackLines(lines: [workout.routes.drawn], color: .purple.opacity(0.7), width: 6)

@@ -48,7 +48,7 @@ def test_choosing_both_makes_two_segments_each_matched_only_by_its_own_family(db
     S.scan_all_activities(db, segment_ids=created)
     assert efforts(db) == {*{(f'ride{i}', 'ride') for i in range(3)}, *{(f'run{i}', 'foot') for i in range(2)}}
     assert segment_choice.pending(db) == []
-    assert S.import_strava(db, [ends()]) == {'created': [], 'existing': 1, 'unridden': 0, 'invalid': 0, 'asked': 0}
+    assert S.import_strava(db, [ends()]) == {'created': [], 'existing': 1, 'unridden': 0, 'invalid': 0, 'asked': 0, 'deleted': 0}
 
 
 def test_one_family_or_neither_and_neither_is_asked_again(db):

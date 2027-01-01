@@ -520,6 +520,16 @@ def _dup_tracks(db, why):
         db.commit()
 
 
+def _health_copies(db, why):
+    from services import rewritten as _rewritten, tasks as _tasks
+    n = len(_rewritten.tidy(db)['removed'])             # after the repairs that set copies aside
+    if n:
+        _tasks.record(db, 'startup:health_copies', 'Copies from Apple Health',
+                      f"Headwind removed {n:,} {'copy' if n == 1 else 'copies'} that came from Apple Health. Each one had no route, or was equal to a "
+                      f"recording that Headwind keeps.")
+        db.commit()
+
+
 def _tops_filled(db, why):
     from services import tasks as _tasks
     from services.max_stats import fill_tops as _fill_tops
@@ -682,6 +692,7 @@ REPAIRS = (
     Repair('Top speeds', _average_top_speed, 'averageTopSpeedDone'),
     Repair('Uplift days', _uplift_trace, 'upliftTraceDone'),      # after the repairs of the figures as recorded, which it starts from
     Repair('Duplicates', _dup_tracks, 'dupTracksDone'),
+    Repair('Duplicates', _health_copies, 'healthCopiesDone'),
     Repair('Top heart rate and top power', _tops_filled, 'topsFilledDone'),
     Repair('Your activities', _notice),
     Repair('Best times of runs and swims', _sport_efforts, 'sportEffortsDone'),

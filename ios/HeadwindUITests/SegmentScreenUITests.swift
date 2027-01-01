@@ -1,7 +1,7 @@
 import XCTest
 
 /// End-to-end: a segment on an activity's page opens the app's segment screen (GET /api/v1/segments/<id>), an effort there opens its
-/// activity, and Back goes back the same way. Needs a running server with segments, a device token, and the name of an activity that rode
+/// own screen and then its activity, and Back goes back the same way. Needs a running server with segments, a device token, and the name of an activity that rode
 /// one, as PairAndBrowseUITests does:
 ///
 ///     TEST_RUNNER_HW_SERVER=http://localhost:5001 TEST_RUNNER_HW_TOKEN=hw_... TEST_RUNNER_HW_SEGMENT_ACTIVITY="Morning ride" \
@@ -56,16 +56,30 @@ final class SegmentScreenUITests: XCTestCase {
         snapshot(app, "5-segment-efforts")
         let effort = app.buttons["effort-row"].firstMatch
         XCTAssertTrue(effort.exists, "No efforts of yours on the segment")
-        effort.tap()
+        tapInTheOpen(effort, in: app)
+        let analysis = app.scrollViews["effort-screen"]
+        XCTAssertTrue(analysis.waitForExistence(timeout: 10), "The effort didn't open, or the server is older than api 40")
+        sleep(2)                                                // the map
+        snapshot(app, "6-effort")
+        let activityRow = app.buttons["effort-activity"].firstMatch
+        XCTAssertTrue(activityRow.exists, "No link to the effort's activity")
+        for n in 1...4 {
+            app.swipeUp()
+            snapshot(app, "6-effort-charts-\(n)")
+        }
+        for _ in 0..<6 { app.swipeDown(velocity: .slow) }
+        tapInTheOpen(activityRow, in: app)
         XCTAssertTrue(app.buttons["More"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.navigationBars[title].exists, "The effort's activity didn't open")
-        snapshot(app, "6-effort-activity")
+        snapshot(app, "7-effort-activity")
 
+        app.navigationBars.buttons.firstMatch.tap()             // Back to the effort
+        XCTAssertTrue(analysis.waitForExistence(timeout: 5), "Back didn't return to the effort")
         app.navigationBars.buttons.firstMatch.tap()             // Back to the segment
-        XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5), "Back didn't return to the segment")
+        XCTAssertTrue(app.buttons["effort-row"].firstMatch.waitForExistence(timeout: 5), "Back didn't return to the segment")
         app.navigationBars.buttons.firstMatch.tap()             // Back to the activity
         XCTAssertTrue(scrollTo(app.buttons["segment-row"].firstMatch, in: app, swipes: 10).exists, "Back didn't return to the activity")
-        snapshot(app, "7-back-on-the-activity")
+        snapshot(app, "8-back-on-the-activity")
     }
 
     func testAStopShowsBelowTheTime() throws {

@@ -15,6 +15,7 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | The page of an activity: map, stats, charts, segments, photos and videos (add, delete, reorder, caption), delete | ✓ | ✓ |
 | Commute on an activity, and Same route: your other times on the route | ✓ | ✓ |
 | The page of a segment: your efforts, the leaderboard, a chart, the map, and the time that you were paused | ✓ | ✓ |
+| An effort on a segment beside another: the stops, the gap along the segment, speed, heart rate and power (server API 40) | ✓ | ✓ |
 | The videos with the photos of an activity: a frame on the tile, play, delete, reorder, caption | ✓ | ✓ |
 | Add a video to an activity or a recording: made smaller on the phone first, with an upload in the background | ✓ | ✓ |
 | Suggest photos and videos on the phone that were taken during an activity (off at first) | ✓ | ✓ |

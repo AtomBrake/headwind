@@ -1035,7 +1035,7 @@
               {% else %}
                 <span style="width:16px;height:16px;border-radius:50%;background:var(--border);display:inline-flex;align-items:center;justify-content:center;font-size:0.55rem;font-weight:700;">{{ (activity.riderName or '?')[0] | upper }}</span>
               {% endif %}
-              <span style="font-weight:600; font-variant-numeric:tabular-nums; color:{% if e.isPR %}var(--accent){% else %}var(--text){% endif %};">{% if e.approx %}<span title="Close match: the time is an estimate" style="font-weight:400; color:var(--text-muted);">≈</span>{% endif %}{{ e.elapsedSecs | fmt_duration }}</span>
+              <span style="font-weight:600; font-variant-numeric:tabular-nums; color:{% if e.isPR %}var(--accent){% else %}var(--text){% endif %};">{% if e.approx %}<span title="Close match: the time is an estimate" style="font-weight:400; color:var(--text-muted);">≈</span>{% endif %}<a href="{{ url_for('segments.effort', sid=e.seg_id, eid=e.id) }}" title="See the stops, and compare it with another effort">{{ e.elapsedSecs | fmt_duration }}</a></span>
             </span>
             {# Other riders' times on the same day: "With Sam" for one this activity was done with #}
             {% for rival in seg_rivals.get(e.seg_id, []) %}

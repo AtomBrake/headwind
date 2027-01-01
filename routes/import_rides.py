@@ -39,7 +39,7 @@ def index():
 def review():
     """To review: what the imports, the Garmin check and the climb check found that waits for the athlete to decide."""
     from database import query_db
-    from services import checks, elevation, garmin, garmin_changes, recently_deleted, reimport, segment_choice, strava_gear, tasks, whose
+    from services import checks, elevation, garmin, garmin_changes, recently_deleted, reimport, segment_choice, segment_deleted, strava_gear, tasks, whose
     from services.sports import SEGMENT_FAMILY_ICONS, SEGMENT_FAMILY_LABELS, SEGMENT_FAMILY_NOUNS
     db, owner = get_db(), whose.rider_id()
     s = query_db('SELECT elevationCheckOptIn, garminSyncMode, garminEmail, garminPassword FROM Settings WHERE id=1', one=True)
@@ -49,7 +49,7 @@ def review():
                            garmin_missing=garmin_changes.not_here(db), garmin_deleted=garmin_changes.not_here(db, deleted=True),
                            garmin_full=bool(s and s['garminSyncMode'] == 'full'), garmin_on=garmin.connected(s), bin_days=recently_deleted.DAYS,
                            strava_pending=strava_gear.pending(db, owner), to_check=checks.counts(db, owner) if owner is not None else [],
-                           segment_choices=choices, segment_lines={q['id']: [o['polyline'] for o in q['options'].values()] for q in choices},
+                           segments_deleted=segment_deleted.pending(db), segment_choices=choices, segment_lines={q['id']: [o['polyline'] for o in q['options'].values()] for q in choices},
                            segment_labels=SEGMENT_FAMILY_LABELS, segment_icons=SEGMENT_FAMILY_ICONS, segment_nouns=SEGMENT_FAMILY_NOUNS,
                            terrain_opt_in=bool(s and s['elevationCheckOptIn']),
                            terrain_state=elevation.backfill_state(db, owner) if owner is not None else {
@@ -197,6 +197,27 @@ def deleted_restoring():
     p = job['progress'] or {}
     after = _waiting(job).get('waiting')
     return jsonify({'state': 'running', 'progress': f"{p['done']:,} of {p['total']:,}" if 'total' in p else f'waiting for {after}' if after else 'starting'})
+
+
+@bp.route('/import/segments-deleted', methods=['POST'])
+def segments_deleted_resolve():
+    """The deleted segments a Strava export would bring back (services/segment_deleted.py): `segment` is the id of each one to bring back, and
+    the others stay deleted. The ones brought back are matched in the worker (routes/segments.queue_scan)."""
+    from flask import flash, redirect, url_for
+    from routes.segments import queue_scan
+    from services import segment_deleted
+    db = get_db()
+    ids = request.form.getlist('segment', type=int) if request.form.get('answer') == 'back' else []
+    if request.form.get('answer') == 'back' and not ids:
+        flash('Select a minimum of one segment to bring back.', 'error')
+        return redirect(url_for('import_rides.review') + '#segments-deleted')
+    created = segment_deleted.answer(db, ids)
+    db.commit()
+    if created:
+        queue_scan(db, created)
+    k = len(created)
+    flash(f"{k:,} segment{'' if k == 1 else 's'} brought back. Headwind now finds the efforts." if k else 'The segments stay deleted.', 'success')
+    return redirect(url_for('import_rides.review'))
 
 
 @bp.route('/import/segment-choice/<which>/<choice>', methods=['POST'])
@@ -773,10 +794,13 @@ def _strava_segments(zf, names, db):
     db.commit()
     if res['created']:
         seg_svc.scan_all_activities(db, segment_ids=res['created'])
-    log.warning('Strava import: segments created=%d already here=%d not ridden=%d without a position=%d to choose=%d',
-                len(res['created']), res['existing'], res['unridden'], res['invalid'], res['asked'])
+    empty = len(res['created']) - db.execute('SELECT COUNT(DISTINCT segmentId) FROM SegmentEffort WHERE segmentId IN '
+                                             f"({','.join('?' * len(res['created']))})", res['created']).fetchone()[0]
+    log.warning('Strava import: segments created=%d (no efforts=%d) already here=%d not ridden=%d without a position=%d to choose=%d deleted=%d',
+                len(res['created']), empty, res['existing'], res['unridden'], res['invalid'], res['asked'], res['deleted'])
     return {'segments_created': len(res['created']), 'segments_existing': res['existing'], 'segments_unridden': res['unridden'],
-            'segments_to_choose': res['asked']}
+            'segments_to_choose': res['asked'], 'segments_no_efforts': empty,
+            'segments_deleted': res['deleted']}
 
 
 def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True, routes=False, videos=False):

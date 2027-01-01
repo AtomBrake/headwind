@@ -47,8 +47,13 @@ class ActivityPageTest : LiveServerTest() {
         compose.onAllNodesWithTag("segment-row").onFirst().performScrollTo().performClick()
         waitForTag("segment-screen")
         waitForTag("stat-Your PR")
-        waitForTag("effort-row").performScrollTo().performClick()                   // its activity, on top of the segment
+        waitForTag("effort-row").performScrollTo().performClick()                   // the effort, on top of the segment
+        waitForTag("effort-screen")
+        compose.onAllNodesWithTag("effort-chart").onFirst().performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithTag("effort-activity").onFirst().performScrollTo().performClick()
         waitForTag("activity-page")
+        back()
+        waitForTag("effort-screen")
         back()
         waitForTag("segment-screen")
         back()

@@ -46,6 +46,9 @@ data class PingInfo(
     /** GET /api/v1/segments/<id> is there (api 6), for the segment screen; a segment of an older server opens on the web. */
     val hasSegmentScreen: Boolean get() = (api ?: 0) >= 6 && isOn(Feature.Segments)
 
+    /** GET /api/v1/segments/<id>/efforts/<effort> is there (api 40): an effort opens its own screen, and not its activity. */
+    val hasEffortScreen: Boolean get() = (api ?: 0) >= 40 && isOn(Feature.Segments)
+
     /** GET /api/v1/routes is there (api 7), for Follow a route. */
     val canFollowRoutes: Boolean get() = (api ?: 0) >= 7 && isOn(Feature.Routes)
 
@@ -710,6 +713,55 @@ data class SameRoute(
     @Serializable data class Other(
         val id: String, val name: String? = null, val sport: String? = null, val date: String, val movingS: Double, val wind: String? = null,
     )
+}
+
+/**
+ * GET /api/v1/segments/<id>/efforts/<effort> (api 40): one effort on a segment, and the one that it is compared with. Each list has one value
+ * for each place of [gridM] (metres along the segment, whose points are [line]), or null where a recording has nothing.
+ */
+@Serializable
+data class SegmentEffortPage(
+    val segment: Info,
+    val line: List<List<Double>>? = null,
+    val gridM: List<Double> = emptyList(),
+    /** This effort, then the other one, if there is one. */
+    val efforts: List<Effort> = emptyList(),
+    /** Seconds that this effort is ahead of the other one. Less than 0: behind. */
+    val aheadS: List<Double?>? = null,
+    val gained: Section? = null,
+    val lost: Section? = null,
+    val summary: String? = null,
+    val notes: List<String> = emptyList(),
+    val choices: List<Choice> = emptyList(),
+) {
+    @Serializable data class Info(val id: Int, val name: String, val rate: String? = null)
+    @Serializable data class Section(val fromM: Double, val toM: Double, val secs: Double)
+    @Serializable data class Choice(val id: Int, val group: String, val label: String)
+    @Serializable data class Stop(val secs: Double, val fromS: Double, val atM: Double? = null, val point: List<Double>? = null)
+    @Serializable data class Effort(
+        val id: Int, val activityId: String, val activityName: String? = null, val sport: String? = null, val date: String? = null,
+        val rider: String? = null, val own: Boolean? = null,
+        /** What tells the two apart: "You" and "Sam", or the two dates. */
+        val label: String,
+        val elapsedS: Double, val approx: Boolean? = null, val pr: Boolean? = null, val stops: List<Stop> = emptyList(),
+        /** null when the server cannot find the track. */
+        val stoppedS: Double? = null, val withoutStopsS: Double? = null,
+        val avgSpeedMps: Double? = null, val avgHr: Double? = null, val avgPowerW: Double? = null,
+        /** Seconds since the start of the effort at each place. */
+        val secs: List<Double?>? = null,
+        val speed: List<Double?>? = null, val hr: List<Double?>? = null, val power: List<Double?>? = null,
+    ) {
+        /** The last place that the athlete had got to after [t] seconds; null in a part that the recording does not have. */
+        fun placeAfter(t: Double): Int? {
+            val at = secs ?: return null
+            val j = at.indexOfLast { it != null && it <= t }
+            if (j < 0) return null
+            return if (j + 1 < at.size && at[j + 1] == null && t - at[j]!! > 5) null else j
+        }
+    }
+
+    /** The place nearest to a distance along the segment. */
+    fun placeAt(metres: Double): Int? = gridM.indices.minByOrNull { kotlin.math.abs(gridM[it] - metres) }
 }
 
 /** GET /api/v1/segments/<id> (api 6): one segment, its line, and the efforts of each athlete, fastest first. */

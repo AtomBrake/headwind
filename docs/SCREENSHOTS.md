@@ -2,10 +2,10 @@
 
 [← Headwind](../README.md)
 
-All 103 screens below use the same generated demo data. Open a group to see its screens.
+All 104 screens below use the same generated demo data. Open a group to see its screens.
 
 <details>
-<summary><b>Activities</b> (20 screens)</summary>
+<summary><b>Activities</b> (21 screens)</summary>
 
 **Dashboard: your goals, totals for every sport, gear that needs attention, and a sport filter.**
 
@@ -58,6 +58,10 @@ All 103 screens below use the same generated demo data. Open a group to see its 
 **A segment: all efforts in order, your trend over time, and the efforts of linked friends on the same board.**
 
 <img src="screenshots/segment-leaderboard.jpg" alt="A segment: all efforts in order, your trend over time, and the efforts of linked friends on the same board." width="800">
+
+**An effort on a segment beside another one: the stops on the map, and the seconds ahead or behind along the segment.**
+
+<img src="screenshots/segment-effort.jpg" alt="An effort on a segment beside another one: the stops on the map, and the seconds ahead or behind along the segment." width="800">
 
 **The heatmap of all the places where you were, with filters for date range, sport and athlete.**
 

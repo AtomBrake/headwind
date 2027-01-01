@@ -51,6 +51,7 @@ OWNED = {
     # Activities, and what is kept or worked out for each
     'Activity': _by(),
     'ActivityDuplicate': _by(),                      # copies set aside, Recently deleted and the tombstones that keep a deleted id from coming back
+    'UploadAlias': _by(),                            # the later ids of a workout that Apple Health has more than once (services/rewritten.py)
     'ActivityStream': (_ACT,),
     'ActivityTrack': (_ACT,),
     'ActivityLoad': (_ACT,),                         # normalised power, power curve and heart rate times (services/training_load.py)
@@ -145,6 +146,7 @@ OWNED = {
 SHARED = {
     'Segment': 'every athlete is timed on every segment; only their efforts are theirs',
     'SegmentChoice': "Strava segments done on foot and by bike, waiting for a choice of which to make (shared segments), or answered",
+    'SegmentDeleted': 'segments deleted here (shared segments), so that an import of the Strava export asks before it brings one back',
     'FoodOverride': 'a food corrected here, for everyone',
     'FoodImage': 'the picture chosen for a food, for everyone',
     'SavedMeal': 'saved meals, for everyone',
