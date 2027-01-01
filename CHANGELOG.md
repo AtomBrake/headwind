@@ -63,6 +63,10 @@
 - **The heatmap opens on your usual area.** This is the area with the most activities, for all sports. Before, it showed all the tracks, so one activity far away made the others very small.
   - **Show all tracks** is a new button that shows them all. Select it again to go back to the usual area.
   - The heatmap now opens with the last 12 months, and not with this year. In January, this year has almost no activities. **12 Months** is a new button beside the other periods.
+- **On the Watch, turn the Digital Crown to change the page while the screen is locked.** It goes between the figures, the step of a planned workout and the map, for all sports that have more than one of them.
+  - **Lock** is now a lock of Headwind, because Water Lock of watchOS also stops the Crown. To unlock, tap the screen, then hold the lock.
+  - A swipe can still open Notification Center. To stop all touches, use Water Lock from Control Center.
+  - Swims continue to use Water Lock.
 - **The top speed of a recording from the apps is more accurate.** The iPhone, Apple Watch and Android apps now write the speed from GPS in the file. Before, Headwind calculated it from the positions, and it was a few percent too low. This applies to new recordings.
 - **The apps write the time of each point with parts of a second.** Before, Headwind ignored one of two points in the same second.
 - **You can see why Settings has a number.** The number is the count of start-up repairs that you have not seen. These are corrections that Headwind makes to your saved data after an update.

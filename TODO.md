@@ -158,11 +158,6 @@ The sequence is: the dev branch and the channels, the new name, then the first s
 
 - [ ] **Send log to iPhone, on a real Watch.** On the simulators, the Watch showed that the phone had the file, but the phone app never got it. The same occurred with a recording. Thus no person saw the log arrive in **Settings → Export logs** yet.
 
-- [ ] **Change the page on the Watch while the screen is locked** (Tom, 2027-01-01). **Lock** uses Water Lock of watchOS (`lockScreen` in `ios/HeadwindWatch/WorkoutManager.swift`), which stops all touches. The pages are a `TabView` with the `.page` style (`RecordingView` in `HeadwindWatchApp.swift`), and only a swipe changes them. Thus you cannot go between the map and the figures until you unlock the screen. Tom suggests the Digital Crown. It is for all sports that have more than one page.
-  - [ ] First find out on a real Watch if an app gets the rotation of the Digital Crown during Water Lock. The simulator is not sufficient.
-  - [ ] If it does, let the Crown change the page while the screen is locked. The Crown now zooms the map (`MapPage.swift`), so decide what it does on the map when the screen is not locked.
-  - [ ] If it does not, examine a lock of our own, which ignores touches in the app but keeps the Crown. Compare what rain and a sleeve can still do. A different option is to change the page with the Action button of an Ultra.
-
 - [ ] **Show the time of day on the Watch during a recording** (Tom, 2027-01-01). No page of the recording draws the time of day (`MetricsPage`, `MapPage` and `WorkoutStepPage` in `ios/HeadwindWatch/`). The large figure of `MetricsPage` is the elapsed time. The app relies on the clock that watchOS puts at the top right, and Tom does not see it.
   - [ ] Find out on a real Watch on which pages the clock of watchOS is missing, also with the screen locked and with the wrist down. `RecordingView` is not in a `NavigationStack`, and the start screen is. See if that is the cause.
   - [ ] Show the time of day on each page, for all sports, in the 12-hour or 24-hour format of the Watch. Make sure that it does not cover the route status at the top of the map, and that the figures still fit on the smallest Watch.
@@ -174,6 +169,9 @@ The sequence is: the dev branch and the channels, the new name, then the first s
   - the connections that iOS gives back if it stops the app during a ride (the restore identifier of `SensorManager`).
 
   Then try these functions:
+  - [ ] **Lock on the Watch** (`LockCover` in `ios/HeadwindWatch/HeadwindWatchApp.swift`; the Watch UI tests cover it on the simulator). On a real Watch, during a recording with GPS:
+    - Turn the Digital Crown while the screen is locked, also after the wrist was down.
+    - See what rain and a sleeve do. They must not open Notification Center often, or unlock the screen.
   - [ ] **Share on an activity and a route** (`ios/Headwind/Sharing/`; `ShareTrackUITests` tests it fully on the iPhone simulator). On an iPhone:
     - Send a link and the GPX file through Messages, WhatsApp and Mail.
     - Open the file with a different app (Garmin Connect, Komoot).
