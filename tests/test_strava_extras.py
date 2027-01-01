@@ -183,7 +183,7 @@ def lat(i):
 
 def test_a_strava_segment_is_made_from_the_ride_it_was_drawn_on_and_matched(db):
     done = run_import(db, strava_zip([row()], segs=[f'Hill,101,{lat(10)},-1.7,{lat(50)},-1.7\n']), segments=True)
-    assert done['segments_created'] == 1
+    assert done['segments_created'] == 1 and done['segments_no_efforts'] == 0
     seg = db.execute('SELECT * FROM Segment').fetchone()
     assert seg['name'] == 'Hill' and seg['sourceActivityId'] == '101' and seg['sport'] == 'ride'
     assert 1300 < seg['distanceM'] < 1360                # 40 gaps of ~33 m

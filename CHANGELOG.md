@@ -10,6 +10,8 @@
 - **New: the Watch records its altimeter beside the altitude from GPS,** and the page of the activity compares them. **Update the server before the apps.**
 
 ### Added
+- **A Strava import asks before it brings back segments that you deleted.** The result of the import has a link to **To review**. That page lists the deleted segments that the export contains. Select the ones that you want. The others stay deleted, and the next import asks you again.
+  - Headwind remembers the segments that you delete after this update. It does not know the ones that you deleted before.
 - **The Watch records its altitude in more than one way,** so that you can compare them. On outdoor activities except swims, it records the altitude from its altimeter and the air pressure, beside the altitude from GPS.
   - The page of the activity has a new **Altitude** card. It has a chart, and a table with the climb, the loss, and the lowest and highest point of each one. It also has the height of the ground, if Headwind compared the activity with the map.
   - The climb of the activity does not change: it still uses the altitude from GPS.
@@ -65,6 +67,11 @@
   - After the update, Headwind removes such copies one time, in the background. Your activities and totals do not change.
   - Database step 85 adds the table `UploadAlias` and `Settings.healthCopiesDone`. An older Headwind ignores them.
 - **The card for a second recording shows where it came from**: Garmin, Strava, Apple Health, iPhone or Apple Watch, Android phone, a file or a manual entry. Before, it showed "Phone or file" or "Manual entry" for most of them.
+- **A segment with no efforts now tells you why.** An effort goes from the start to the finish, in the sport of the segment. Thus a segment up a hill stayed empty if you only ran down it, and nothing told you the reason.
+  - The page of the segment now shows how many activities go along it in the other direction, and how many in a different sport.
+  - One button makes a segment in the other direction. A different button changes the sport.
+  - The result of a Strava import tells you how many of the new segments have no efforts.
+- **A short segment from a Strava export matches the activity from which it was made.** If its start or finish was more than 30 m from your track, no activity matched it. Headwind now puts the two ends on your track. To correct a segment that you imported before, delete it and import the export again.
 - **An edited GPX route follows roads and paths.** After **Edit as a copy**, a waypoint that you moved or added in the line stayed on straight lines. Now the part that you change follows roads and paths, for the sport of the route. All other parts keep the line and the heights of the file.
   - The copy has a maximum of approximately 40 waypoints, and not hundreds. Click the line to add one.
   - The same applies to routes that you saved before you added BRouter.
