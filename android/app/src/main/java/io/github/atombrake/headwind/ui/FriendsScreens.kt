@@ -302,7 +302,8 @@ fun AddFriendScreen(initialCode: String? = null, onBack: () -> Unit) {
         added = name.trim()
     }
 
-    LaunchedEffect(initialCode) { if (initialCode != null && code == null) check(initialCode) }
+    // A link can come from any page or message: it only fills in the code, and nothing is asked of an address in it before Connect is selected
+    LaunchedEffect(initialCode) { if (initialCode != null && code == null && text.isEmpty()) text = initialCode }
 
     BackHandler(onBack = onBack)
     FriendPage("Add a friend", if (added == null) "Cancel" else "Done", onBack) {
@@ -335,6 +336,9 @@ fun AddFriendScreen(initialCode: String? = null, onBack: () -> Unit) {
             OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().testTag("friend-paste"), maxLines = 5,
                 label = { Text("Or paste their code") }, placeholder = { Text("hwfc_…") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false))
+            if (initialCode != null && text == initialCode) {
+                Text("This code came from a link. Select Connect only if your friend sent it to you.", Modifier.testTag("friend-from-link"))
+            }
             Button(onClick = { check(text) }, enabled = !busy && text.isNotBlank(), modifier = Modifier.testTag("friend-connect")) { Text("Connect") }
         }
         if (busy) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

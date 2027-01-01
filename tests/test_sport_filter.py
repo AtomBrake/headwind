@@ -99,7 +99,9 @@ def test_leaving_out_rides_and_swims_gives_distance_and_pace_on_foot(client):
     assert 'Total Distance' in html and '9.3 mi' in html                          # the run and the walk do add up
     assert '/activities/run1' in html and '/activities/r1' not in html and '/activities/swim1' not in html
     assert _dash(html, 'rateStyle') == 'pace' and '>Pace</button>' in html
-    assert {r['id'] for r in _dash(html, 'yearSpeed')} == {'run1', 'walk1'}   # a workout without a stored speed gets distance over time
+    monday = date.today() - timedelta(days=date.today().weekday())                # the points are this year's, and Monday can be in last year
+    if monday.year == date.today().year:
+        assert {r['id'] for r in _dash(html, 'yearSpeed')} == {'run1', 'walk1'}   # a workout without a stored speed gets distance over time
     assert '· 8:03 /mi ·' in html                                                  # 5:00 /km is 8:03 /mi, as a pace in the run's row
     assert 'skip=Ride&amp;skip=Swim' in html                                      # the list, week and Data links keep the filter
     assert re.search(r'data-sport value="Ride"\s+data-change', html)                 # the left-out sports are unticked

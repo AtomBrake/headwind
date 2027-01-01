@@ -23,7 +23,9 @@ MUTED = '#8fb1c4'
 PRELUDE = r"""
 const fdate = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', {day: 'numeric', month: 'short'});
 const n = e => parseFloat((states[e] || {}).state) || 0;
-const s = e => (states[e] || {}).state;
+// An activity's or a segment's name can be a friend's, or from a file: a card's text is HTML, so each goes through esc (s does it itself)
+const esc = x => String(x ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const s = e => { const v = (states[e] || {}).state; return v == null ? v : esc(v); };
 const fmt = (v, d=0) => Number(v).toLocaleString('en-GB', {maximumFractionDigits: d, minimumFractionDigits: d});
 const MUTED = '#8fb1c4';
 const ring = (pct, col, big, small, size=84) => `
@@ -245,7 +247,7 @@ const svg = `<svg width="${W}" height="${H}" style="position:absolute;left:0;top
   <circle cx="${X(lon(a))}" cy="${Y(lat(a))}" r="6" fill="#4ade80" stroke="#fff" stroke-width="2"/><circle cx="${X(lon(b))}" cy="${Y(lat(b))}" r="6" fill="#f87171" stroke="#fff" stroke-width="2"/></svg>`;
 const nPR = (A.segs || []).filter(g => g.pr).length;
 return `<div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:${MUTED}">@@H@@</div><div style="font-size:12px;color:${MUTED}">${A.date ? fdate(A.date) : ''}${@@DIST@@}</div></div>
-<div style="font-size:17px;font-weight:800;margin:3px 0 10px">${A.name || ''}</div>
+<div style="font-size:17px;font-weight:800;margin:3px 0 10px">${esc(A.name)}</div>
 <div style="display:flex;justify-content:center"><div style="position:relative;width:${W}px;height:${H}px;max-width:100%;overflow:hidden;border-radius:14px;background:#1b2229">${tiles}${svg}</div></div>
 <div style="display:flex;gap:14px;flex-wrap:wrap;justify-content:center;margin-top:9px;font-size:11px;color:${MUTED}"><span><span style="color:#4ade80">●</span> start</span><span><span style="color:#f87171">●</span> finish</span>
 ${(A.segs || []).length ? `<span><span style="color:#f472b6">━</span> segment</span>${nPR ? '<span><span style="color:#fbbf24">━</span> PR</span>' : ''}` : ''}<span>Map © Esri</span></div>`;""".replace('@@E@@', entity).replace('@@H@@', heading_txt).replace('@@EMPTY@@', empty_txt).replace('@@DIST@@', unit_fn)), 12)
@@ -273,7 +275,7 @@ const rows = E.slice().sort((a, b) => ((a.secs - a.best) / a.best) - ((b.secs - 
   const gap = e.secs - e.best, pct = e.best ? gap / e.best : 0;
   const tag = e.pr ? '<b style="color:#fbbf24">🏆 PR</b>' : `<span style="color:${pct <= .05 ? '#4ade80' : pct <= .2 ? '#fbbf24' : '#f87171'}">${sig(gap)} vs best</span>`;
   const vs = e.last != null ? (e.secs - e.last < 0 ? `<span style="color:#4ade80">▲ ${t(Math.abs(e.secs - e.last))} faster than last time</span>` : e.secs - e.last > 0 ? `<span style="color:#f87171">▼ ${t(e.secs - e.last)} slower than last time</span>` : 'same as last time') : 'first time';
-  return `<div style="padding:8px 0;border-top:1px solid rgba(255,255,255,.08)"><div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:14px">${e.n}</b><b style="font-size:15px">${t(e.secs)}</b></div>
+  return `<div style="padding:8px 0;border-top:1px solid rgba(255,255,255,.08)"><div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:14px">${esc(e.n)}</b><b style="font-size:15px">${t(e.secs)}</b></div>
    <div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;color:${MUTED};margin-top:2px"><span>${(e.m / 1609.344).toFixed(2)} mi${RUN ? ' · ' + t(e.secs / (e.m / 1609.344)) + '/mi' : ''} · #${e.rank} of ${e.tries} · best ${t(e.best)}</span><span>${tag}</span></div>
    <div style="font-size:11.5px;color:${MUTED};margin-top:1px">${vs}</div></div>`; }).join('');
 const nPR = E.filter(e => e.pr).length;
@@ -303,7 +305,7 @@ def run_hero():
     return _run_card(N + 'run_stats', """
 const r = (R.recent || [])[0];
 if (!r) return none;
-return head('Latest run', fdate(r.date)) + `<div style="font-size:17px;font-weight:800;margin:3px 0 10px">${r.name}</div>
+return head('Latest run', fdate(r.date)) + `<div style="font-size:17px;font-weight:800;margin:3px 0 10px">${esc(r.name)}</div>
 <div style="display:flex;align-items:baseline;gap:8px;margin-bottom:12px"><span style="font-size:46px;font-weight:800;line-height:1;color:#38bdf8">${dist(r.m)}</span><span style="font-size:15px;color:${MUTED}">${DU}</span></div>
 <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${tile(dur(r.s), 'Time')}${tile(pace(r.s, r.m), 'Pace ' + PU, '#34d399')}${tile(r.gain ? Math.round(r.gain * 3.28084).toLocaleString('en-GB') : '–', 'Climb ft', '#fbbf24')}</div>
 ${r.hr ? `<div style="text-align:center;margin-top:10px;font-size:13px;color:${MUTED}">Average heart rate <b style="color:#f87171">${r.hr} bpm</b></div>` : ''}`;""")
@@ -348,7 +350,7 @@ return head('Weekly distance (' + DU + ')', 'last 12 weeks') + `<div style="disp
 def run_recent():
     return _run_card(N + 'run_stats', """
 const rows = (R.recent || []).map(r => `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:8px 0;border-top:1px solid rgba(255,255,255,.08)"><div><div style="font-size:14px;font-weight:700">${fdate(r.date)} · ${dist(r.m)} ${DU}</div>
-  <div style="font-size:12px;color:${MUTED}">${r.name}${r.hr ? ' · ' + r.hr + ' bpm' : ''}</div></div><div style="text-align:right"><div style="font-size:14px;font-weight:700">${dur(r.s)}</div><div style="font-size:12px;color:#34d399">${pace(r.s, r.m)} ${PU}</div></div></div>`).join('');
+  <div style="font-size:12px;color:${MUTED}">${esc(r.name)}${r.hr ? ' · ' + r.hr + ' bpm' : ''}</div></div><div style="text-align:right"><div style="font-size:14px;font-weight:700">${dur(r.s)}</div><div style="font-size:12px;color:#34d399">${pace(r.s, r.m)} ${PU}</div></div></div>`).join('');
 return head('Recent runs', '') + `<div style="margin-top:4px">${rows}</div>`;""")
 
 

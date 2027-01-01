@@ -37,7 +37,7 @@
     <span style="color:{{ badge[r.status][1] }}; min-width:4.5rem;">● {{ badge[r.status][0] }}</span>
     <span style="min-width:7rem;">{{ r.label }}</span>
     <span style="color:var(--text-muted); min-width:9rem;" data-when="{{ r.startedAt }}">{{ r.startedAt }}</span>
-    <span style="color:var(--text-muted); flex:1 1 14rem;">{{ r.error or r.result or ('{:,} of {:,} done'.format(r.done or 0, r.total) if r.status == 'running' and r.total is not none else '') }}{% if r.status == 'failed' and r.logId %} · <a href="?log={{ r.logId }}#logs" data-click="showLogId('{{ r.logId }}')">log lines marked <code>[{{ r.logId }}]</code></a>{% endif %}</span>
+    <span style="color:var(--text-muted); flex:1 1 14rem;">{{ r.error or r.result or ('{:,} of {:,} done'.format(r.done or 0, r.total) if r.status == 'running' and r.total is not none else '') }}{% if r.status == 'failed' and r.logId %} · <a href="?log={{ r.logId }}#logs" data-click="showLogId('{{ r.logId | handler_text }}')">log lines marked <code>[{{ r.logId }}]</code></a>{% endif %}</span>
   </div>
   {% else %}
   <p class="hint">No runs recorded yet.</p>

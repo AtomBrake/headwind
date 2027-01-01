@@ -315,7 +315,7 @@ templates or in the markup that the scripts build.
   if (document.currentScript.hasAttribute('data-refresh')) …
   ```
 - Handlers are `data-click`, `data-change`, `data-input`, `data-submit`, `data-keydown` and `data-error`. Their value is the call that an `on…=` attribute would
-  have: `data-click="importAgain({{ r.id }}, this)"`.
+  have: `data-click="importAgain({{ r.id }}, this)"`. Put a text value through `handler_text`: `data-click="getKudos('{{ activity.id | handler_text }}')"`.
   - Arguments can be numbers, `'strings'`, `true`, `false`, `null`, `this`,
     `event` and properties such as `this.value`.
   - Put `;` between calls. A call that returns `false` cancels the default action, as `return f()` did.

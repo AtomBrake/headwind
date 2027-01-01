@@ -175,7 +175,7 @@ def _without_gps(db, tables):
         if t in tables and t != 'ActivityDuplicate':
             for c in cols:
                 _scrub_json(db, t, c, _GPS)
-    for t in ('ActivityTrack', 'PlannedRoute', 'SegmentEffort', 'Segment'):     # a segment is a line on the map
+    for t in ('ActivityTrack', 'PlannedRoute', 'SegmentEffort', 'Segment', 'ChallengeSegment', 'ChallengeTrail', 'TrailCoverage'):     # a segment is a line on the map
         if t in tables:
             db.execute(f'DELETE FROM {t}')
 
@@ -343,6 +343,22 @@ def _cut_route(row, zones):
     return (json.dumps(track, separators=(',', ':')) if track else None), json.dumps(wps)
 
 
+def _without_zone_lines(db, tables, zones):
+    """The segments and the trail of a challenge: one that goes inside a zone goes whole, as a segment does."""
+    for t in ('ChallengeSegment', 'ChallengeTrail'):
+        if t not in tables:
+            continue
+        ends, col = ('startLat, startLng, endLat, endLng', 'polyline') if t == 'ChallengeSegment' else ('NULL, NULL, NULL, NULL', 'line')
+        for rowid, a, b, c, d, text in db.execute(f'SELECT rowid, {ends}, {col} FROM {t}').fetchall():
+            try:
+                pts = json.loads(text) if text else []
+            except ValueError:
+                pts = []
+            line = [p[:2] for p in ([a, b], *(pts if isinstance(pts, list) else []), [c, d]) if isinstance(p, list) and len(p) >= 2 and p[0] is not None]
+            if line and _entered(line, zones.pieces(line)):
+                db.execute(f'DELETE FROM {t} WHERE rowid=?', [rowid])
+
+
 def _without_zones(db, tables, zones):
     """What the module docstring says, with GPS left in. Doesn't commit."""
     streams.register(db)
@@ -408,6 +424,7 @@ def _without_zones(db, tables, zones):
             if 'SegmentEffort' in tables:
                 db.execute('DELETE FROM SegmentEffort WHERE segmentId=?', [sid])
             db.execute('DELETE FROM Segment WHERE id=?', [sid])
+    _without_zone_lines(db, tables, zones)
     if touched:                                             # the triggers moved updatedAt on: put it back
         for aid, was in db.execute('SELECT id, updatedAt FROM Activity').fetchall():
             if aid in touched and touched[aid] != was:
@@ -457,11 +474,13 @@ def strip(db, no_gps=False, no_streams=False):
     # the addresses of failed sign-ins, where a rider was a moment ago, the people their live links go to, their privacy zones (home), and the
     # people in friends' challenges and link requests (names and addresses of people who aren't even friends: services/connect.py), and
     # suggested changes (friends' segments, services/suggestions.py), who invited whom to a challenge (services/challenge_invites.py),
-    # share links (services/share_links.py), and the news, which names friends (services/news.py)
+    # share links (services/share_links.py), and the news, which names friends (services/news.py); the background work, which names files and
+    # friends; the recording from before a crop, and the segments of an import that wait for a choice, which are lines on the map
     for t in ('SignInFail', 'WebSession', 'UsedCode', 'LiveReading', 'LivePoint', 'LiveShare', 'Contact', 'ContactSend', 'PrivacyZone', 'ChallengePerson', 'ConnectRequest',
-              'ChallengeSuggestion', 'ChallengeInvitation', 'SharedLink', 'News'):
+              'ChallengeSuggestion', 'ChallengeInvitation', 'SharedLink', 'News', 'JobEvent', 'Job', 'ActivityCrop', 'SegmentChoice'):
         if t in tables:
             db.execute(f'DELETE FROM {t}')
+    _blank(db, 'ActivityPhoto', ('lat', 'lng'))         # the photos are not in the copy
     _without_friends(db, tables)
     for t, cols in _LISTINGS.items():
         if t in tables:

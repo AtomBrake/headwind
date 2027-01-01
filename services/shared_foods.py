@@ -11,6 +11,8 @@ Each sync replaces that friend's rows completely (only after the whole feed arri
 """
 import json
 import logging
+import math
+import time
 import urllib.error
 import urllib.request
 
@@ -20,6 +22,11 @@ from services.peer_http import only, open_peer
 
 log = logging.getLogger(__name__)
 MAX_PHOTO = 8 * 1024 * 1024
+MAX_FOODS = 20_000               # foods taken from one friend
+PHOTOS_BYTES = 100 * 1024 ** 2   # new photos fetched in one sync, and the seconds it may take: the next sync fetches the rest
+PHOTOS_S = 300
+_NUMBERS = ('kcal100g', 'protein100g', 'carbs100g', 'fat100g', 'fibre100g', 'satFat100g', 'salt100g', 'servingG')
+_TEXTS = {'key': 300, 'barcode': 40, 'name': 300, 'brand': 300, 'nutriScoreGrade': 10, 'updatedAt': 40, 'imageUrl': 1000}
 
 
 def _norm(name):
@@ -58,11 +65,14 @@ def _get(friend, path, timeout=30):
 def _fetch_photo(friend, ref):
     """Download a friend's uploaded photo ('local:<sha>.<ext>') once; returns our own local reference, or None."""
     from services import food_cache
+    if not food_cache.is_local(ref):                 # its ending names our file
+        return None
     food_cache.init_path()
     if food_cache.local_image(ref):
         return ref                                   # already have the identical file (the name is a hash of its content)
     try:
-        data = _get(friend, '/api/food-image/' + ref[len('local:'):]).read(MAX_PHOTO + 1)
+        with _get(friend, '/api/food-image/' + ref[len('local:'):]) as resp:
+            data = resp.read(MAX_PHOTO + 1)
         if len(data) > MAX_PHOTO:
             return None
         return food_cache.save_local_image(data, ref.rsplit('.', 1)[-1])
@@ -71,10 +81,41 @@ def _fetch_photo(friend, ref):
         return None
 
 
+def _clean(obj):
+    """A friend's 'food' line with each value as its column has it, a text cut or a real number, whatever their Headwind sent; None for one without a
+    key or a name."""
+    out = {'kind': obj['kind']}
+    for k, most in _TEXTS.items():
+        v = obj.get(k)
+        out[k] = v[:most] if isinstance(v, str) else str(v)[:most] if isinstance(v, int) and not isinstance(v, bool) else None
+    for k in _NUMBERS:
+        v = obj.get(k)
+        out[k] = v if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and 0 <= v < 1e6 else None
+    return out if out['key'] and out['name'] else None
+
+
+def _photos(friend, rows):
+    """Each food's imageUrl as it's kept here, its photo fetched: before anything is written, so no lock is held while their server answers."""
+    from services import food_cache
+    size, until = 0, time.monotonic() + PHOTOS_S
+    for r in rows:
+        img = r['imageUrl']
+        if img and food_cache.is_local(img):
+            had = food_cache.local_image(img)
+            if not had and (size > PHOTOS_BYTES or time.monotonic() > until):
+                r['imageUrl'] = None                 # the next sync fetches it
+                continue
+            r['imageUrl'] = _fetch_photo(friend, img)
+            if r['imageUrl'] and not had:
+                size += len((food_cache.local_image(r['imageUrl']) or [b''])[0])
+        elif img and not food_cache.image_allowed(img):
+            r['imageUrl'] = None
+
+
 def sync_friend(friend):
     """Pull one friend's foods. Returns (count, error). Never raises."""
     try:
-        resp = _get(friend, '/api/foods-feed')
+        resp = _get(friend, '/api/foods-feed', timeout=(30, 120))
     except urllib.error.HTTPError as e:
         return 0, ('friend has not updated Headwind yet (no foods feed)' if e.code == 404 else f'HTTP {e.code}')
     except Exception as e:
@@ -87,23 +128,23 @@ def sync_friend(friend):
                 continue
             obj = json.loads(line.decode())
             if obj.get('type') == 'meta':
-                origin = obj.get('name') or origin
-            elif obj.get('type') == 'food' and obj.get('kind') in ('override', 'custom') and obj.get('key') and obj.get('name'):
-                rows.append(obj)
+                origin = obj['name'][:200] if isinstance(obj.get('name'), str) and obj['name'] else origin
+            elif obj.get('type') == 'food' and obj.get('kind') in ('override', 'custom') and len(rows) < MAX_FOODS:
+                food = _clean(obj)
+                if food:
+                    rows.append(food)
             elif obj.get('type') == 'end':
                 complete = True
     except Exception as e:
         return 0, f'feed interrupted: {e}'
+    finally:
+        resp.close()
     if not complete:
         return 0, 'feed incomplete - nothing changed'      # never prune on a partial read
+    _photos(friend, rows)
     db = get_db()
     keep = set()
     for r in rows:
-        img = r.get('imageUrl')
-        if img and str(img).startswith('local:'):
-            img = _fetch_photo(friend, img)
-        elif img and not str(img).startswith('https://'):
-            img = None
         db.execute('''
             INSERT INTO SharedFood (friendId, origin, kind, key, barcode, name, brand, kcal100g, protein100g, carbs100g, fat100g,
                                     fibre100g, satFat100g, salt100g, servingG, imageUrl, nutriScoreGrade, srcUpdatedAt, syncedAt)
@@ -114,11 +155,11 @@ def sync_friend(friend):
                 satFat100g=excluded.satFat100g, salt100g=excluded.salt100g,
                 servingG=excluded.servingG, imageUrl=excluded.imageUrl, nutriScoreGrade=excluded.nutriScoreGrade,
                 srcUpdatedAt=excluded.srcUpdatedAt, syncedAt=datetime('now')
-        ''', [friend['id'], origin, r['kind'], str(r['key']), r.get('barcode'), r['name'], r.get('brand') or '', r.get('kcal100g'),
+        ''', [friend['id'], origin, r['kind'], r['key'], r['barcode'], r['name'], r['brand'] or '', r.get('kcal100g'),
               r.get('protein100g'), r.get('carbs100g'), r.get('fat100g'), r.get('fibre100g'), r.get('satFat100g'), r.get('salt100g'),
-              r.get('servingG'), img,
+              r.get('servingG'), r['imageUrl'],
               r.get('nutriScoreGrade'), r.get('updatedAt')])
-        keep.add((r['kind'], str(r['key'])))
+        keep.add((r['kind'], r['key']))
     for old in db.execute('SELECT id, kind, key FROM SharedFood WHERE friendId=?', [friend['id']]).fetchall():
         if (old['kind'], old['key']) not in keep:
             db.execute('DELETE FROM SharedFood WHERE id=?', [old['id']])

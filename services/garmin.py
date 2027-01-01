@@ -886,6 +886,7 @@ def read_recording(api, a):
     what the list says when there's no file (one typed into Garmin Connect, or an empty zip) or the file has nothing in it: not every activity
     without a recording has manualActivity set, and a 2016 swim's file gave 0 m in 0 s where the list has 500 m in 40 minutes. Returns
     (parsed, None), or (None, (kind, error)) with kind 'download' or 'parse'."""
+    from services.limits import safe_zip_read
     from services.parser import parse_fit, parse_activity_file
     if a.get('manualActivity'):
         return _from_summary(a), None
@@ -895,7 +896,7 @@ def read_recording(api, a):
             names = zf.namelist()
             file_name = next((n for n in names if n.lower().endswith('.fit')), None) \
                 or next((n for n in names if n.lower().rsplit('.', 1)[-1] in ('gpx', 'tcx')), None)
-            file_bytes = zf.read(file_name) if file_name else None
+            file_bytes = safe_zip_read(zf, file_name) if file_name else None
     except Exception as e:
         return None, ('download', e)
     if not file_name:

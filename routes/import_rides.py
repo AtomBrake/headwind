@@ -5,6 +5,7 @@ import io
 import json
 import logging
 import os
+import re
 import tempfile
 import time
 import traceback
@@ -15,7 +16,7 @@ from flask import Blueprint, current_app, flash, jsonify, redirect, render_templ
 
 from database import get_db, query_db
 from services.parser import ACTIVITY_EXTENSIONS, parse_activity_file
-from services.limits import safe_gunzip, safe_zip_read, check_zip
+from services.limits import check_zip, safe_gunzip, safe_zip_read, zip_csv
 from services.sports import RIDES, canonical, label
 from services import bulk_jobs, jobs, settings_pages
 from services import streams as _streams
@@ -384,6 +385,7 @@ class _Log:
 def _import_job(job):
     """An upload (args: upload, filename, single, rider, segments, routes, photos, videos, keep) or a kept Strava export read again (args: again,
     the rider). videos is missing from a job queued before they were read: off."""
+    from services import strava_export
     a = job['args']
     with jobs.Events(job, state=True) as ev:
         out = _Log(ev)
@@ -404,7 +406,7 @@ def _import_job(job):
             raise
         finally:
             out.flush()
-            if a.get('upload'):
+            if a.get('upload') and os.path.basename(a['upload']).startswith(strava_export.UPLOAD_PREFIX):      # never another file
                 _unlink(a['upload'])
 
 
@@ -691,6 +693,9 @@ def _process_single_file(path, original_name, rider_id=None, bike_id=None, clien
         yield _event({'complete': True, 'imported': 0, 'skipped': 0, 'errors': 1})
 
 
+_STRAVA_ID = re.compile(r'[A-Za-z0-9_-]{1,40}')
+
+
 def _strava_csv_rows(f):
     """activities.csv rows as dicts. Strava repeats some headers (Distance, Elapsed Time, Max Heart Rate, ...): a summary block first, then the
     detailed block. csv.DictReader keeps only the last of each, so name the repeats 'Distance (2)' etc. and keep both."""
@@ -719,9 +724,7 @@ def _strava_captions(zf, names):
     """{'media/<uuid>.jpg': caption} from the export's media.csv (its videos too: 'media/<uuid>.mp4')."""
     if 'media.csv' not in names:
         return {}
-    with zf.open('media.csv') as f:
-        return {(r.get('Media Filename') or '').strip(): (r.get('Media Caption') or '').strip()
-                for r in csv.DictReader(io.TextIOWrapper(f, 'utf-8', errors='replace'))}
+    return {(r.get('Media Filename') or '').strip(): (r.get('Media Caption') or '').strip() for r in csv.DictReader(zip_csv(zf, 'media.csv'))}
 
 
 def _strava_extras(db, zf, names, row, ride_id, photos_on, captions, videos_on=False):
@@ -765,8 +768,7 @@ def _media_kind(name):
 def _strava_segments(zf, names, db):
     """Segments from the export's segments.csv (services/segments.import_strava), then every activity matched against the new ones."""
     from services import segments as seg_svc
-    with zf.open('segments.csv') as f:
-        seg_rows = list(csv.DictReader(io.TextIOWrapper(f, 'utf-8', errors='replace')))
+    seg_rows = list(csv.DictReader(zip_csv(zf, 'segments.csv')))
     res = seg_svc.import_strava(db, seg_rows)
     db.commit()
     if res['created']:
@@ -778,8 +780,7 @@ def _strava_segments(zf, names, db):
 
 
 def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True, routes=False, videos=False):
-    with zf.open('activities.csv') as f:
-        rows = _strava_csv_rows(io.TextIOWrapper(f, 'utf-8', errors='replace'))
+    rows = _strava_csv_rows(zip_csv(zf, 'activities.csv'))
 
     total = len(rows)
     yield _event({'total': total, 'source': 'strava'})
@@ -822,7 +823,7 @@ def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True
 
     for i, row in enumerate(rows):
         act_id = str(row.get('Activity ID', '')).strip()
-        if not act_id:
+        if not _STRAVA_ID.fullmatch(act_id):            # Strava's are numbers. It becomes the activity's id here, in addresses and in the pages
             skipped += 1
             yield _progress(i + 1, total, imported, skipped, errors)
             continue

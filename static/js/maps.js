@@ -62,13 +62,17 @@ var HWMap = (function () {
   function setSessionType(k) { document.cookie = 'headwind_map_type=' + k + '; path=/; SameSite=Lax'; }
   function grey(k) { return k === 'dark' || k === 'light'; }
 
+  // Leaflet reads a name in its layers control as HTML
+  function text(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
   // Put map types and overlays on `map`, with a layers control. opts:
   //   page      the name its viewer's choices are kept under ('activity', 'heatmap', ...)
   //   base      the type to start on: a TYPES key, or 'scheme' for the grey that matches the page (and follows it between light and dark)
   //   world     true for a map that can show any place, and so zoom far out (the heatmap): it doesn't start on a type that covers only a part
   //             of the world, though one was picked before, here or on another map. It can still be picked.
   //   types     false for no map types or trail overlays (a Zwift ride: its world's map is all there is)
-  //   extras    the page's own overlays, [{ id, name, layer, on }]: on is whether it shows before the viewer has chosen
+  //   extras    the page's own overlays, [{ id, name, layer, on }]: on is whether it shows before the viewer has chosen. name is text: it can
+  //             be a friend's
   //   position  the control's corner (Leaflet's: 'topright' unless given)
   // Returns { type(): the type shown, exportTiles(): (z, x, y) -> tile URL for each layer the HD export draws, bottom first }.
   function attach(map, opts) {
@@ -83,7 +87,7 @@ var HWMap = (function () {
       });
     }
     (opts.extras || []).forEach(function (x) {
-      x.layer._hwId = x.id; overlayNames[x.name] = x.layer;
+      x.layer._hwId = x.id; overlayNames[text(x.name)] = x.layer;
       if (x.id in on ? on[x.id] : x.on) x.layer.addTo(map);
     });
     var follow = opts.base === 'scheme', start = follow ? schemeKey() : opts.base;

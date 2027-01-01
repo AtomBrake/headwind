@@ -4,6 +4,7 @@ There is no video encoder here, so the frames stay as they came. clean() changes
 It takes out where the video was taken: the position phones write in the header, and every track that isn't picture or sound, because action
 cameras record a whole GPS track there (GoPro's gpmd, DJI's subtitles). It first returns that position and the time, for photos.place()."""
 import re
+from bisect import bisect_right
 from datetime import datetime, timedelta, timezone
 
 _ISO6709 = re.compile(rb'([+-]\d{1,3}\.\d+)([+-]\d{1,3}\.\d+)(?:[+-]\d+(?:\.\d+)?)?/?')    # '+51.5074-000.1278+012.3/'
@@ -48,6 +49,21 @@ def _file_boxes(f, end):
         i += size
 
 
+def _zero(f, blank, frames):
+    """Write zeros over the parts of a file in blank, [(position, length)], that are inside its frames, [(start, end)] in order. A file can name the
+    same part any number of times: each byte is written once, a piece at a time."""
+    starts, done = [lo for lo, _ in frames], 0
+    for at, n in sorted(set(blank)):
+        i = bisect_right(starts, at) - 1
+        if i < 0 or at + n > frames[i][1]:
+            continue
+        at, end = max(at, done), at + n
+        while at < end:
+            f.seek(at)
+            at += f.write(bytes(min(end - at, 1 << 20)))
+        done = max(done, end)
+
+
 def clean(path):
     """Take where it was taken out of a video's file, in place. Returns {'lat', 'lng', 'taken'}: its position and time, None for
     what it doesn't say. Raises ValueError for a file that isn't an MP4 or MOV."""
@@ -72,10 +88,7 @@ def clean(path):
             if data != before:
                 f.seek(a)
                 f.write(data)
-            for at, n in blank:
-                if any(lo <= at and at + n <= hi for lo, hi in frames):
-                    f.seek(at)
-                    f.write(bytes(n))
+            _zero(f, blank, frames)
     return out
 
 

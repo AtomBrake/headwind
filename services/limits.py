@@ -51,6 +51,15 @@ def safe_zip_read(zf, name, limit=MAX_ACTIVITY_BYTES):
     return out
 
 
+MAX_CSV_BYTES = 200 * 1024 ** 2
+
+
+def zip_csv(zf, name):
+    """A csv file of a zip as text to read rows from, held to MAX_CSV_BYTES."""
+    import io
+    return io.StringIO(safe_zip_read(zf, name, MAX_CSV_BYTES).decode('utf-8-sig', errors='replace'), newline='')
+
+
 def check_zip(zf):
     if len(zf.infolist()) > MAX_ZIP_ENTRIES:
         raise LimitExceeded(f'archive has more than {MAX_ZIP_ENTRIES} files')
@@ -58,6 +67,7 @@ def check_zip(zf):
 
 def bounded_lines(resp, max_bytes, max_lines, max_seconds, max_line=5 * 1024 ** 2):
     """Yield lines from a streaming HTTP response, raising LimitExceeded past any budget."""
+    # One line that comes a byte at a time is peer_http's to stop: it cuts the connection when its time is over
     start, total, n = time.monotonic(), 0, 0
     while True:
         line = resp.readline(max_line + 1)

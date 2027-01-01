@@ -1310,7 +1310,12 @@ def backup_import():
         flash('No file selected.', 'error')
         return _back('restore')
 
-    from services import backup
+    from services import backup, security_log, sessions
+    refused = sessions.reauth(get_db(), request.form.get('password'))      # a backup brings its own sign-in, phones and friends
+    if refused:
+        flash(f'Headwind did not restore the backup. {refused}', 'error')
+        return _back('restore')
+    security_log.event('backup restored', 'started', ok=True)
     tmp_dir = None
     try:
         tmp_dir, tmp_db, assets = backup.stage_upload(f)

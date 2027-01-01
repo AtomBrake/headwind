@@ -532,6 +532,12 @@ def create_app():
         from services import exercise_pictures
         return exercise_pictures.svg(exercise_id)
 
+    @app.template_filter('handler_text')
+    def handler_text(value):
+        """A value between the quotes of a '...' in data-click= and the rest (static/js/actions.js): an id with a quote in it, which a restored
+        database can have, stays text. Jinja escapes it for the attribute as well."""
+        return str(value if value is not None else '').replace('\\', '\\\\').replace("'", "\\'")
+
     @app.template_filter('fmt_duration')
     def fmt_duration(secs):
         secs = int(secs or 0)

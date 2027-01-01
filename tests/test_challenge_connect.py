@@ -126,6 +126,28 @@ def test_the_starters_line_leaves_its_reader_out_and_keys_match_only_there(trio)
     assert len(tline['inviteKey']) == 64 and 'people' not in tline
 
 
+def test_the_code_that_was_passed_on_never_reads_anything_and_its_carrier_cannot_answer(trio):
+    alice, tom, carol, sent = trio
+    joined_by_all(trio)
+    cid, ref = card(tom)['id'], card(tom)['others'][0]['ref']
+    assert on(tom, lambda d: connect.ask(d, cid, ref, URLS['tom'])) is None
+    rid, code = on(alice, lambda d: d.execute("SELECT rid, shareCode FROM ConnectRequest WHERE kind='relay'").fetchone())
+    passed_on = feed_tokens.parse_share_code(code)[1]
+
+    def answers(**kw):
+        r = tom.test_client().post('/api/connect/answer', json={'rid': rid, 'answer': 'yes', **kw}, headers={'X-Feed-Token': passed_on})
+        return r.status_code, r.get_json()
+    status, said = answers(fresh=True, code=feed_tokens.share_code(URLS['alice'], 'hwf_' + 'x' * 43))
+    assert status == 400 and 'passed the request on' in said['error']                         # Alice, as Carol
+    status, said = answers(code=feed_tokens.share_code(URLS['carol'], 'hwf_' + 'x' * 43))
+    assert status == 400 and 'too old' in said['error']                                       # a Headwind that would use the code passed on
+    sync(carol, 'Alice')
+    assert on(carol, lambda d: connect.approve(d, waiting_on(carol)[0]['id'], URLS['carol'], 'Carol')) == (None, 'Tom')
+    assert tom.test_client().get('/api/feed', headers={'X-Feed-Token': passed_on}).status_code == 403
+    theirs = on(carol, lambda d: d.execute("SELECT token FROM Friend WHERE name='Tom'").fetchone()[0])
+    assert theirs != passed_on and tom.test_client().get('/api/feed', headers={'X-Feed-Token': theirs}).status_code == 200
+
+
 def test_asking_carol_links_the_two_headwinds(trio):
     alice, tom, carol, sent = trio
     joined_by_all(trio)
