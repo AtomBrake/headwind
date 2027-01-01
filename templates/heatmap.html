@@ -67,6 +67,7 @@
       <button class="preset-btn" data-click="applyPreset(this,'all')">All Time</button>
       <button class="preset-btn" data-click="applyPreset(this,'year')">This Year</button>
       <button class="preset-btn" data-click="applyPreset(this,'lastyear')">Last Year</button>
+      <button class="preset-btn" id="last12" data-click="applyPreset(this,'12m')">12 Months</button>
       <button class="preset-btn" data-click="applyPreset(this,'6m')">6 Months</button>
       <button class="preset-btn" data-click="applyPreset(this,'30d')">30 Days</button>
     </div>
@@ -122,6 +123,7 @@
     <div class="overlay-row">
       <span id="loadingMsg">Loading…</span>
       <span id="trackCount"></span>
+      <button class="preset-btn" id="viewBtn" data-click="switchView()" style="display:none;">Show all tracks</button>
       <button id="exportBtn" data-click="exportHD()" disabled>⬇ Export 3440×1440</button>
     </div>
     <!-- Activities whose track is not ready, such as during the corrections after an update -->

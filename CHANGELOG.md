@@ -54,6 +54,9 @@
 - **`docker-compose.yml` has the option `no-new-privileges`.** Your own file does not change. You can add the two lines to it.
 
 ### Changed
+- **The heatmap opens on your usual area.** This is the area with the most activities, for all sports. Before, it showed all the tracks, so one activity far away made the others very small.
+  - **Show all tracks** is a new button that shows them all. Select it again to go back to the usual area.
+  - The heatmap now opens with the last 12 months, and not with this year. In January, this year has almost no activities. **12 Months** is a new button beside the other periods.
 - **The top speed of a recording from the apps is more accurate.** The iPhone, Apple Watch and Android apps now write the speed from GPS in the file. Before, Headwind calculated it from the positions, and it was a few percent too low. This applies to new recordings.
 - **The apps write the time of each point with parts of a second.** Before, Headwind ignored one of two points in the same second.
 - **You can see why Settings has a number.** The number is the count of start-up repairs that you have not seen. These are corrections that Headwind makes to your saved data after an update.
@@ -86,6 +89,8 @@
   - A file that you exported before does not change. Export the activity again to get the climb and the pauses.
 - **A second lap that did not exist, in FIT files from the iPhone app of Strava.** The file repeats the last lap after the end of the activity, thus the **Laps** table showed the full distance two times. Headwind now ignores that lap, also for activities that you already have.
 - **The heatmap opens on your activities if you use the Ordnance Survey map.** That map shows only Great Britain and cannot zoom out. With one activity in a different country, the heatmap opened between the two places, with no tracks in view. The heatmap now opens on the grey map, and you can still select the Ordnance Survey map there.
+- **The heatmap always shows a place that you know.** With no activities in the selected dates, the map was empty. It now shows your usual area.
+- **The heatmap no longer stays on the Ordnance Survey map for a place that this map cannot show.** It then changes to the grey map. Your selection stays for the other maps.
 - **A map no longer covers an open menu.** On the page of a segment, the map hid the last items of the **⋯** menu, such as **Delete**. The correction applies to all the pages with a map.
 - **No more "Off route" for a full ride on a loop.** If you came to the end of a loop before its start, the app thought that you were almost at the finish. It then said "Off route" for the rest of the activity. Headwind now starts at the start of the loop, and it finds you again after a wrong match. This is for all sports, on the iPhone, the Watch and Android, and on the live link. **Update the server and the apps.**
 

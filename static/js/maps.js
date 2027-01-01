@@ -38,9 +38,9 @@ var HWMap = (function () {
     // Thunderforest's terms forbid proxies: the export loads these straight from the browser too
     tf_cycle:    { name: 'OpenCycleMap', needs: 'thunderforest', exp: [tf('cycle')], layers: [[tf('cycle'), { attribution: TF, maxZoom: 19 }]] },
     tf_outdoors: { name: 'Thunderforest Outdoors', needs: 'thunderforest', exp: [tf('outdoors')], layers: [[tf('outdoors'), { attribution: TF, maxZoom: 19 }]] },
-    // Zooms 7-16 only: free on the OpenData plan (17 and closer are Premium, charged past an allowance). Great Britain only (part: a map
-    // that has to show the whole world doesn't start on it, attach()'s world).
-    os:          { name: 'OS Outdoor (GB)', needs: 'os', part: true, exp: ['os'],
+    // Zooms 7-16 only: free on the OpenData plan (17 and closer are Premium, charged past an allowance). Great Britain only (part: the box
+    // it covers. A map that has to show the whole world doesn't start on it, attach()'s world, and leaves it for a place it can't show, fit()).
+    os:          { name: 'OS Outdoor (GB)', needs: 'os', part: [[49.8, -8.8], [60.9, 1.9]], exp: ['os'],
                    layers: [['https://api.os.uk/maps/raster/v1/zxy/Outdoor_3857/{z}/{x}/{y}.png?key=' + encodeURIComponent(KEYS.os || ''),
                              { minZoom: 7, maxNativeZoom: 16, maxZoom: 19,
                                attribution: 'Contains OS data &copy; Crown copyright and database rights ' + new Date().getFullYear() }]] },
@@ -74,7 +74,7 @@ var HWMap = (function () {
   //   extras    the page's own overlays, [{ id, name, layer, on }]: on is whether it shows before the viewer has chosen. name is text: it can
   //             be a friend's
   //   position  the control's corner (Leaflet's: 'topright' unless given)
-  // Returns { type(): the type shown, exportTiles(): (z, x, y) -> tile URL for each layer the HD export draws, bottom first }.
+  // Returns { type(): the type shown, fit(bounds, options): map.fitBounds, on a type that can show them, exportTiles(): (z, x, y) -> tile URL for each layer the HD export draws, bottom first }.
   function attach(map, opts) {
     var page = opts.page, st = load(page), on = st.on || {};
     var keys = opts.types === false ? [] : Object.keys(TYPES).filter(function (k) { return !TYPES[k].needs || KEYS[TYPES[k].needs]; });
@@ -133,8 +133,25 @@ var HWMap = (function () {
       removeEventListener('schemechange', rescheme);
     });
 
+    // Can this type show all of these bounds? One that covers a part of the world has nothing outside it, and can't zoom far out
+    function canShow(k, bounds, padding) {
+      if (!TYPES[k].part) return true;
+      if (!L.latLngBounds(TYPES[k].part).contains(bounds)) return false;
+      var z = TYPES[k].layers[0][1].minZoom, size = map.getSize();
+      var a = map.project(bounds.getNorthWest(), z), b = map.project(bounds.getSouthEast(), z);
+      return b.x - a.x + 2 * padding[0] <= size.x && b.y - a.y + 2 * padding[1] <= size.y;
+    }
+    // map.fitBounds, but never to a place the type shown can't show: the map then changes to the type it starts on. The viewer's pick stays
+    // saved, as this is none
+    function fit(bounds, options) {
+      bounds = L.latLngBounds(bounds);
+      if (current && !canShow(current, bounds, (options && options.padding) || [0, 0])) setType(follow ? schemeKey() : opts.base);
+      map.fitBounds(bounds, options);
+    }
+
     return {
       type: function () { return current; },
+      fit: fit,
       exportTiles: function () {
         var defs = current ? [TYPES[current]] : [];
         Object.keys(trails).forEach(function (k) { if (map.hasLayer(trails[k])) defs.push(TRAILS[k]); });
