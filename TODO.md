@@ -105,6 +105,13 @@ The sequence is: the dev branch and the channels, the new name, then the first s
 
 - [ ] **On a phone, the map buttons cover the filters of the Heatmap.** `#mapOverlay` (`templates/heatmap.html`) is at the top right and is almost as wide as a phone. The zoom and map type buttons are at the top left (`static/js/heatmap.js`), above the filters. They cover "All Time", "30 Days" and the start date, as `docs/screenshots/m-heatmap.jpg` shows. Put the buttons below the filters on a narrow screen, or let the athlete fold the filters.
 
+- [ ] **The Heatmap opens on a place where the athlete has no activities** (Tom, 2027-01-01). For Tom, it opens in the Middle East and not on the usual area. `loadRange` in `static/js/heatmap.js` fits the map to the box around all the points of all the tracks (`fitNext`). One activity far away, for example on a holiday, makes the box very large, and its middle can be a place with no tracks. One track with an incorrect position has the same effect.
+  - [ ] Make sure of the cause on a copy of the data: find the tracks that are far from the others (`minLat` to `maxLng` in `ActivityTrack`). Look for incorrect positions, for example near 0, 0, and for virtual activities that are not marked as virtual.
+  - [ ] Open on the area with the most activities, for all sports. Count each activity one time, so that one long track does not decide. Keep a button that shows all the tracks.
+  - [ ] Decide what a change of the dates or the filters does. It now fits the map to all the tracks again, which is correct for the dates of a holiday.
+  - [ ] Use the same rule for the start of the map on the Segments page. `_centre` in `routes/segments.py` uses the average of all the start points, which has the same fault.
+  - [ ] Add a test with many tracks in one area and one track on a different continent.
+
 - [ ] **Show the same point on all the charts of an activity in the iPhone and Android apps** (asked 2026-12-26). The web has this (`static/js/chart_link.js`). In the apps, the charts of an activity do not react to touch: `SeriesChart` in `ios/Headwind/Activities/ActivityDetailView.swift`, and `ActivitySeriesChart` in `ActivityDetailScreen.kt` in `android/`.
   - [ ] When you drag on a chart, show the values at that point on all the charts, and a dot on the map. The page must still scroll.
   - [ ] Do the same on the comparison with a friend (`TogetherView.swift`, `TogetherScreen.kt`).
