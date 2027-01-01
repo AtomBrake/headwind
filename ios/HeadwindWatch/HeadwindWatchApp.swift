@@ -223,7 +223,7 @@ private struct LockCover: View {
     var body: some View {
         ZStack {
             if pages.count > 1 { CrownPages(page: $page, pages: pages, touches: touches) }
-            Color.black.opacity(asking ? 0.7 : 0.001)
+            Color.black.opacity(asking ? 0.92 : 0.001)
                 .contentShape(Rectangle())
                 .onTapGesture {
                     asking = true
@@ -395,8 +395,8 @@ private struct ControlsPage: View {
 
     private var lockHelp: String {
         if workout.sport.isSwim { return "To unlock, hold the Digital Crown" }
-        let unlock = "To unlock, tap the screen, then hold the lock."
-        return workout.sport.usesGPS || workout.workouts.run != nil ? "When locked, turn the Digital Crown to change the page. " + unlock : unlock
+        let unlock = "To unlock, tap, then hold the lock."
+        return workout.sport.usesGPS || workout.workouts.run != nil ? unlock + " The Crown changes the page." : unlock
     }
 
     /// Where the live tracking link has got to: the server emails it to the contacts chosen beforehand, and it goes to the iPhone to send to
