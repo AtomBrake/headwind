@@ -67,6 +67,59 @@ struct RouteFollowTests {
         #expect(abs(f.offBy! - 200) < 5)
     }
 
+    /// A loop that ends 60 m east of its start.
+    private var loop: [[Double]] { line([(0, 0), (2000, 0), (2000, 2000), (0, 2000), (0, 60)]) }
+
+    @Test func aLoopReachedNearItsEndFirstIsFollowedFromItsStart() {
+        var f = RouteFollower(route: route(loop))
+        let door = at(-20, 130)                                    // near the end of the loop only
+        var matched = f.update(lat: door.lat, lon: door.lon)
+        #expect(!matched && f.done == nil)
+        #expect(abs(f.offBy! - 131.5) < 2)                         // metres to the start
+        var before = 0.0
+        for p in loop {
+            matched = f.update(lat: p[0], lon: p[1])
+            #expect(matched && f.done! >= before - 60)
+            before = f.done!
+        }
+        #expect(f.left! < 1)
+        for east in [60.0, 20, 0] {                                // the way home, over the start
+            let p = at(200, east)
+            f.update(lat: p.lat, lon: p.lon)
+        }
+        #expect(f.left! < 1)
+    }
+
+    @Test func nearTheStartOfALoopAStrayFixDoesntJumpToItsEnd() {
+        var f = RouteFollower(route: route(loop))
+        for (north, east) in [(0.0, 0.0), (40, 0), (20, 90)] {     // the last is on the end of the loop only
+            let p = at(north, east)
+            f.update(lat: p.lat, lon: p.lon)
+        }
+        #expect(abs(f.done! - 40) < 2)
+        let p = at(200, 0)
+        let matched = f.update(lat: p.lat, lon: p.lon)
+        #expect(matched && abs(f.done! - 200) < 2)
+    }
+
+    @Test func aWrongJumpAheadIsPutRight() {
+        // North 3 km, 200 m east, back south 2 km, and away; 10 m up each km
+        var f = RouteFollower(route: route(line([(0, 0), (3000, 0), (3000, 200), (1000, 200), (1000, 3000)], climb: { $0 / 100 })))
+        for north in stride(from: 0.0, through: 1000, by: 100) {
+            let p = at(north, 0)
+            f.update(lat: p.lat, lon: p.lon)
+        }
+        let over = at(1000, 200)
+        f.update(lat: over.lat, lon: over.lon)
+        #expect(f.done! > 5000)                                    // taken for a short cut
+        for north in stride(from: 1100.0, through: 2500, by: 100) {
+            let p = at(north, 0)
+            let matched = f.update(lat: p.lat, lon: p.lon)
+            #expect(matched && abs(f.done! - north) < 15)
+        }
+        #expect(abs(f.climbedSoFar - 25) < 1)                      // without the climb of the part in between
+    }
+
     @Test func beforeTheRouteIsReachedItSaysHowFarAway() {
         var f = RouteFollower(route: route(line([(0, 0), (3000, 0)])))
         let p = at(-800, 0)
@@ -187,6 +240,7 @@ struct RouteFollowTests {
         #expect(alarm.update(turns: Self.turns, done: 1010, speed: 8) == nil)             // the second turn was in the first alert
         #expect(alarm.update(turns: Self.turns, done: 1960, speed: 1) == nil)             // on foot: only from 30 m
         #expect(alarm.update(turns: Self.turns, done: 1975, speed: 1)?.words == "Turn around")
+        #expect(alarm.update(turns: Self.turns, done: 990, speed: 1)?.words == "Turn left, then turn right")   // back on an earlier part
         var fast = TurnAlarm()
         #expect(fast.update(turns: Self.turns, done: 840, speed: 25) == nil)              // never farther than 150 m
         #expect(fast.update(turns: Self.turns, done: 851, speed: 25) != nil)

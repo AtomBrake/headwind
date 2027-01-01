@@ -83,6 +83,7 @@ class TurnAlarm {
     /** The athlete is [done] metres along, at [speed] m/s. */
     fun update(turns: List<RouteTurn>, done: Double, speed: Double): Event? {
         val ahead = (speed * NOTICE_S).coerceIn(NEAREST, FARTHEST)
+        if (told > done + BACK) told = done
         val i = turns.indexOfFirst { it.at > max(done, told) }
         if (i < 0 || turns[i].at - done > ahead) return null
         val turn = turns[i]
@@ -97,6 +98,8 @@ class TurnAlarm {
         const val FARTHEST = 150.0
         /** A turn this near after another is in the same alert. */
         const val TOGETHER = 40.0
+        /** Farther back than this from the last alert, the athlete is on an earlier part of the route, and its turns get their alerts. */
+        const val BACK = 400.0
 
         fun next(turns: List<RouteTurn>, done: Double): RouteTurn? = turns.firstOrNull { it.at > done }
     }
@@ -112,7 +115,7 @@ class RouteFollower(val route: FollowRoute) {
         private set
     private var seg = 0
 
-    /** Metres from the last fix to the nearest of the line that was looked at. */
+    /** Metres from the last fix to the nearest of the line that was looked at. Near the start, with only the end of the loop in reach: to the start. */
     var offBy: Double? = null
         private set
 
@@ -147,7 +150,10 @@ class RouteFollower(val route: FollowRoute) {
         if (parts < 1) return false
         val near = Nearest()
         val was = done
-        val got = if (was != null) {
+        val toStart = metres(line[0][0], line[0][1], lat, lon)
+        val atStart = toStart <= NEAR_START
+        var got: Pair<Int, Double>?
+        if (was != null) {
             val s = min(seg, parts - 1)
             val (pLat, pLon) = point(line, s, was)
             val expect = was + metres(pLat, pLon, lat, lon)
@@ -155,14 +161,29 @@ class RouteFollower(val route: FollowRoute) {
             while (first > 0 && line[first][2] > was - BEHIND) first--
             var last = s
             while (last < parts - 1 && line[last + 1][2] < was + AHEAD) last++
-            match(line, lat, lon, first, last, expect, near) ?: match(line, lat, lon, last + 1, parts - 1, expect, near)
-        } else match(line, lat, lon, 0, parts - 1, null, near)
+            got = match(line, lat, lon, first, last, expect, near)
+                // Near the start, the end of the loop isn't a short cut.
+                ?: match(line, lat, lon, last + 1, parts - 1, expect, near)?.takeUnless { atStart && was < total / 2 && it.second > total / 2 }
+            // Neither near nor ahead: the match was wrong, so look at the part behind. Not from the end of the route, because the way home
+            // often crosses it.
+            if (got == null && total - was > ON_ROUTE) got = match(line, lat, lon, 0, first - 1, expect, near)
+        } else {
+            got = match(line, lat, lon, 0, parts - 1, null, near)
+            if (got != null && atStart && got.second > total / 2) {     // the end of the loop: the route isn't joined yet
+                got = null
+                near.metres = toStart
+            }
+        }
         offBy = near.metres
         if (got == null) return false
         seg = got.first
         val now = (got.second * 10).roundToInt() / 10.0
         done = now
-        if (hasClimb && was != null && now > was) climbedSoFar += max(0.0, climbed(now) - climbed(was))
+        if (hasClimb && was != null) {
+            if (now > was) climbedSoFar += max(0.0, climbed(now) - climbed(was))
+            // Back to an earlier part: that climbing wasn't done.
+            else if (now < was - 2 * BEHIND) climbedSoFar = max(0.0, climbedSoFar - max(0.0, climbed(was) - climbed(now)))
+        }
         return true
     }
 
@@ -188,6 +209,11 @@ class RouteFollower(val route: FollowRoute) {
         /** A fix is matched first within this far ahead of the last match, and this far behind it (live_share.AHEAD_M, BEHIND_M). */
         const val AHEAD = 2000.0
         const val BEHIND = 100.0
+        /**
+         * This close to the start of a route, a place in its second half isn't where the athlete is: a loop ends near its start
+         * (live_share.NEAR_START_M).
+         */
+        const val NEAR_START = 200.0
 
         /** The place on parts [first]..[last] within [ON_ROUTE] that is nearest [expect] metres along, or without it the first along. */
         private fun match(line: List<List<Double>>, lat: Double, lon: Double, first: Int, last: Int, expect: Double?, nearest: Nearest): Pair<Int, Double>? {

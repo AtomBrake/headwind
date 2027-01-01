@@ -111,6 +111,8 @@ struct TurnAlarm: Sendable, Equatable {
 
     /// The metres along the line up to which the turns had their alert.
     private var told = -1.0
+    /// Farther back than this from there, the athlete is on an earlier part of the route, and its turns get their alerts.
+    static let back = 400.0
 
     /// The first turn after `done` metres along the line.
     static func next(in turns: [RouteTurn], after done: Double) -> RouteTurn? {
@@ -120,6 +122,7 @@ struct TurnAlarm: Sendable, Equatable {
     /// The athlete is `done` metres along the line, at `speed` m/s. Returns the alert, if one is due now.
     mutating func update(turns: [RouteTurn], done: Double, speed: Double) -> Event? {
         let ahead = min(Self.farthest, max(Self.nearest, speed * Self.notice))
+        if told > done + Self.back { told = done }
         guard let i = turns.firstIndex(where: { $0.at > max(done, told) }), turns[i].at - done <= ahead else { return nil }
         let turn = turns[i]
         let then = i + 1 < turns.count && turns[i + 1].at - turn.at <= Self.together ? turns[i + 1] : nil
@@ -136,6 +139,9 @@ struct RouteFollower: Sendable, Equatable {
     /// A fix is matched first within this far ahead of the last match, and this far behind it (live_share.AHEAD_M, BEHIND_M).
     static let ahead = 2_000.0
     static let behind = 100.0
+    /// This close to the start of a route, a place in its second half isn't where the athlete is: a loop ends near its start
+    /// (live_share.NEAR_START_M).
+    static let nearStart = 200.0
 
     let route: FollowRoute
     /// Metres along the line of the last fix on it, and the part of the line it was on; nil until the athlete first reaches the line.
@@ -143,7 +149,8 @@ struct RouteFollower: Sendable, Equatable {
     private(set) var seg: Int?
     private var lastLat: Double?
     private var lastLon: Double?
-    /// Metres from the last fix to the nearest of the line searched (the stretch near the last match, else everything ahead).
+    /// Metres from the last fix to the nearest of the line searched (the stretch near the last match, else everything ahead, else everything).
+    /// Near the start, with only the end of the loop in reach: metres to the start.
     private(set) var offBy: Double?
     /// Metres the line climbs over the parts of it matched so far (live_share's routeUp): what the pace so far is taken to have climbed.
     private(set) var climbedSoFar = 0.0
@@ -179,6 +186,8 @@ struct RouteFollower: Sendable, Equatable {
         guard parts >= 1 else { return false }
         var nearest = Double.infinity
         var got: (Int, Double)?
+        let toStart = Self.metres(line[0][0], line[0][1], lat, lon)
+        let atStart = toStart <= Self.nearStart
         if let at, let seg {
             let s = min(seg, parts - 1)
             let was = Self.point(line, s, at)
@@ -190,9 +199,20 @@ struct RouteFollower: Sendable, Equatable {
             got = Self.match(line, lat, lon, first, last, expect, &nearest)
             if got == nil, last < parts - 1 {
                 got = Self.match(line, lat, lon, last + 1, parts - 1, expect, &nearest)
+                // Near the start, the end of the loop isn't a short cut.
+                if let found = got, atStart, at < total / 2, found.1 > total / 2 { got = nil }
+            }
+            // Neither near nor ahead: the match was wrong, so look at the part behind. Not from the end of the route, because the way home
+            // often crosses it.
+            if got == nil, first > 0, total - at > Self.onRoute {
+                got = Self.match(line, lat, lon, 0, first - 1, expect, &nearest)
             }
         } else {
             got = Self.match(line, lat, lon, 0, parts - 1, nil, &nearest)
+            if let found = got, atStart, found.1 > total / 2 {          // the end of the loop: the route isn't joined yet
+                got = nil
+                nearest = toStart
+            }
         }
         offBy = nearest
         lastLat = lat
@@ -201,7 +221,13 @@ struct RouteFollower: Sendable, Equatable {
         let was = at
         seg = got.0
         at = (got.1 * 10).rounded() / 10
-        if hasClimb, let was, let now = at, now > was { climbedSoFar += max(0, climbed(at: now) - climbed(at: was)) }
+        if hasClimb, let was, let now = at {
+            if now > was {
+                climbedSoFar += max(0, climbed(at: now) - climbed(at: was))
+            } else if now < was - 2 * Self.behind {                     // back to an earlier part: that climbing wasn't done
+                climbedSoFar = max(0, climbedSoFar - max(0, climbed(at: was) - climbed(at: now)))
+            }
+        }
         return true
     }
 

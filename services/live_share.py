@@ -71,6 +71,7 @@ ON_ROUTE_M = 50             # a reading this close to the route's line is on it
 OFF_AFTER = 2               # and this many readings in a row further off are off it
 AHEAD_M = 2_000             # a reading is matched first within this far ahead of the last match ...
 BEHIND_M = 100              # ... and this far behind it (GPS wanders; the rider turns round)
+NEAR_START_M = 200          # this close to the start of a route, a place in its second half isn't where the rider is: a loop ends near its start
 MOVING_MPS = 0.5            # slower than this between two points is stopped: the finish time is at the moving pace so far
 STOP_RADIUS_M = 50          # readings within this of where a stop began are still that stop (safety alerts); GPS wanders this much standing
 OUT_QUIET_S = 3600          # a running link with no reading for this long isn't shown to friends as out now (a phone that died)
@@ -343,12 +344,15 @@ def _route_state(share):
 
 def _save_route_state(db, share_id, state, line=None, was=None, first=None):
     """Keep the route state, adding what the line climbs from where it was (was['at'], else `first`) to where it is now to routeUp, when it
-    moved on along it."""
+    moved on along it. When it went back to an earlier part of the route (_follow), what the line climbs between the two comes off again."""
     up = 0.0
     start = was['at'] if was and was['at'] is not None else first
-    if line and len(line[0]) > 3 and start is not None and state['at'] is not None and state['at'] > start:
-        up = max(0.0, _climbed_at(line, state['at']) - _climbed_at(line, start))
-    db.execute('UPDATE LiveShare SET routeAt=?, routeSeg=?, routeMiss=?, routeUp=routeUp+? WHERE id=?',
+    if line and len(line[0]) > 3 and start is not None and state['at'] is not None:
+        if state['at'] > start:
+            up = max(0.0, _climbed_at(line, state['at']) - _climbed_at(line, start))
+        elif state['at'] < start - 2 * BEHIND_M:             # a jump, and not the rider turning round
+            up = min(0.0, _climbed_at(line, state['at']) - _climbed_at(line, start))
+    db.execute('UPDATE LiveShare SET routeAt=?, routeSeg=?, routeMiss=?, routeUp=MAX(0, routeUp+?) WHERE id=?',
                [state['at'], state['seg'], state['miss'], up, share_id])
 
 
@@ -388,13 +392,21 @@ def _match(line, lat, lng, first, last, expect=None):
 
 def _follow(line, state, lat, lng):
     """The route state ({at, seg, miss}) after a reading at this position. Searched from BEHIND_M behind the last match to AHEAD_M ahead of
-    it first, then the rest of the route ahead (rejoining it after a short cut), taking the place nearest the last match plus how far the
-    rider has gone since; the first reading takes the first place along. Off the line, at and seg stay and miss counts."""
+    it first, then the rest of the route ahead (rejoining it after a short cut), then the part behind (the match was wrong), taking the place
+    nearest the last match plus how far the rider has gone since; the first reading takes the first place along. Off the line, at and seg stay
+    and miss counts.
+    A loop ends near its start. So near the start, a first reading on the second half only hasn't joined the route yet, and one on the first
+    half doesn't jump to the second. At the end of the route the part behind isn't searched: the way home often crosses it.
+    The apps do the same: RouteFollower in ios/Shared/RouteFollow.swift and in the Android app's RouteFollow.kt."""
     n = len(line) - 1                        # parts of the line
     if n < 1:
         return state
+    total = line[-1][2]
+    near_start = _metres(line[0][0], line[0][1], lat, lng) <= NEAR_START_M
     if state['at'] is None:
         got = _match(line, lat, lng, 0, n - 1)
+        if got and near_start and got[1] > total / 2:
+            return {**state, 'miss': 0}
     else:
         at, seg = state['at'], min(state['seg'] or 0, n - 1)
         was = _point_at(line, seg, at)
@@ -408,6 +420,10 @@ def _follow(line, state, lat, lng):
         got = _match(line, lat, lng, first, last, expect)
         if got is None and last < n - 1:
             got = _match(line, lat, lng, last + 1, n - 1, expect)
+            if got and near_start and at < total / 2 < got[1]:
+                got = None
+        if got is None and first > 0 and total - at > ON_ROUTE_M:
+            got = _match(line, lat, lng, 0, first - 1, expect)
     if got is None:
         return {**state, 'miss': state['miss'] + 1}
     return {'at': round(got[1], 1), 'seg': got[0], 'miss': 0}

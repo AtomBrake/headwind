@@ -67,6 +67,7 @@
 - **A second lap that did not exist, in FIT files from the iPhone app of Strava.** The file repeats the last lap after the end of the activity, thus the **Laps** table showed the full distance two times. Headwind now ignores that lap, also for activities that you already have.
 - **The heatmap opens on your activities if you use the Ordnance Survey map.** That map shows only Great Britain and cannot zoom out. With one activity in a different country, the heatmap opened between the two places, with no tracks in view. The heatmap now opens on the grey map, and you can still select the Ordnance Survey map there.
 - **A map no longer covers an open menu.** On the page of a segment, the map hid the last items of the **⋯** menu, such as **Delete**. The correction applies to all the pages with a map.
+- **No more "Off route" for a full ride on a loop.** If you came to the end of a loop before its start, the app thought that you were almost at the finish. It then said "Off route" for the rest of the activity. Headwind now starts at the start of the loop, and it finds you again after a wrong match. This is for all sports, on the iPhone, the Watch and Android, and on the live link. **Update the server and the apps.**
 
 ## [1.0.0-beta.6] - 2026-12-27
 

@@ -212,6 +212,7 @@ The sequence is: the dev branch and the channels, the new name, then the first s
     - The tap and the sound of the Watch when you leave the route and come back, also with the wrist down.
     - The notification of the phone in a pocket, and its vibration with the app open.
     - A route without a signal.
+    - A loop that ends near its start, with the start of the recording near the end of the loop (corrected 2027-01-01, tested with one real track). Also cut a corner, leave the route and come back.
     - The finish time against the time when you arrived.
     - A live link with **Show my route** on, from the phone and from the Watch, and with a change on the phone during the ride.
   - [ ] **The recording's Live Activity** (`ios/HeadwindWidgets/RecordingLiveActivity.swift`, `RecordingActivityController`; built and with unit tests, but no person saw it on a screen yet). On an iPhone and an iPhone Duo, examine:
