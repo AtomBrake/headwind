@@ -1,4 +1,5 @@
 import SwiftUI
+import WatchKit
 
 @main
 struct HeadwindWatchApp: App {
@@ -167,19 +168,70 @@ struct StartView: View {
 struct RecordingView: View {
     @Environment(WorkoutManager.self) private var workout
     @State private var page = 1
+    /// Water Lock is on: no touch arrives, so the Digital Crown changes the page instead.
+    @State private var locked = false
+
+    /// The pages to read, in their order on the screen. Not the controls: a locked screen takes no touch.
+    private var readable: [Int] {
+        [1] + (workout.workouts.run != nil ? [3] : []) + (workout.sport.usesGPS ? [2] : [])
+    }
 
     var body: some View {
         TabView(selection: $page) {
             ControlsPage(onLock: { page = workout.workouts.run != nil ? 3 : 1 }).tag(0)   // locked, no swipe can reach the figures
             MetricsPage().tag(1)
-            if workout.workouts.run != nil { WorkoutStepPage().tag(3) }
+            if workout.workouts.run != nil { WorkoutStepPage().scrollDisabled(locked).tag(3) }
             // The sport is fixed once recording, so the page count doesn't change mid-recording.
             if workout.sport.usesGPS {
-                MapPage(showing: page == 2).tag(2)
+                MapPage(showing: page == 2, locked: locked).tag(2)
             }
         }
         .tabViewStyle(.page)
+        // There only while locked, so that the crown zooms the map and scrolls the pages as usual at other times.
+        .overlay { if locked, readable.count > 1 { CrownPages(page: $page, pages: readable) } }
         .onAppear { if workout.workouts.run != nil { page = 3 } }
+        .task { await watchLock() }
+    }
+
+    /// watchOS doesn't tell an app when Water Lock goes on or off, and it can also go on from Control Center: look each second.
+    private func watchLock() async {
+        while !Task.isCancelled {
+            let on = WKInterfaceDevice.current().isWaterLockEnabled
+            if on != locked {
+                if on, !readable.contains(page) { page = workout.workouts.run != nil ? 3 : 1 }
+                locked = on
+            }
+            try? await Task.sleep(for: .seconds(1))
+        }
+    }
+}
+
+/// Takes the Digital Crown while the screen is locked: one click of it, one page on or back, stopping at the first and the last.
+private struct CrownPages: View {
+    @Binding var page: Int
+    let pages: [Int]
+    @State private var turned: Double
+    @FocusState private var focused: Bool
+
+    init(page: Binding<Int>, pages: [Int]) {
+        _page = page
+        self.pages = pages
+        _turned = State(initialValue: Double(pages.firstIndex(of: page.wrappedValue) ?? 0))
+    }
+
+    var body: some View {
+        Color.clear
+            .focusable()
+            .focused($focused)
+            .focusEffectDisabled()
+            .digitalCrownRotation($turned, from: 0, through: Double(pages.count - 1), by: 1, sensitivity: .low,
+                                  isContinuous: false, isHapticFeedbackEnabled: true)
+            .onChange(of: turned) { _, now in
+                let next = pages[min(pages.count - 1, max(0, Int(now.rounded())))]
+                if next != page { withAnimation { page = next } }
+            }
+            .onAppear { focused = true }
+            .accessibilityHidden(true)
     }
 }
 
@@ -249,7 +301,9 @@ private struct ControlsPage: View {
                     Label("Lock", systemImage: "lock.fill")
                 }
                 .accessibilityIdentifier("watch-lock")
-                Text("To unlock, hold the Digital Crown")
+                Text(workout.sport.usesGPS || workout.workouts.run != nil
+                     ? "When locked, turn the Digital Crown to change the page. Hold it to unlock."
+                     : "To unlock, hold the Digital Crown")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

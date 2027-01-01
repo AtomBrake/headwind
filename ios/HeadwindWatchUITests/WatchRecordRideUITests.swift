@@ -77,6 +77,29 @@ final class WatchRecordRideUITests: XCTestCase {
         _ = launch()       // discards it
     }
 
+    /// Locked, the crown goes from the figures to the map and back. The simulator shows that our part works, not that a real Watch gives an
+    /// app the crown during Water Lock.
+    func testTheCrownChangesThePageWhileLocked() throws {
+        let app = launch()
+        try startRecording(app, sport: "Ride")
+        app.swipeRight()   // controls page
+        let lock = app.buttons["watch-lock"]
+        for _ in 0..<4 where !(lock.exists && lock.isHittable) { app.swipeUp() }
+        lock.tap()
+        Thread.sleep(forTimeInterval: 3)   // the app looks for the lock each second
+        XCTAssertTrue(clock(app).isHittable, "The figures don't show after Lock")
+        XCUIDevice.shared.rotateDigitalCrown(delta: 1)
+        Thread.sleep(forTimeInterval: 2)
+        snapshot(app, "locked-map")
+        XCTAssertTrue(app.staticTexts["watch-map-distance"].isHittable, "The crown didn't go to the map")
+        XCUIDevice.shared.rotateDigitalCrown(delta: -1)
+        Thread.sleep(forTimeInterval: 2)
+        snapshot(app, "locked-figures")
+        XCTAssertFalse(app.staticTexts["watch-map-distance"].isHittable, "The crown didn't go back to the figures")
+        app.terminate()
+        _ = launch()       // discards it
+    }
+
     /// A strength workout, set by set: repetitions wait for Done, a rest counts down, and Back goes to the set again.
     func testAStrengthWorkoutSetBySet() throws {
         let day = Date.now.formatted(.iso8601.year().month().day().dateSeparator(.dash))
