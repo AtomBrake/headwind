@@ -544,7 +544,7 @@ Each map (activities, segments, heatmap) has a picker with these types:
 
 On an activity, there are different switches for the direction arrows, the wind arrows and the distance markers at each mile or km. There are fewer markers when you zoom out.
 
-If you select a type on one map, all maps use it until you close the browser. After that, each kind of map uses the last type that you selected on it. Headwind remembers the switches for each kind of map.
+If you select a type on one map, all maps use it until you close the browser. After that, each kind of map uses the last type that you selected on it. The heatmap never opens on the Ordnance Survey map, because that map cannot zoom out to show other countries. You can still select it there. Headwind remembers the switches for each kind of map.
 
 ### Pages for each sport
 - On foot: pace and splits for each mile or km.
