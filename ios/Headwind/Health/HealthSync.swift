@@ -727,7 +727,7 @@ final class HealthSync {
                                   elevationGain: 0, averageHeartRate: hrs.isEmpty ? workoutHR.map { Int($0.rounded()) } : hrs.reduce(0, +) / hrs.count,
                                   sport: sport, calories: kcal)
         let name = GPXWriter.rideName(summary)
-        let gpx = route.isEmpty ? nil : GPXWriter.gpx(segments: [route], name: name, type: sport.gpxType, creator: "Apple Health")
+        let gpx = route.isEmpty ? nil : GPXWriter.gpx(segments: [route], name: name, type: sport.gpxType, creator: "Apple Health", wholeSeconds: true)
         do throws(AppError) {
             _ = try await session.call { client async throws(AppError) in
                 try await Uploader.upload(summary: summary, id: workout.uuid, name: name, gpx: gpx, clientID: id, with: client)

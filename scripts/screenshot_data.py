@@ -1,5 +1,5 @@
 """What a demo build does not have and the pictures of the docs need: photos, Zwift activities (two with a second
-recording), a training plan and a routine from the Workout builder. scripts/screenshots.py puts it into its own copy of the build. It is not in the public demo.
+recording), the heights of the Watch, a training plan and a routine from the Workout builder. scripts/screenshots.py puts it into its own copy of the build. It is not in the public demo.
 
 All of it is made here. The photos are the CC0 ones of the demo (demo/demo_photos.py), the Zwift tracks follow the routes that come with Headwind
 (services/zwift_data), and the plan is written below: no AI is asked. No coordinate of a real activity is in it.
@@ -39,11 +39,12 @@ def photos(db, db_path, cache):
 
 
 def add(db):
-    """The Zwift activities, the plan and the routine. Commits."""
+    """The Zwift activities, the heights of the Watch, the plan and the routine. Commits."""
     from services import training_load, zwift_routes
     rider = _rider(db)
     _zwift(db, rider)
     zwift_routes.fill(db)
+    _watch_heights(db, rider)
     _plan(db, rider)
     _routine(db, rider)
     db.commit()
@@ -52,6 +53,27 @@ def add(db):
 
 def _rider(db):
     return db.execute('SELECT MIN(id) FROM Rider').fetchone()[0]
+
+
+def _watch_heights(db, rider):
+    """The altimeter and the air pressure of the Watch on each run with a track, near the altitude that it has: the pictures show one of them."""
+    from services import altitudes, streams
+    rng = random.Random(11)
+    for (rid,) in db.execute("SELECT id FROM Activity WHERE type='Run' AND riderId=?", [rider]).fetchall():
+        s = streams.load(db, rid)
+        ele = (s.get('altitude') or {}).get('data') or []
+        if len(ele) < altitudes.MIN_POINTS:
+            continue
+        a = p = 0.0
+        alt, hpa = [], []
+        for i, m in enumerate(ele):
+            mean = ele[max(0, i - 8):i + 9]
+            m = sum(mean) / len(mean)
+            a, p = 0.99 * a + rng.gauss(0, 0.05), 0.998 * p + rng.gauss(0, 0.12)
+            alt.append(round(m + 4 + a, 1))
+            hpa.append(round(altitudes.SEA_LEVEL_HPA * (1 - (m + 30 + p) / 44330.0) ** 5.255, 2))
+        streams.save(db, rid, {**s, 'altimeter': {'data': alt}, 'pressure': {'data': hpa},
+                               'phoneNear': {'data': [int(i > 0.6 * len(ele)) for i in range(len(ele))]}})
 
 
 # ---------------------------------------------------------------- Zwift

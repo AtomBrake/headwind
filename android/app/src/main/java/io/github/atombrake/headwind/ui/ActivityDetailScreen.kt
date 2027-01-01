@@ -531,6 +531,9 @@ private fun ActivityBody(
                 detail.cadence?.takeIf { it > 0 }?.let { add("Cadence" to "${Units.whole(it)} rpm") }
                 detail.calories?.takeIf { it > 0 }?.let { add("Calories" to Units.whole(it)) }
                 detail.steps?.takeIf { it > 0 }?.let { add("Steps" to Units.whole(it)) }
+                detail.runningForm?.strideM?.let { add("Stride length" to "%.2f m".format(it)) }
+                detail.runningForm?.contactMs?.let { add("Ground contact time" to "${Units.whole(it)} ms") }
+                detail.runningForm?.oscillationCm?.let { add("Vertical oscillation" to "%.1f cm".format(it)) }
             }
             StatGrid(stats.map { (caption, value) -> Figure(value, caption) })
             detail.zwiftRoute?.let {

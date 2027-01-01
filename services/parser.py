@@ -364,6 +364,24 @@ def missing_climb(streams, sport):
     return gain if gain >= TRACK_CLIMB_MIN_M else 0.0
 
 
+def _app_values(extensions):
+    """{name: number} of a point's extensions in a GPX of Headwind's own apps, read in one pass."""
+    out = {}
+    for ext in extensions or []:
+        for el in ext.iter():
+            try:
+                out[_tag(el)] = float(el.text)
+            except (TypeError, ValueError):              # an element that only holds others
+                pass
+    return out
+
+
+# What the apps write for each point besides what any GPX has (ios/Shared/GPXWriter.swift): the element's name, and its stream
+_APP_STREAMS = (('speed', 'velocity_smooth'), ('altimeter', 'altimeter'), ('pressure', 'pressure'), ('phone', 'phoneNear'),
+                ('stride', 'strideLength'), ('contact', 'groundContact'), ('oscillation', 'verticalOscillation'))
+SPEED_KNOWN = 0.9           # an app's GPS speed is used when at least this share of the points has one; else the speed is the track's
+
+
 def _declare_missing_prefixes(text):
     """Avinox writes <avinox:totalDistance> without ever declaring xmlns:avinox, which is not well-formed XML, so gpxpy rejects the whole file
     ("unbound prefix"). Declare any prefix that is used but never declared on the root <gpx> element; files that are already valid are untouched."""
@@ -471,7 +489,8 @@ def parse_gpx(data: bytes, stopped_speed=None, smooth_gain=False):
             import logging; logging.getLogger(__name__).warning('parse_gpx: no timestamps in track — cannot import route-only files')
         return None
 
-    start = points[0].time
+    from_app = gpx.creator in APP_CREATORS
+    start = points[0].time.replace(microsecond=0) if from_app else points[0].time     # the apps write parts of a second; a start has none
     name = 'Imported Ride'
     sport_type = 'Ride'
     if gpx.tracks:
@@ -493,7 +512,7 @@ def parse_gpx(data: bytes, stopped_speed=None, smooth_gain=False):
         id_distance = old.moving_distance if old else 0
     distance, moving_time = _track_totals(gpx.tracks[0]) if gpx.tracks else (0, 0)
     uphill, _ = gpx.tracks[0].get_uphill_downhill() if gpx.tracks else (0, 0)
-    if smooth_gain or gpx.creator in APP_CREATORS:       # a phone's or a watch's altitude is noisy: the apps show the climb without the noise too
+    if smooth_gain or from_app:       # a phone's or a watch's altitude is noisy: the apps show the climb without the noise too
         uphill = _gain_smoothed([p.elevation for p in points if p.elevation is not None])
     elif gpx.creator == EXPORT_CREATOR and gpx.tracks:   # the climb that the activity had; an older export does not give it
         climb = _ext_value(gpx.tracks[0].extensions, 'climb')
@@ -522,10 +541,16 @@ def parse_gpx(data: bytes, stopped_speed=None, smooth_gain=False):
         rows.append({'time': pt.time,
                      'latlng': [pt.latitude, pt.longitude] if pt.latitude is not None and pt.longitude is not None else None,
                      'altitude': pt.elevation, 'heartrate': hr, 'cadence': cad, 'watts': pwr})
+        if from_app:
+            app = _app_values(pt.extensions)
+            rows[-1].update((stream, app.get(tag)) for tag, stream in _APP_STREAMS)
         if hr is not None:
             hr_s.append(int(hr))
         if pwr is not None:
             pwr_s.append(int(pwr))
+    if from_app and sum(r['velocity_smooth'] is not None for r in rows) < SPEED_KNOWN * len(rows):
+        for r in rows:
+            r['velocity_smooth'] = None
     streams, _ = aligned_streams(rows, start)            # one value per point in every stream (distance measured along the track)
     latlng = (streams.get('latlng') or {}).get('data') or []
 
@@ -1034,14 +1059,28 @@ def _tcx_time(s):
         return None
 
 
-def _carried(vals):
+HOLD_S = 30             # _carried: a sensor's reading stands for the points after it for this long, or...
+HOLD_TIMES = 3          # ... this many times its usual interval, for a device that writes one a minute
+
+
+def _carried(vals, times=None):
     """A stream with gaps (a sensor that dropped out for a few points) as one value per point: the last reading is carried forward, and the first one
-    back over any leading gap. Segments, best efforts and the charts all index every stream by the same point."""
+    back over any leading gap. Segments, best efforts and the charts all index every stream by the same point. With the points' times (seconds), a
+    gap longer than HOLD_S stays empty (None): one old heart rate isn't the heart rate of the next minutes."""
     first = next(v for v in vals if v is not None)
     out, last = [], first
     for v in vals:
         last = v if v is not None else last
         out.append(last)
+    if times is None or None not in vals:
+        return out
+    known = [i for i, v in enumerate(vals) if v is not None]
+    steps = sorted(times[b] - times[a] for a, b in zip(known, known[1:]))
+    hold = max(HOLD_S, HOLD_TIMES * steps[len(steps) // 2]) if steps else HOLD_S
+    for a, b in zip([None, *known], [*known, None]):          # the points between two readings, before the first and after the last
+        lo, hi = 0 if a is None else a + 1, len(vals) if b is None else b
+        if lo < hi and times[hi - 1 if b is None else b] - times[0 if a is None else a] > hold:
+            out[lo:hi] = [None] * (hi - lo)
     return out
 
 
@@ -1192,7 +1231,10 @@ def lead_in_time(streams):
     return t[0] if MOVING_MPS <= d[0] / t[0] <= _MAX_PLAUSIBLE['speed'] else 0
 
 
-_STREAM_KEYS = (('latlng', None), ('altitude', 1), ('heartrate', 0), ('cadence', 0), ('watts', 0), ('velocity_smooth', 3), ('distance', 1))
+_STREAM_KEYS = (('latlng', None), ('altitude', 1), ('heartrate', 0), ('cadence', 0), ('watts', 0), ('velocity_smooth', 3), ('distance', 1),
+                ('altimeter', 1), ('pressure', 2), ('phoneNear', 0), ('strideLength', 2), ('groundContact', 0), ('verticalOscillation', 1))
+# The streams that can have a gap (None), when their sensor gave nothing for longer than _carried holds a reading
+SENSOR_STREAMS = ('heartrate', 'cadence', 'watts', 'altimeter', 'pressure', 'phoneNear', 'strideLength', 'groundContact', 'verticalOscillation')
 
 
 def aligned_streams(points, start):
@@ -1200,7 +1242,7 @@ def aligned_streams(points, start):
     efforts, roughness and the charts all index them so. `points`: dicts with 'time' (a datetime) and any of the _STREAM_KEYS. A point with no
     time, or a repeated or backwards one, is dropped, and so (when the track has any GPS) is one with no position: a device that writes a record
     before its first fix, or more records than fixes, used to make `time` longer than `latlng`, so every time read against a position was off.
-    A channel's gaps are filled (_carried). With no distance channel, it is measured along the track. Returns (streams, the kept points)."""
+    A channel's short gaps are filled, and a sensor's long ones stay empty (_carried). With no distance channel, it is measured along the track. Returns (streams, the kept points)."""
     timed, prev = [], None
     has_gps = any(p.get('latlng') for p in points)
     for p in points:
@@ -1215,8 +1257,8 @@ def aligned_streams(points, start):
         if key == 'altitude':
             vals = without_stuck_heights(vals)
         if any(v is not None for v in vals):
-            vals = _carried(vals)
-            streams[key] = {'data': vals if nd is None else [round(v, nd) if nd else int(v) for v in vals]}
+            vals = _carried(vals, streams['time']['data'] if key in SENSOR_STREAMS else None)
+            streams[key] = {'data': vals if nd is None else [None if v is None else round(v, nd) if nd else int(v) for v in vals]}
     if 'distance' not in streams and 'latlng' in streams:
         measure_along(streams)
     return streams, timed

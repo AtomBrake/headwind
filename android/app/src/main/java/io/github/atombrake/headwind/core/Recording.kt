@@ -30,7 +30,7 @@ import kotlin.math.sqrt
 @Serializable
 data class RidePoint(
     val time: Long, val lat: Double, val lon: Double, val ele: Double? = null,
-    /** Metres either way; used to drop poor fixes, not written to the GPX. */
+    /** Metres either way; used to drop poor fixes. */
     val accuracy: Double? = null,
     /** m/s, as the phone gives it; null when it didn't know. */
     val speed: Double? = null,
@@ -195,7 +195,8 @@ object StoredSport : KSerializer<Sport> {
 object GpxWriter {
     fun gpx(segments: List<List<RidePoint>>, name: String, type: String): ByteArray = buildString {
         append("""<?xml version="1.0" encoding="UTF-8"?>""").append('\n')
-        append("""<gpx version="1.1" creator="Headwind Android" xmlns="http://www.topografix.com/GPX/1/1">""").append('\n')
+        append("""<gpx version="1.1" creator="Headwind Android" xmlns="http://www.topografix.com/GPX/1/1" """)
+        append("""xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v2" xmlns:hw="https://github.com/AtomBrake/headwind">""").append('\n')
         segments.firstOrNull { it.isNotEmpty() }?.let { append("  <metadata><time>${time(it.first().time)}</time></metadata>\n") }
         append("  <trk>\n    <name>${escape(name)}</name>\n    <type>${escape(type)}</type>\n")
         segments.filter { it.isNotEmpty() }.forEach { segment ->
@@ -203,7 +204,14 @@ object GpxWriter {
             segment.forEach { p ->
                 append("      <trkpt lat=\"${"%.7f".format(Locale.ROOT, p.lat)}\" lon=\"${"%.7f".format(Locale.ROOT, p.lon)}\">")
                 p.ele?.let { append("<ele>${"%.1f".format(Locale.ROOT, it)}</ele>") }
-                append("<time>${time(p.time)}</time></trkpt>\n")
+                append("<time>${EXACT.format(Instant.ofEpochMilli(p.time))}</time>")
+                if (p.speed != null || p.accuracy != null) {        // as ios/Shared/GPXWriter.swift: services/parser.py reads the speed
+                    append("<extensions>")
+                    p.speed?.let { append("<gpxtpx:TrackPointExtension><gpxtpx:speed>${"%.2f".format(Locale.ROOT, it)}</gpxtpx:speed></gpxtpx:TrackPointExtension>") }
+                    p.accuracy?.let { append("<hw:hacc>${"%.1f".format(Locale.ROOT, it)}</hw:hacc>") }
+                    append("</extensions>")
+                }
+                append("</trkpt>\n")
             }
             append("    </trkseg>\n")
         }
@@ -211,6 +219,8 @@ object GpxWriter {
     }.encodeToByteArray()
 
     fun gpx(segments: List<List<RidePoint>>, summary: RideSummary): ByteArray = gpx(segments, summary.name(), summary.sport.gpxType)
+
+    private val EXACT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT).withZone(ZoneOffset.UTC)
 
     private fun time(ms: Long) = DateTimeFormatter.ISO_INSTANT.format(Instant.ofEpochMilli(ms).truncatedTo(ChronoUnit.SECONDS).atOffset(ZoneOffset.UTC))
 
