@@ -20,8 +20,9 @@ This page is for people who change the code. It records the decisions that [OWAS
 - A session is a row in `WebSession`. The cookie contains a random id of 256 bits, and the row contains its SHA-256 hash.
 - A session ends 30 days after its last use, and 90 days after the sign-in. These values are long, because one person uses Headwind on their own devices.
 - Each sign-in and each new password makes a new id. The number of sessions has no limit. Settings shows them, and the owner can end them.
-- A restore keeps the sessions of the server, not those of the backup.
+- A restore keeps the sessions of the server, not those of the backup. If the backup came from the same server, the restore also keeps its phones, friend codes, share links and live links (`backup._carry_access`). Thus access that the owner revoked does not come back. On a new server, those of the backup are in use.
 - `sessions.reauth` asks for the password again before an action that gives lasting access. One password is sufficient for 10 minutes.
+- A restore also asks for the password, because a backup contains a sign-in.
 - The limits on sign-in are in `services/signin_limit.py`. A signed cookie marks a browser that signed in before. It does not replace the password.
 - The second step is TOTP (RFC 6238). A code works one time. After 10 incorrect codes in one hour, the second step closes for one hour.
 - A new `APP_PASSWORD` in the environment replaces the saved login and turns off the second step. A person who can change it already controls the server.
@@ -56,16 +57,39 @@ This page is for people who change the code. It records the decisions that [OWAS
 - a sign-in, a failed sign-in, a sign-out, and browsers that the owner signed out
 - a changed login, the second step turned on or off, and new recovery codes
 - a refused password for a protected action
-- a phone, a backup token or a friend code that the owner made or revoked, and a backup with the secrets key
+- a phone, a backup token or a friend code that the owner made or revoked, a backup with the secrets key, and a restore
 - a refused token, and a request that came from a different site.
 
-The log files are in the data folder (`LOG_DIR`), and Headwind keeps 6 files of 5 MB. `services/logs.py` removes known secrets from each line. To keep a copy on a different machine, set `LOG_FORMAT=json` and collect the console output.
+The log files are in the data folder (`LOG_DIR`), and Headwind keeps 6 files of 5 MB. `services/logs.py` removes known secrets from each line. Any person can send a request with any address. Thus `logs.asked` cuts the address, and replaces its line breaks. To keep a copy on a different machine, set `LOG_FORMAT=json` and collect the console output.
 
 ## Addresses that other people choose
 
 - `services/addresses.py` decides if an address is public. `services/event_page.py` uses it for the website of an event.
 - `services/peer_http.py` uses it for an address that another Headwind sends (`Friend.publicOnly`). It connects to the address that it examined, and thus a second DNS answer has no effect.
 - An address that the owner types can be private, because the Headwind of a friend, Home Assistant or Ollama can be on the same network.
+
+## Data from a friend, a backup or a file
+
+Do not trust these three. A friend can have a changed Headwind, and a backup or a file can come from a different person.
+
+- `streams.clean` examines the streams of a friend, and `_shared_value` in `routes/friends.py` examines each other value. All pages and background jobs read streams without a check, so a bad value must not get into the database.
+- A calculation that goes along a track in steps needs a limit on the distance, for example `MAX_TRACK_M` in `services/elevation.py`. One wrong point can make a track of millions of kilometres.
+- A comparison of many tracks or segments needs a limit on the work (`segments.match_segment_efforts`, `segment_sources.crowded`).
+- `services/peer_http.py` cuts a connection to a friend when its total time is over. A time limit for each read is not sufficient. One sync has limits on its time, its number of activities and the free space on the disk.
+- Get files from a friend before you start to write to the database, and not during the write.
+- Only the friend from whom a challenge came can change it. The field `own` in a line is only what the sender says.
+- A friend who passes on a link request could answer it as the other person. The token that they passed on never reads data, and an answer from their own address is refused. They could still use a different address. The owner sees the address on the Friends page.
+- A backup is a database, and a database can contain code. `backup._only_our_code` removes each trigger and view that Headwind does not make.
+- A file name from the database must not go out of its folder. Compare it with `os.path.basename` before you delete or read the file.
+- In a regular expression for data from other people, each part must read the text only one time. Do not put two repeated parts that match the same characters adjacent to each other.
+
+A friend code from a phone has the number of that phone (`FeedToken.deviceId`). If the owner revokes the phone, its unused codes end and its used codes pause.
+
+## Text that gets into a page
+
+- Leaflet reads the names in its layers control as HTML. `HWMap.attach` escapes them.
+- `static/js/actions.js` calls only functions that a script of Headwind made. It does not find an element by its id, and it goes from an element only to its form. `data-error` can only call a function by its name, because it starts without a click.
+- Use the filter `handler_text` for a value between quotes in a handler.
 
 ## Text from AI
 

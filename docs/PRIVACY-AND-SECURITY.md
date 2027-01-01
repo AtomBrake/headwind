@@ -145,9 +145,9 @@ This section describes how Headwind protects your data now. [Security design](SE
 
 **Files and data from other people**
 
-- **Restore is safe.** An upload cannot select its path. Archives have a list of permitted contents and size limits. Headwind checks the integrity of the data, and replaces the database in one atomic step.
+- **Restore is safe.** An upload cannot select its path. Archives have a list of permitted contents and size limits. Headwind asks for your password, checks the integrity of the data, and replaces the database in one atomic step. It removes code that is not its own from the database of a backup.
 - **Headwind escapes or validates stored content**: the names of rides, friends and segments, and the route shapes from friends. It refuses an avatar that is not an image that it can decode.
-- **Imports, archives, requests and the feeds of friends have size limits.** A request to a page without a login, such as the sign-in page or the feed for friends, can have a maximum of 1 MB. Headwind follows a redirect from a friend only to the same host. It keeps a value from a friend only if the value has the correct type.
+- **Imports, archives, requests and the feeds of friends have size limits.** A request to a page without a login, such as the sign-in page or the feed for friends, can have a maximum of 1 MB. Headwind follows a redirect from a friend only to the same host. It keeps a value from a friend only if the value has the correct type and is possible. A server that sends its data too slowly is disconnected.
 - **Headwind refuses pictures larger than 50 megapixels** before it decodes them (activity, gear, avatar and food photos). Thus one upload cannot use half a gigabyte of memory.
 
 **Passwords and secrets**
@@ -167,7 +167,7 @@ This section describes how Headwind protects your data now. [Security design](SE
   - If the answer is lost, only the Headwind that used the code can ask again, for one day, with its own secret.
   - An incorrect, used, expired or revoked code always gets the same answer. One address can try 20 times each minute in each web process (there are two, if you do not change `WEB_WORKERS`).
   - Headwind shows a feed token only if you press **Make a token instead**, for a friend whose Headwind is too old for codes.
-  - Older codes, and codes from an older Headwind, contain the token and work until you revoke it. The codes that challenges send between Headwinds do the same. No person sees those codes, and they give no access until a person agrees.
+  - Older codes, and codes from an older Headwind, contain the token and work until you revoke it. The codes that challenges send between Headwinds never give access to your data. They can only carry the answer, and a person who agrees then gets a new token.
 - **A friend can suggest a change to a challenge that you started** (`POST /api/challenge-suggestion`, or on their feed). The change has no effect until you accept it.
   - Your Headwind accepts a suggestion only from a person in that challenge who has an active code. It does the same checks as for a challenge.
   - It keeps one suggestion from each friend for each challenge, with a maximum of 10 in one day from one friend.
@@ -198,12 +198,12 @@ This section describes how Headwind protects your data now. [Security design](SE
   - The token works until you revoke it under **Settings → Backup and export**, which shows when each token was last used. A change of the login password does not revoke it.
   - The token of a phone, the code of a friend and a signed-in browser cannot use this endpoint. A backup token cannot use other endpoints.
   - A script cannot ask for the secrets key. It can download only the backups that a script started. Thus it cannot get a backup from Settings that contains the key.
-  - A restore keeps the tokens of the server, so an old backup does not bring back a token that you revoked.
+  - A restore keeps the tokens of the server, so an old backup does not bring back a token that you revoked. The same applies to phones, friend codes and shared links.
 
 **Links, phones and the server**
 
 - **Headwind finds shared links by a hash**, and encrypts the link itself, as it does for live tracking links. One address can open them a maximum of 60 times each minute in each web process. A search engine must not list them, and a browser must not keep a copy.
-- **Each phone has its own token**, which you can revoke. Headwind keeps only the hash. If you revoke a phone, the token of its Watch also stops.
+- **Each phone has its own token**, which you can revoke. Headwind keeps only the hash. If you revoke a phone, the token of its Watch also stops. The friend codes that you made on it share nothing, until you select **Share again** on the Friends page.
 - **Settings → Phones marks phone tokens that were not used for 90 days**, with a button to revoke them.
 - **MQTT can use TLS**, with your own CA certificate for a self-signed broker. Use TLS if the broker is not on your own network. For the same reason, use https for an Ollama server on a different network.
 - **An address that sends more than 30 incorrect tokens in one minute must wait.** This applies to phones, friends and scripts, in each web process. A correct token always works.

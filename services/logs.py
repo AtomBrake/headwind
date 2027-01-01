@@ -67,9 +67,28 @@ _REDACT = [
     (re.compile(r'\b(hw[ls]_)[A-Za-z0-9_-]{8,}'), r'\1***'),                    # live tracking links and shared links, which are addresses
     (re.compile(r'\bsk-[A-Za-z0-9_-]{16,}'), 'sk-***'),                         # OpenAI / Anthropic keys
     # name=value, name: value, "name": "value", ?name=value — garminPassword, claudeKey, access_token, X-Api-Key, appid, ...
-    (re.compile(r'(?i)([\w-]*(?:password|passwd|secret|token|api[_-]?key|apikey|appid|key|authorization|cookie)["\']?\s*[=:]\s*["\']?)'
+    # Only the end of the name is looked for: with the rest of it in the pattern, a long word took time by the square of its length.
+    (re.compile(r'(?i)((?:password|passwd|secret|token|api[_-]?key|apikey|appid|key|authorization|cookie)["\']?\s{0,20}[=:]\s{0,20}["\']?)'
                 r'(?!\*\*\*)([^\s"\'&,;}\])]+)'), r'\1***'),
 ]
+
+
+_MAX_ASKED = 300         # characters of a request's address in a log line
+
+
+def asked():
+    """The path and query of this request for a log line. Anyone can send one, so it is cut, and a line break or another control character in it
+    (%0A) can't start a line of its own."""
+    from flask import request
+    return one_line(request.full_path.rstrip('?'), _MAX_ASKED)
+
+
+def one_line(text, most=None):
+    """Text from someone else for a log line: no control characters, and at most `most` characters."""
+    text = str(text)
+    if most and len(text) > most:
+        text = text[:most] + '…'
+    return ''.join(c if c.isprintable() else '\\x%02x' % ord(c) for c in text)
 
 
 def redact(text):
@@ -401,8 +420,8 @@ def init_app(app):
             if resp.mimetype == 'text/event-stream':          # an import or sync's progress: the work runs after this line
                 extra.append('streamed: time to first byte')
             if getattr(g, 'device_name', None):            # the phone app (services/device_auth.verify)
-                extra.append(f"device {g.device_name!r}, {request.headers.get('User-Agent', '?')}")
-            req_log.log(lvl, '%s %s → %s in %.3fs%s', request.method, request.full_path.rstrip('?'), resp.status_code, took,
+                extra.append(f"device {g.device_name!r}, {one_line(request.headers.get('User-Agent', '?'), 200)}")
+            req_log.log(lvl, '%s %s → %s in %.3fs%s', request.method, asked(), resp.status_code, took,
                         f" ({'; '.join(extra)})" if extra else '')
         return resp
 
@@ -417,8 +436,7 @@ def init_app(app):
         if isinstance(e, HTTPException):           # 404, 405, abort(...): Flask's own pages
             return e
         log_id = current_id() or '-'
-        logging.getLogger('headwind.error').exception('Unhandled error in %s %s (endpoint %s)', request.method, request.full_path.rstrip('?'),
-                                                     request.endpoint)
+        logging.getLogger('headwind.error').exception('Unhandled error in %s %s (endpoint %s)', request.method, asked(), request.endpoint)
         if app.debug:                               # HEADWIND_DEBUG=1: the interactive debugger as before
             raise e
         msg = failed('There was an error')

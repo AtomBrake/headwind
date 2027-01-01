@@ -49,7 +49,9 @@ To get the file of one activity, use its **⋯** menu. To get the files of selec
 
 ## Restore
 
-Use **Settings → Backup and export → Restore**, or the setup wizard on a new installation. **Before** Headwind changes your live data, it checks the integrity of the uploaded database, migrates it and tests it. It keeps your current database as `bike.db.pre-restore`, and replaces the database in one atomic step. If this version cannot use a backup, it refuses it with "Nothing was changed".
+Use **Settings → Backup and export → Restore**, or the setup wizard on a new installation. In Settings, Headwind asks for your password first. **Before** Headwind changes your live data, it checks the integrity of the uploaded database, migrates it and tests it. It keeps your current database as `bike.db.pre-restore`, and replaces the database in one atomic step. If this version cannot use a backup, it refuses it with "Nothing was changed".
+
+**On the same server**, the phones, friend codes and shared links stay as they are now, and do not go back to those of the backup. Thus a phone that you revoked stays revoked.
 
 **On a different server**, Headwind cannot read the saved keys and passwords of the backup. It lists the ones that you must enter again. To keep them, do one of these:
 

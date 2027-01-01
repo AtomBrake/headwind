@@ -189,11 +189,10 @@ def import_strava(db, zf, names, rider_id):
     """The routes in a Strava export (routes.csv: Route Name, Route Filename -> routes/<n>.gpx) saved for the rider, source 'strava'. Matched on
     the points (save), as the file numbers change between exports and the route may have been renamed here. {routes_created, routes_existing, routes_unread}. Does not commit."""
     import csv
-    import io
     import logging
+    from services.limits import safe_zip_read, zip_csv
     log = logging.getLogger(__name__)
-    with zf.open('routes.csv') as f:
-        rows = list(csv.DictReader(io.TextIOWrapper(f, 'utf-8', errors='replace')))
+    rows = list(csv.DictReader(zip_csv(zf, 'routes.csv')))
     created = existing = unread = 0
     for r in rows:
         path = (r.get('Route Filename') or '').strip()
@@ -201,7 +200,7 @@ def import_strava(db, zf, names, rider_id):
             unread += 1
             continue
         try:
-            got = from_gpx(zf.read(path), path)
+            got = from_gpx(safe_zip_read(zf, path), path)
         except Exception as e:
             log.warning('Strava import: route %s could not be read (%s)', path, e)
             got = None

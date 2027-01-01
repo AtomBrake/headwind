@@ -45,6 +45,7 @@ log = logging.getLogger(__name__)
 TRAIL = 'trail'          # Challenge.metric
 PIECE_M = 100            # the trail is done piece by piece
 NEAR_M = 50              # a GPS point this near the trail is on it
+MAX_LENGTH_M = 5_000_000  # of a line: its samples are all kept in memory
 SAMPLE_M = 10            # where on the trail a point is, to this
 COVER_SHARE = 0.6        # a piece is done when one activity covers this much of it
 SHORT_END = 0.2          # a trail's last bit shorter than this share of a piece is part of the piece before
@@ -147,7 +148,7 @@ def make_line(track):
 
 def clean_line(raw):
     """A line as a friend's line or a route gives it, checked: [[lat, lng, ele or None], ...] rounded as make_line rounds, 2 to MAX_POINTS
-    points of real positions, with a length. None for anything else: a line with one impossible point is refused whole, as segment shapes are."""
+    points of real positions, with a length up to MAX_LENGTH_M. None for anything else: a line with one impossible point is refused whole, as segment shapes are."""
     from services.segments import valid_coord
     if not isinstance(raw, list) or not 2 <= len(raw) <= MAX_POINTS:
         return None
@@ -163,7 +164,7 @@ def clean_line(raw):
         if out and out[-1][:2] == pt[:2]:
             continue
         out.append(pt)
-    if len(out) < 2 or _length(out) < 1:
+    if len(out) < 2 or not 1 <= _length(out) <= MAX_LENGTH_M:
         return None
     return out
 

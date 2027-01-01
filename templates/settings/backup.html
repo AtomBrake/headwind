@@ -50,6 +50,7 @@
   <div class="card-title">Restore a backup</div>
   <p class="hint m-0 mb-3">A restore replaces all data here with the data in the backup. Make a backup first.</p>
   <form method="POST" action="{{ url_for('settings.backup_import') }}" enctype="multipart/form-data" id="importForm" class="m-0">
+    {% with again_hint = 'type it before you choose the backup' %}{% include 'settings/_password_again.html' %}{% endwith %}
     <label class="btn btn-secondary m-0" style="cursor:pointer;">
       Choose a backup
       <input type="file" name="backup" accept=".zip,.db" style="display:none;" data-autosubmit>

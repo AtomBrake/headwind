@@ -8,7 +8,7 @@ activities is always the owner's: each Headwind is one person's. The single shar
 that shares everything, so friends already linked keep syncing until it's revoked.
 
 A paused token (FeedToken.paused, database step 28) reads nothing, but still answers, so the friend's Headwind keeps what it has and syncs
-quietly: one that didn't share the owner when a token stopped choosing whose activities it shares (it shared only another athlete who lived
+quietly: one that a phone made, when that phone is revoked (phone_revoked), and one that didn't share the owner when a token stopped choosing whose activities it shares (it shared only another athlete who lived
 here, or nobody). The owner can share their own with it (resume) or revoke it. FeedTokenRider, which held the choice, is no longer read or
 written; it stays for an older Headwind after a downgrade.
 
@@ -17,7 +17,7 @@ phone app to open. The invite works once, for 15 minutes, and their Headwind exc
 also hold the token itself, as an older Headwind makes them and as challenges pass them between Headwinds: that one is as secret as the token.
 
 A token can be pending (services/connect.py): made for someone asked to link through a challenge, its code sent on through the friend who
-started it. It reads nothing until they say yes (activate); until then the only thing it opens is the answer (lookup_pending).
+started it. It never reads anything: the only thing it opens is the answer (lookup_pending), and a yes gets a new token.
 
 Which friend holds a code (FeedToken.friendId, database step 52): a code is one we gave out, a Friend is one we follow, and nothing the owner
 types ties the two, so the Headwinds work it out. The feed's meta line carries `links`, a key (link_key) for each friend's code its Headwind holds,
@@ -72,7 +72,9 @@ def ensure_schema(db):
             sharePhotos   INTEGER NOT NULL DEFAULT 0,    -- 1: the photos on the activities it can see (database step 56)
             inviteHash      TEXT,                        -- the one-time code it's given by (services/friend_codes.py, database step 57), as a hash;
             inviteExpiresAt REAL,                        -- when that code runs out, epoch seconds;
-            inviteUsedAt    REAL                         -- when it was exchanged for the token
+            inviteUsedAt    REAL,                        -- when it was exchanged for the token
+            deviceId        INTEGER,                     -- the phone that made it (database step 84), NULL for the web
+            pausedBy        TEXT                         -- 'phone': paused when that phone was revoked
         )
     ''')
     if not vault.present(db, 'Settings', ['feedToken']):       # dropped once moved (database._drop_dead_secrets)
@@ -101,7 +103,7 @@ def _scope(form):
 
 
 def create(name, form, pending=False, commit=True):
-    """A new token and its id. pending: one for a link request (services/connect.py), which reads nothing until activate()."""
+    """A new token and its id. pending: one for a link request (services/connect.py), which reads nothing."""
     token = PREFIX + secrets.token_urlsafe(32)
     db = get_db()
     cur = db.execute('INSERT INTO FeedToken (name, tokenHash, shareActivities, shareSegments, shareFoods, sinceDate, untilDate, shareOutNow, '
@@ -109,11 +111,6 @@ def create(name, form, pending=False, commit=True):
     if commit:
         db.commit()
     return token, cur.lastrowid
-
-
-def activate(db, token_id):
-    """A pending token whose link request was accepted: it reads what it shares from now on. Does not commit."""
-    db.execute('UPDATE FeedToken SET pending=0 WHERE id=?', [token_id])
 
 
 def discard(db, token_id, unused=False):
@@ -133,8 +130,16 @@ def update(token_id, form):
 def resume(token_id):
     """A paused token shares the owner from now on, with what it was set to share: the owner said so on the Friends page."""
     db = get_db()
-    db.execute('UPDATE FeedToken SET paused=0 WHERE id=? AND revokedAt IS NULL', [token_id])
+    db.execute('UPDATE FeedToken SET paused=0, pausedBy=NULL, deviceId=NULL WHERE id=? AND revokedAt IS NULL', [token_id])
     db.commit()
+
+
+def phone_revoked(db, device_id, pause=True):
+    """A phone was revoked, perhaps because someone else has it: the codes that it made and nobody read with yet end, and the others are paused until the
+    owner says on the Friends page that they are for a friend. pause: not for a phone that only was not used for a long time. Does not commit. Returns how many were paused."""
+    mine = 'revokedAt IS NULL AND deviceId IN (SELECT id FROM DeviceToken WHERE id=? OR parentId=?)'
+    db.execute(f"UPDATE FeedToken SET revokedAt=datetime('now') WHERE lastUsedAt IS NULL AND {mine}", [device_id, device_id])
+    return 0 if not pause else db.execute(f"UPDATE FeedToken SET paused=1, pausedBy='phone' WHERE paused=0 AND {mine}", [device_id, device_id]).rowcount
 
 
 def revoke(token_id):
@@ -147,7 +152,7 @@ def tokens():
     """Every token, the revoked ones last."""
     return [dict(r) for r in query_db(
         'SELECT id, name, shareActivities, shareSegments, shareFoods, sinceDate, untilDate, shareOutNow, sharePhotos, createdAt, lastUsedAt, revokedAt, '
-        'pending, paused, inviteHash, inviteExpiresAt, inviteUsedAt FROM FeedToken ORDER BY revokedAt IS NOT NULL, id DESC')]
+        'pending, paused, pausedBy, inviteHash, inviteExpiresAt, inviteUsedAt FROM FeedToken ORDER BY revokedAt IS NOT NULL, id DESC')]
 
 
 def lookup(token):

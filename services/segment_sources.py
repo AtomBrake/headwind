@@ -29,7 +29,7 @@ pages, leaderboards and PRs are the same either way.
 import json
 import sqlite3
 
-from services.segments import (TOLERANCE_M, _path_length_m, _refresh_prs, _window, clean_polyline, family, same_segment, sent_family, shared_line,
+from services.segments import (TOLERANCE_M, _haversine, _path_length_m, _refresh_prs, _window, clean_polyline, family, same_segment, sent_family, shared_line,
                                valid_coord)
 
 SHAPE = ('startLat', 'startLng', 'endLat', 'endLng', 'distanceM', 'polyline', 'family')     # a change in any of these is a move
@@ -94,6 +94,17 @@ def _near(db, s, challenge_only=False):
     return db.execute("""SELECT * FROM Segment WHERE startLat BETWEEN ? AND ? AND startLng BETWEEN ? AND ? AND COALESCE(sport, 'ride') = ?
                           AND COALESCE(challengeOnly, 0) = ?""",
                       [w[0] - w[2], w[0] + w[2], w[1] - w[3], w[1] + w[3], s['family'], int(challenge_only)]).fetchall()
+
+
+MAX_SAME_ENDS = 25      # segments of a kind with the same start and finish (siblings: a hill has a few lines down it)
+
+
+def crowded(db, s):
+    """Whether MAX_SAME_ENDS segments of its kind already go from its start to its finish. No more are taken from a friend or a file: comparing two
+    long lines takes tens of milliseconds, and each new one is compared with them all."""
+    near = sum(_haversine(s['startLat'], s['startLng'], g['startLat'], g['startLng']) < 2 * TOLERANCE_M
+               and _haversine(s['endLat'], s['endLng'], g['endLat'], g['endLng']) < 2 * TOLERANCE_M for g in _near(db, s))
+    return near >= MAX_SAME_ENDS
 
 
 def find_same(db, s, skip=()):
@@ -225,6 +236,8 @@ def store(db, friend_id, obj):
     if sid is None:
         sid = find_same(db, s, skip)
     if sid is None:
+        if crowded(db, s):
+            return None
         sid = _new_segment(db, friend_id, s)
     _save_source(db, friend_id, s, sid)
     return sid

@@ -641,7 +641,8 @@ def store_from_friend(db, friend_id, obj, rider_id):
             via = friend_id                             # friends had invited us, and now its starter has too
             db.execute('UPDATE Challenge SET viaFriendId=? WHERE id=?', [via, cid])
             challenge_invites.drop_request(db, cid)
-        if (own or (invite and via is None and not row['joined'])) and not row['mine']:       # the one who started it changed it
+        # Only the one who started it changes it: 'own' is what the line says of itself, and anyone in the challenge knows its uid
+        if ((own and via == friend_id) or (invite and via is None and not row['joined'])) and not row['mine']:
             if shapes and (row['startDate'], row['endDate'], row['segClass']) != (first, last, seg_class):
                 segment_race.restart_marks(db, cid)     # other dates or class: other boards, which are no news
             db.execute('UPDATE Challenge SET name=?, metric=?, sport=?, startDate=?, endDate=?, target=?, creatorName=?, segClass=?, sports=? '

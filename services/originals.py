@@ -268,6 +268,9 @@ def sweep(db):
 def _remove(d, names):
     n = 0
     for name in names:
+        if os.path.basename(name or '..') != name:     # from a restored database: never a way out of the folder
+            log.warning('Not one of the original files, left alone: %r', name)
+            continue
         try:
             os.remove(os.path.join(d, name))
             n += 1

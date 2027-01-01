@@ -20,8 +20,7 @@ from services.sports import canonical, is_ride
 log = logging.getLogger(__name__)
 MAX_KNOWN = 500                 # client ids asked about in one request
 NOTHING_RECORDED = 'The recording has no distance and no time: nothing was recorded'
-_TRKPT = re.compile(rb'<(?:[\w.-]+:)?trkpt\b[^>]*?(?:/>|>(.*?)</(?:[\w.-]+:)?trkpt\s*>)', re.S)
-_TIME = re.compile(rb'<(?:[\w.-]+:)?time>\s*([^<]*?)\s*</(?:[\w.-]+:)?time>')
+_TAG = re.compile(rb'<(/?)(?:[\w.-]{1,40}:)?(trkpt|time)\b([^<>]*)>')      # one tag at a time: each byte is read once, whatever the file holds
 
 
 class Refused(Exception):
@@ -184,12 +183,16 @@ def _no_time(data):
     if sniff(data) != 'gpx':
         return False
     first = last = None
-    for m in _TRKPT.finditer(data):
-        t = _TIME.search(m.group(1) or b'')
-        if t and t.group(1):
-            if first is None:
-                first = t.group(1)
-            last = t.group(1)
+    waiting = False                                     # in a track point, its time not seen yet
+    for m in _TAG.finditer(data):
+        end, tag, rest = m.groups()
+        if tag == b'trkpt':
+            waiting = not end and not rest.rstrip().endswith(b'/')
+        elif waiting and not end:
+            stop = data.find(b'<', m.end(), m.end() + 100)
+            t = data[m.end():stop].strip() if stop > 0 else b''
+            if t:
+                first, last, waiting = first or t, t, False
     if first is None:
         return False
     from gpxpy.gpxfield import parse_time

@@ -11,12 +11,15 @@ ride), so anything that only needs to know where it went keeps a small summary h
 A row is made from the streams the first time it is needed (fill), and triggers drop it when the streams change or the activity is deleted, so it
 is never stale. An activity with no GPS gets a row with no box, so it is not read again."""
 import json
+import logging
 import sqlite3
 import time
 from heapq import heapify, heappop, heappush
 from math import cos, isfinite, radians
 
 from services import batches
+
+log = logging.getLogger(__name__)
 
 SIMPLIFY_M = 10     # metres the live heatmap's line may stray from the recorded track
 SIMPLIFY_HD_M = 5   # the same for the HD export's
@@ -353,6 +356,15 @@ def _row(activity_id, streams, guessed=False):
     return [activity_id, *summarize(latlng_of(streams)), out_of_step(streams), VERSION, sensors_out(streams), has_power(streams, guessed)]
 
 
+def _safe_row(activity_id, streams, guessed):
+    """_row, or that of an activity without a track for one whose streams can't be read: one bad activity must not stop every page that fills."""
+    try:
+        return _row(activity_id, streams, guessed)
+    except Exception:
+        log.warning('The track of %s could not be read', activity_id, exc_info=True)
+        return _row(activity_id, None, guessed)
+
+
 _INSERT = ('INSERT OR REPLACE INTO ActivityTrack (activityId, minLat, maxLat, minLng, maxLng, line, lineHd, cells, outOfStep, version, sensorsOut, '
            'power) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
 
@@ -379,7 +391,7 @@ def _no_summary(db, where='1'):
 
 def _rows(db, ids, streams_sql):
     """The ActivityTrack values of these activities, from their streams."""
-    return [_row(aid, streams, guessed) for aid, streams, guessed in
+    return [_safe_row(aid, streams, guessed) for aid, streams, guessed in
             db.execute(f"SELECT id, {streams_sql}, {_GUESSED_SQL} FROM Activity WHERE id IN ({','.join('?' * len(ids))})", ids).fetchall()]
 
 

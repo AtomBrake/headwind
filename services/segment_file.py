@@ -15,8 +15,8 @@ whole (BadFile). Then each segment is checked by itself (check), with the checks
 line that has to fit its ends and length, so one that is wrong is left out and said so, and the rest come in. One that's here already
 (segment_sources.find_same), ours or a friend's, or that came earlier in the file, is skipped. The others are ours, private if new segments
 start private, and are matched against the activities in the background, those alone (routes/segments.queue_scan). Comparing two long lines
-takes tens of milliseconds, so a file made of nothing but nearly the same line would take hours: no more than MAX_SAME_ENDS are taken
-between the same two places, and what isn't compared after COMPARE_S is left for another go."""
+takes tens of milliseconds, so a file made of nothing but nearly the same line would take hours: no more than
+segment_sources.MAX_SAME_ENDS are taken between the same two places, and what isn't compared after COMPARE_S is left for another go."""
 import json
 import time
 import unicodedata
@@ -33,7 +33,6 @@ KEYS = ('name', 'family', 'startLat', 'startLng', 'endLat', 'endLng', 'distanceM
 MAX_LENGTH_M = 1_000_000
 ENDS_M = 200            # a line starts and finishes within this of its segment's ends (41 m at most in real data)
 LENGTH_RATIO = (0.5, 2)  # a segment's length over its line's (0.99 to 1.05 in real data)
-MAX_SAME_ENDS = 25      # segments of a kind with the same start and finish (siblings: a hill has a few lines down it)
 COMPARE_S = 15          # seconds spent comparing: the database is held meanwhile, and other writers wait 30 for it
 
 
@@ -135,13 +134,6 @@ def _here(db):
     return {_exact(s): s['id'] for s in rows}
 
 
-def _crowded(db, s):
-    """Whether MAX_SAME_ENDS segments of its kind already go from its start to its finish."""
-    near = sum(_haversine(s['startLat'], s['startLng'], g['startLat'], g['startLng']) < 2 * TOLERANCE_M
-               and _haversine(s['endLat'], s['endLng'], g['endLat'], g['endLng']) < 2 * TOLERANCE_M for g in segment_sources._near(db, s))
-    return near >= MAX_SAME_ENDS
-
-
 def load(data):
     """The segments in a file (bytes), each still to be checked. Raises BadFile."""
     if len(data) > MAX_BYTES:
@@ -194,7 +186,7 @@ def add(db, data):
                 here = db.execute('SELECT * FROM Segment WHERE id=?', [sid]).fetchone()
                 existing.append({'id': sid, 'name': s['name'], 'family': s['family'], 'here': here['name'], 'friend': not segment_sources.ours(here)})
                 continue
-            if _crowded(db, s):
+            if segment_sources.crowded(db, s):
                 rejected.append({'n': n, 'name': s['name'], 'why': 'there are already too many segments from its start to its finish'})
                 continue
             sid = segment_sources.add_ours(db, s, private)

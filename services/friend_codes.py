@@ -52,20 +52,20 @@ def _nobodys():
     return feed_tokens.hash_of(secrets.token_urlsafe(32))
 
 
-def create(db, name, form):
-    """A code for a new friend: (the invite, the FeedToken's id). Commits."""
+def create(db, name, form, device_id=None):
+    """A code for a new friend: (the invite, the FeedToken's id). device_id: the phone that made it, if one did. Commits."""
     _, token_id = feed_tokens.create(name, form, pending=True, commit=False)
     invite, values = _invite()
-    db.execute('UPDATE FeedToken SET inviteHash=?, inviteExpiresAt=? WHERE id=?', [*values, token_id])
+    db.execute('UPDATE FeedToken SET inviteHash=?, inviteExpiresAt=?, deviceId=? WHERE id=?', [*values, device_id, token_id])
     db.commit()
     return invite, token_id
 
 
-def renew(db, token_id):
+def renew(db, token_id, device_id=None):
     """A new invite for a code nothing has been read with, the one before ending there and then; None when it isn't one. Commits."""
     invite, values = _invite()
-    done = db.execute(f'UPDATE FeedToken SET inviteHash=?, inviteExpiresAt=?, inviteUsedAt=NULL, tokenHash=?, pending=1 WHERE id=? AND {NEVER_USED}',
-                      [*values, _nobodys(), token_id]).rowcount
+    done = db.execute(f'UPDATE FeedToken SET inviteHash=?, inviteExpiresAt=?, inviteUsedAt=NULL, tokenHash=?, pending=1, deviceId=? WHERE id=? AND {NEVER_USED}',
+                      [*values, _nobodys(), device_id, token_id]).rowcount
     db.commit()
     return invite if done else None
 

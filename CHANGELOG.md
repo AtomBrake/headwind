@@ -25,6 +25,18 @@
 - **Stricter rules for cookies, browser caches and requests from other sites.** Through HTTPS, the login cookie is always protected, also without `SESSION_COOKIE_SECURE`.
 - **Stricter checks of the data that other Headwinds send**: names on maps, the values of activities, and addresses.
 - **An address that sends many incorrect tokens must wait** for one minute.
+- **Data from the Headwind of a friend cannot stop yours.** Headwind now refuses wrong tracks, dates and distances, and limits the time and the size of a sync. It disconnects a server that sends too slowly.
+- **A name from a friend is always text on a map**, also in the menu of the map layers.
+- **Only the friend who started a challenge can change it.**
+- **A link request through a challenge is safer.** The friend who passes on the request never gets a code that reads your activities. The two Headwinds that link must both have this update. If not, the page tells you to update.
+- **A restore asks for your password.** If the backup is from the same server, phones, friend codes and links that you revoked stay revoked. A phone that you connected after the backup stays connected.
+- **Headwind removes code that is not its own from a backup**, and deletes only files in its own folders.
+- **If you revoke a phone, the friend codes that you made on it stop.** Codes that nobody used end. The others pause until you select **Share again** on the Friends page. Database step 84 adds `FeedToken.deviceId` and `FeedToken.pausedBy`. An older Headwind ignores them.
+- **A link for a friend only fills in the code in the phone apps.** The app connects when you select **Connect**.
+- **The copy for troubleshooting leaves out more places**: photos, cropped tracks, and the segments and trails of challenges.
+- **Large or unusual files cannot stop Headwind.** This applies to GPX files, videos, Strava exports and backups.
+- **The log is safer.** A long address cannot slow down Headwind, and cannot write a false line in the log.
+- **The example dashboard for Home Assistant** shows the names of activities and segments as text. If you use it, deploy it again (`docs/ha/deploy.py`).
 - **`docker-compose.yml` has the option `no-new-privileges`.** Your own file does not change. You can add the two lines to it.
 
 ### Changed
