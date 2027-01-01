@@ -23,7 +23,8 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(config.Config, 'DATABASE', str(tmp_path / 't.db'))
     monkeypatch.setattr(app_module.threading, 'Thread', _NoThread)       # no MQTT / Garmin / friend background loops
     app = app_module.create_app()
-    day = date.today() - timedelta(days=date.today().weekday())         # this week's Monday: everything lands in this week's bar and this year
+    today = date.today()                                                 # this week's Monday, or 1 January if that is later: everything lands in
+    day = max(today - timedelta(days=today.weekday()), today.replace(month=1, day=1))   # this week's bar and this year
     with app.app_context():
         db = database.get_db()
         db.execute("INSERT OR IGNORE INTO Settings (id) VALUES (1)")
