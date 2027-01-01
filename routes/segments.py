@@ -4,7 +4,8 @@ import logging
 from flask import Blueprint, Response, abort, jsonify, redirect, render_template, request, url_for
 
 from database import get_db, query_db
-from services import features, jobs, nudge, segment_deleted, segment_file, segment_no_efforts, segment_race, segment_sources, whose
+from services import (features, jobs, nudge, segment_compare, segment_deleted, segment_file, segment_no_efforts, segment_race, segment_sources,
+                      whose)
 from services.segments import (scan_all_activities, scan_activity_against_segments, _refresh_prs,
                                clean_polyline, lap_numbers, recover_polyline, seg_sport, valid_coord, MIN_SEGMENT_M)
 from services.sports import (CLASS_ICONS, CLASS_LABELS, SEGMENT_FAMILIES, SEGMENT_FAMILY_ICONS, SEGMENT_FAMILY_LABELS, SEGMENT_FAMILY_SPORTS,
@@ -427,6 +428,30 @@ def detail(sid):
                            only=only, only_links=_only_links('segments.detail', only, class_counts, sid=sid) if family == 'ride' else [],
                            diff_colour=diff_colour, sub_segs=sub_segs, matching=matching, races=races,
                            can_race=can_race, race_draft=race_draft)
+
+
+def load_effort(db, sid, eid):
+    """(segment row, services/segment_compare.compare's page of effort eid, with the one in ?with= or the usual one), or (None, None) when
+    there is no such segment, or no such effort on it of an athlete who is shown here. For the web page and the phone's
+    (api_v1.segment_effort)."""
+    seg, map_data = load_segment(db, sid)
+    if not seg:
+        return None, None
+    other = request.args.get('with') or None
+    if other and not (other.isascii() and other.isdigit() and len(other) < 16):
+        return None, None
+    efforts = segment_efforts(seg, seg_sport(seg), None)[0]
+    page = segment_compare.compare(db, seg, map_data['shape'], efforts, eid, int(other) if other else None, whose.rider_id())
+    return (seg, page) if page else (None, None)
+
+
+@bp.route('/segments/<int:sid>/efforts/<int:eid>')
+def effort(sid, eid):
+    """One effort: where the athlete stopped, and where they were ahead of or behind another effort (?with=)."""
+    seg, page = load_effort(get_db(), sid, eid)
+    if not page:
+        abort(404)
+    return render_template('segment_effort.html', seg=seg, p=page, rate=page['segment']['rate'])
 
 
 @bp.route('/segments/<int:sid>/delete', methods=['POST'])

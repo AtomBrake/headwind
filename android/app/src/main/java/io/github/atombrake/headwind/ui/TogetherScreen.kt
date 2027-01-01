@@ -165,7 +165,7 @@ fun TogetherScreen(activityId: String, other: ActivityDetail.DoneWith, onBack: (
 }
 
 @Composable
-private fun TogetherRow(label: String, values: List<String?>) {
+internal fun TogetherRow(label: String, values: List<String?>) {
     Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
         Text(label, Modifier.width(120.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         values.forEach { Text(it ?: "–", Modifier.weight(1f)) }

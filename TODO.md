@@ -122,13 +122,6 @@ The sequence is: the dev branch and the channels, the new name, then the first s
 
 - [ ] **Show in the phone apps why a segment has no efforts** (2027-01-01). The web page tells you which activities go along it in the other direction or in a different sport (`services/segment_no_efforts.py`). The apps show only "No efforts yet." (`SegmentView.swift`, `Models.kt`). Add the reason to `GET /api/v1/segments/<id>`.
 
-- [ ] **Analyse a segment effort: where you waited, and where you were ahead or behind** (Tom, 2027-01-01). It is for all sports that have segments. Now the page of a segment shows one time for each effort, and the total time of its stops (`pausedSecs`, from `paused_secs` in `services/segments.py`). It does not show where the stops were, and you cannot compare two efforts. `SegmentEffort` has the start of each effort in its activity (`startSecs`), thus the server can cut the effort from the streams.
-  - [ ] **Stops:** show each stop on the map and on a chart, with its length. `paused_secs` finds the stops but returns only their sum. Also show the time without the stops.
-  - [ ] **Ahead or behind:** compare an effort with your PR, the PR of a friend, or an effort that you select. Show the difference in time along the distance of the segment, and where you gained or lost the most. Match the two tracks by their position along the line of the segment, and not by the distance of each device.
-  - [ ] Show speed or pace, heart rate and power of the two efforts on the same charts, if they have them. Use the shared point of `static/js/chart_link.js`.
-  - [ ] Find out what to show when the track of a friend has gaps, for example from a privacy zone. Never show more of a track than the friend shares.
-  - [ ] Put the calculation on the server, behind `/api/v1`. Then show it in the iPhone and Android apps too (`SegmentView.swift`, `SegmentScreen.kt`).
-
 ### Nutrition
 
 - [ ] **Log anything you eat or drink from a photo and a description** (asked 2026-11-22). This is built on the web (CHANGELOG, Unreleased):

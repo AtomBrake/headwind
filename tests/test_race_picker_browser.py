@@ -51,6 +51,7 @@ def server(tmp_path, monkeypatch):
     class _NoThread:
         def __init__(self, *a, **kw): pass
         def start(self): pass
+    monkeypatch.setattr(credentials, 'must_change', lambda: False)          # the generated password: no page opens before it is replaced
     monkeypatch.setattr(config.Config, 'DATABASE', str(tmp_path / 'web.db'))
     monkeypatch.setattr(credentials, 'must_change', lambda: False)      # or each page is the one that asks for a new password
     with monkeypatch.context() as m:                       # the app's own background threads stay off; the server's below is real

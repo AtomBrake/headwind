@@ -19,6 +19,12 @@
   - The Watch asks for permission for **Motion & Fitness** when you start.
 - **Running data from the Watch.** On outdoor runs, the Watch now also records your power, stride length, ground contact time and vertical oscillation. The page of the activity and the iPhone and Android apps show them. The Watch asks for permission for the new data when you start.
   - `GET /api/v1/activities/<id>` has the new field `running_form` (API 39).
+- **Analyse an effort on a segment.** Select the time of an effort on the page of a segment or an activity, or tap the effort in the iPhone and Android apps. This is for all sports that have segments.
+  - It shows each stop on the map and on the charts, with its length, and your time without the stops.
+  - It compares the effort with your PR, the PR of a friend or another effort. You see the seconds ahead or behind along the segment, and where you gained and lost the most.
+  - Speed or pace, heart rate and power of the two efforts are on the same charts.
+  - If a friend hides a part of their track, the charts have a gap there.
+  - The apps use the new `GET /api/v1/segments/<id>/efforts/<effort>` (API 40). **Update the server before the apps.** With an older server, a tap on an effort opens its activity, as before.
 - **Sign-in with a code.** After your password, Headwind can also ask for a code from an authenticator app. Turn it on under **Settings → Address and login**. You also get 10 recovery codes.
 - **A list of the browsers that are signed in**, on the same page. You can sign out one browser, or all the others.
 - **A daily limit on paid AI requests**, under **Settings → AI**. The initial value is 300 requests, and 0 means no limit. It does not apply to Ollama.

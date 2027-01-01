@@ -94,6 +94,14 @@ If you import your Strava export again, Headwind does not bring back the segment
 
 The segments and efforts of linked friends show on the same leaderboard.
 
+Select the time of an effort to analyse it, on the page of the segment or of the activity. In the phone apps, tap the effort on the screen of the segment. This works for all sports that have segments.
+
+- **Where you stopped:** each stop shows on the map and on the charts, with its length. You also see your time without the stops.
+- **Where you were ahead or behind:** Headwind compares the effort with your PR. You can select a different effort: the PR of a friend, or another effort of yours. A chart shows the seconds between the two along the segment, and the page tells you where you gained and lost the most.
+- **Speed or pace, heart rate and power** of the two efforts show on the same charts, if the recordings have them. Point at a chart to see the same place on all charts, and where each athlete was at that moment on the map.
+
+Headwind compares the two at the same places along the line of the segment, because two devices can measure different distances. If a friend hides a part of their track, for example with a privacy zone, the charts have a gap there. The map shows only the line of the segment and the stops, and not the track of the friend.
+
 <img src="screenshots/segment-leaderboard.jpg" alt="Segment leaderboard" width="900">
 
 ### Analytics
