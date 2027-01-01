@@ -383,6 +383,9 @@ body {
 @media (max-width: 900px) {
   .map-charts-grid.has-both { grid-template-columns: 1fr; }
 }
+/* isolate: Leaflet's panes and buttons go up to z-index 1000. Kept inside the map, or the panel over it (.map-stage: a map and what floats on
+   it), they can't come above a menu that opens over the map */
+.leaflet-container, .map-stage { isolation: isolate; }
 .map-card { padding: 0; overflow: hidden; }
 .map-card .leaflet-container { height: 520px; }
 /* On the activity map's track (templates/ride.html): direction chevrons and distance markers, centred on their spot */

@@ -38,8 +38,9 @@ var HWMap = (function () {
     // Thunderforest's terms forbid proxies: the export loads these straight from the browser too
     tf_cycle:    { name: 'OpenCycleMap', needs: 'thunderforest', exp: [tf('cycle')], layers: [[tf('cycle'), { attribution: TF, maxZoom: 19 }]] },
     tf_outdoors: { name: 'Thunderforest Outdoors', needs: 'thunderforest', exp: [tf('outdoors')], layers: [[tf('outdoors'), { attribution: TF, maxZoom: 19 }]] },
-    // Zooms 7-16 only: free on the OpenData plan (17 and closer are Premium, charged past an allowance). Great Britain only.
-    os:          { name: 'OS Outdoor (GB)', needs: 'os', exp: ['os'],
+    // Zooms 7-16 only: free on the OpenData plan (17 and closer are Premium, charged past an allowance). Great Britain only (part: a map
+    // that has to show the whole world doesn't start on it, attach()'s world).
+    os:          { name: 'OS Outdoor (GB)', needs: 'os', part: true, exp: ['os'],
                    layers: [['https://api.os.uk/maps/raster/v1/zxy/Outdoor_3857/{z}/{x}/{y}.png?key=' + encodeURIComponent(KEYS.os || ''),
                              { minZoom: 7, maxNativeZoom: 16, maxZoom: 19,
                                attribution: 'Contains OS data &copy; Crown copyright and database rights ' + new Date().getFullYear() }]] },
@@ -64,6 +65,8 @@ var HWMap = (function () {
   // Put map types and overlays on `map`, with a layers control. opts:
   //   page      the name its viewer's choices are kept under ('activity', 'heatmap', ...)
   //   base      the type to start on: a TYPES key, or 'scheme' for the grey that matches the page (and follows it between light and dark)
+  //   world     true for a map that can show any place, and so zoom far out (the heatmap): it doesn't start on a type that covers only a part
+  //             of the world, though one was picked before, here or on another map. It can still be picked.
   //   types     false for no map types or trail overlays (a Zwift ride: its world's map is all there is)
   //   extras    the page's own overlays, [{ id, name, layer, on }]: on is whether it shows before the viewer has chosen
   //   position  the control's corner (Leaflet's: 'topright' unless given)
@@ -85,7 +88,8 @@ var HWMap = (function () {
     });
     var follow = opts.base === 'scheme', start = follow ? schemeKey() : opts.base;
     var picked = sessionType();
-    var current = bases[picked] ? picked : bases[st.type] ? st.type : bases[start] ? start : keys[0];
+    function fits(k) { return bases[k] && !(opts.world && TYPES[k].part); }
+    var current = fits(picked) ? picked : fits(st.type) ? st.type : bases[start] ? start : keys[0];
     if (current) bases[current].addTo(map);
 
     var switching = false;       // setType is at work: Leaflet's control fires baselayerchange for that too, and it isn't the viewer's pick
@@ -108,7 +112,7 @@ var HWMap = (function () {
     });
     map.on('overlayadd overlayremove', function (e) { if (e.layer._hwId) { on[e.layer._hwId] = e.type === 'overlayadd'; remember(); } });
     // The page's other maps change with it, and so does a page the browser kept whole and comes Back to
-    function catchUp() { setType(sessionType()); }
+    function catchUp() { var k = sessionType(); if (fits(k)) setType(k); }
     function shown(e) { if (e.persisted) catchUp(); }
     function rescheme() {
       if (!grey(current)) return;

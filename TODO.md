@@ -105,6 +105,12 @@ The sequence is: the dev branch and the channels, the new name, then the first s
 
 - [ ] **On a phone, the map buttons cover the filters of the Heatmap.** `#mapOverlay` (`templates/heatmap.html`) is at the top right and is almost as wide as a phone. The zoom and map type buttons are at the top left (`static/js/heatmap.js`), above the filters. They cover "All Time", "30 Days" and the start date, as `docs/screenshots/m-heatmap.jpg` shows. Put the buttons below the filters on a narrow screen, or let the athlete fold the filters.
 
+- [ ] **The first view of the Heatmap: what is left** (Tom, 2027-01-01). For Tom, it opened in the Middle East with no tracks in view. The probable cause was the **OS Outdoor (GB)** map, which cannot zoom out below level 7. The heatmap no longer opens on that map (`world` in `static/js/maps.js`, CHANGELOG, Unreleased).
+  - [ ] Make sure on the live server that it now opens on the tracks. If it does not, look for an activity with an incorrect position, and for a virtual activity that has a different sport (`virtual_sql` in `services/sports.py`).
+  - [ ] Open on the area with the most activities, for all sports, and not on all the tracks (`loadRange` in `static/js/heatmap.js`). One activity far away makes the usual area very small. Keep a button that shows all the tracks.
+  - [ ] If you select the OS map on the heatmap and then change the dates, the map can still show a place with no tracks.
+  - [ ] **A year with no activities gives an empty map.** With no tracks, `loadRange` never gives the map a position (found in a test on 2027-01-01). On 1 January, **This Year** has almost no activities. Use the usual area, or start with the last 12 months.
+
 - [ ] **Show the same point on all the charts of an activity in the iPhone and Android apps** (asked 2026-12-26). The web has this (`static/js/chart_link.js`). In the apps, the charts of an activity do not react to touch: `SeriesChart` in `ios/Headwind/Activities/ActivityDetailView.swift`, and `ActivitySeriesChart` in `ActivityDetailScreen.kt` in `android/`.
   - [ ] When you drag on a chart, show the values at that point on all the charts, and a dot on the map. The page must still scroll.
   - [ ] Do the same on the comparison with a friend (`TogetherView.swift`, `TogetherScreen.kt`).
@@ -115,6 +121,22 @@ The sequence is: the dev branch and the channels, the new name, then the first s
     - The correction is in **Climb checks from terrain kept on this server** in the changelog. Headwind uses the squares to do the Open-Meteo checks without zone points again, and keeps the answers (`ZONES_LEFT_OUT_SQL`, `_keep_answer`).
     - **To review** must show how many wait. After **Check**, an activity with the heights of the ground must have the shape of the ground through the zone on its chart. No activity with an answer must wait again.
     - This was tried on a copy of the data of 30 Nov (localhost:5171, 385 such checks).
+
+- [ ] **A segment from the Strava import has no efforts** (Tom, 2027-01-01). It is a segment of Tom, and several runs must match it.
+  - [ ] **Find out why no run matches,** on a copy of the data. `import_strava` in `services/segments.py` makes a segment only if an activity goes along it, so one with no efforts is always a sign of a fault. Examine these causes:
+    - **The sport is wrong.** The Strava export does not give it. Headwind takes it from the activity on which the segment was made, or from the activities along it. A ride segment never matches a run (`match_activity`). **⋯ → Another sport** on the page of the segment corrects one segment. This is not the cause for the segment of Tom, which is already on foot.
+    - **The ends are too far from the track.** The import accepts a track within 50 m of the ends (`IMPORT_TOL_M`), but an exact match must be within 30 m (`TOLERANCE_M`). The close match helps only from 225 m (`CLOSE_MIN_LEN_M`). Thus a shorter segment can be made and then match nothing. Put the ends on the line of the segment, or use one limit.
+    - **The scan after the import failed or did not run.** Look at **Status and logs**.
+  - [ ] After an import, tell the athlete which segments have no efforts. The activity from which a segment was made must always match it. Add a test for this, with runs.
+  - [ ] **Make the delete easier to find.** Show **Delete this segment** in the card "No efforts yet". On the Segments page, let the athlete select segments and delete them together, with a filter for the ones with no efforts.
+  - [ ] **A deleted segment can come back.** A second import of the Strava export makes it again, and the next sync brings back one from a friend (`outdated` in `services/segment_sources.py`). Remember it, and give a way to get it back.
+
+- [ ] **Analyse a segment effort: where you waited, and where you were ahead or behind** (Tom, 2027-01-01). It is for all sports that have segments. Now the page of a segment shows one time for each effort, and the total time of its stops (`pausedSecs`, from `paused_secs` in `services/segments.py`). It does not show where the stops were, and you cannot compare two efforts. `SegmentEffort` has the start of each effort in its activity (`startSecs`), thus the server can cut the effort from the streams.
+  - [ ] **Stops:** show each stop on the map and on a chart, with its length. `paused_secs` finds the stops but returns only their sum. Also show the time without the stops.
+  - [ ] **Ahead or behind:** compare an effort with your PR, the PR of a friend, or an effort that you select. Show the difference in time along the distance of the segment, and where you gained or lost the most. Match the two tracks by their position along the line of the segment, and not by the distance of each device.
+  - [ ] Show speed or pace, heart rate and power of the two efforts on the same charts, if they have them. Use the shared point of `static/js/chart_link.js`.
+  - [ ] Find out what to show when the track of a friend has gaps, for example from a privacy zone. Never show more of a track than the friend shares.
+  - [ ] Put the calculation on the server, behind `/api/v1`. Then show it in the iPhone and Android apps too (`SegmentView.swift`, `SegmentScreen.kt`).
 
 ### Nutrition
 
@@ -151,6 +173,25 @@ The sequence is: the dev branch and the channels, the new name, then the first s
   - [ ] The `time` stream keeps full seconds (`aligned_streams` in `services/parser.py`). The distance and the moving time use the exact times. Change the stream only if a chart or a segment needs it.
 
 - [ ] **Send log to iPhone, on a real Watch.** On the simulators, the Watch showed that the phone had the file, but the phone app never got it. The same occurred with a recording. Thus no person saw the log arrive in **Settings → Export logs** yet.
+
+- [ ] **Change the page on the Watch while the screen is locked** (Tom, 2027-01-01). **Lock** uses Water Lock of watchOS (`lockScreen` in `ios/HeadwindWatch/WorkoutManager.swift`), which stops all touches. The pages are a `TabView` with the `.page` style (`RecordingView` in `HeadwindWatchApp.swift`), and only a swipe changes them. Thus you cannot go between the map and the figures until you unlock the screen. Tom suggests the Digital Crown. It is for all sports that have more than one page.
+  - [ ] First find out on a real Watch if an app gets the rotation of the Digital Crown during Water Lock. The simulator is not sufficient.
+  - [ ] If it does, let the Crown change the page while the screen is locked. The Crown now zooms the map (`MapPage.swift`), so decide what it does on the map when the screen is not locked.
+  - [ ] If it does not, examine a lock of our own, which ignores touches in the app but keeps the Crown. Compare what rain and a sleeve can still do. A different option is to change the page with the Action button of an Ultra.
+
+- [ ] **Show the time of day on the Watch during a recording** (Tom, 2027-01-01). No page of the recording draws the time of day (`MetricsPage`, `MapPage` and `WorkoutStepPage` in `ios/HeadwindWatch/`). The large figure of `MetricsPage` is the elapsed time. The app relies on the clock that watchOS puts at the top right, and Tom does not see it.
+  - [ ] Find out on a real Watch on which pages the clock of watchOS is missing, also with the screen locked and with the wrist down. `RecordingView` is not in a `NavigationStack`, and the start screen is. See if that is the cause.
+  - [ ] Show the time of day on each page, for all sports, in the 12-hour or 24-hour format of the Watch. Make sure that it does not cover the route status at the top of the map, and that the figures still fit on the smallest Watch.
+
+- [ ] **Some activities from the Watch have more than one recording in Headwind** (Tom, 2027-01-01). They show on the card "was also recorded by another device", so the totals count each activity one time. The cause is not known. Headwind is designed to keep one: the Watch and the iPhone send the same `client_id`, and `receive` in `services/uploads.py` finds the first upload by it. `HealthSync.swift` leaves out the workouts that Headwind itself wrote to Apple Health.
+  - [ ] **Find the cause first**, on a copy of the data. For each of these activities, compare the `id`, `clientId`, `source`, start and length of its copies in `Activity` and `ActivityDuplicate`. The card says only "Phone or file" for all sources except Garmin and manual entries (`source_label` in `services/duplicates.py`), so it does not show where a copy came from.
+  - [ ] **Possible causes to examine:**
+    - A different app (for example, Strava or Garmin Connect) wrote the same session to Apple Health. `HealthSync` then sends it with an `ah_` id, as a second recording.
+    - A Garmin device or the phone also recorded the session.
+    - A Strava export or a file has the same session.
+    - The Watch app stopped during the activity, and the rest was a second recording (`saveRecovered` in `WorkoutManager.swift`).
+  - [ ] Correct the cause, with a test. Then clean up the activities that are already saved, without the loss of a recording that is different.
+  - [ ] Show the true source of each copy on the card, such as Apple Watch, iPhone, Apple Health or Strava.
 
 - [ ] **Test on devices.** Try each new screen on an iPhone, an iPhone Duo, a Watch and an Ultra (the Action button). Then try real Bluetooth sensors, which no simulator has:
   - the pairing, and a new connection when a sensor disconnects during a ride
