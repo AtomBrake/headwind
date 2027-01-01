@@ -142,6 +142,8 @@ def summarise(streams, sport):
         w = number(watts)
         w[(w < 0) | (w > MAX_WATTS)] = 0                       # a spike of the meter
         moving, whole = _seconds(np, t, w)
+        known, _ = _seconds(np, t, np.asarray([x is not None for x in watts], dtype=float))
+        moving = moving[known > 0]                             # a meter that dropped out says nothing: not 0 W
         if moving.any():
             out['watts'], out['wattSecs'] = round(float(moving.mean()), 1), len(moving)
             best = {s: _best_mean(np, whole, s) for s in CURVE_SECS}

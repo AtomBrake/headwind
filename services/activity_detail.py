@@ -458,12 +458,25 @@ def tour_legs(streams):
             'top_mps': max((x['top_mps'] or 0 for x in down), default=0) or None}
 
 
+def running_form(streams, sport):
+    """The averages of what the Watch measures about the steps of a run: {'stride_m', 'contact_ms', 'oscillation_cm'}, each None without it.
+    None for another sport, or with none of them."""
+    if sports.family(sport) != 'run':
+        return None
+    out = {}
+    for name, key, places in (('stride_m', 'strideLength', 2), ('contact_ms', 'groundContact', 0), ('oscillation_cm', 'verticalOscillation', 1)):
+        vals = [v for v in _data(streams, key) if v]
+        out[name] = round(sum(vals) / len(vals), places) if vals else None
+    return out if any(v is not None for v in out.values()) else None
+
+
 def for_activity(activity, streams, system=None):
     """Everything the activity page adds for the sport: {'view', 'splits', 'best_split', 'pace', 'pool', 'laps', 'lap_climb'
-    (the laps' climb is the track's, not the device's), 'ski', 'tour'}."""
+    (the laps' climb is the track's, not the device's), 'ski', 'tour', 'form'}."""
     v = view(activity['sportType'])
     laps = load_laps(activity['laps'] if 'laps' in activity.keys() else None, activity['elapsedTime'] if 'elapsedTime' in activity.keys() else None)
-    out = {'view': v, 'splits': [], 'pace': None, 'pool': None, 'laps': device_laps(laps), 'lap_climb': False, 'ski': None, 'tour': None}
+    out = {'view': v, 'splits': [], 'pace': None, 'pool': None, 'laps': device_laps(laps), 'lap_climb': False, 'ski': None, 'tour': None,
+           'form': running_form(streams, activity['sportType'])}
     if v == 'foot':
         out['splits'] = splits(streams, v, system)
         out['pace'] = pace_series(streams, v, system)

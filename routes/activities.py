@@ -90,7 +90,7 @@ def _stream_series(streams, key, transform=None, points=_SAMPLE):
     if not raw:
         return None
     idx = list(range(0, len(raw), max(1, len(raw) // points)))
-    values = [round(transform(raw[i]) if transform else raw[i], 2) for i in idx]
+    values = [None if raw[i] is None else round(transform(raw[i]) if transform else raw[i], 2) for i in idx]      # None: the sensor's gap
     return dict(activity_detail.axes(streams, idx), values=values, idx=idx)
 
 
@@ -111,6 +111,14 @@ def _charts(activity, streams, view, pace, points=_SAMPLE, elev_places=None):
     if not by_pace and not charts['speed']:
         charts['speed'] = activity_detail.speed_series(streams, points=points)     # no speed stream (a GPX): from the distance and time
     return charts
+
+
+def _map_climb(activity):
+    """(climb, loss) of the ground in metres, from the check against the map; None when it was not checked."""
+    from services import elevation
+    check = elevation.for_activity(get_db(), activity['id'], activity['riderId'])
+    result = (check or {}).get('result') or {}
+    return (result['ground_gain_m'], result['ground_loss_m']) if {'ground_gain_m', 'ground_loss_m'} <= result.keys() else None
 
 
 @bp.route('/<rid>/charts')
@@ -388,6 +396,11 @@ def detail(rid):
         ground = (streams.get('altitudeGround') or {}).get('data') or []       # drawn beside the recording while the climb waits
         if len(ground) == len((streams.get('altitude') or {}).get('data') or []):
             charts['ground'] = _stream_series(streams, 'altitudeGround', transform=lambda v: round(units.elev(v)))
+    from services import altitudes as _altitudes                # the Watch's own heights beside the GPS's, to compare them
+    heights = None if friend else _altitudes.compare(streams, _map_climb(activity))
+    if heights:
+        heights['series'] = {k: _stream_series({**streams, k: {'data': v}}, k, lambda m: round(units.elev(m), 1))
+                             for k, v in heights['series'].items()}
     uplift_page = None if friend else _uplift.page(get_db(), activity, streams)
     if uplift_page:                                     # asked in To check while it waits: the card further down is for the rest
         uplift_page['waiting'] = any(f['kind'] == 'uplift' for f in checks_page['open'])
@@ -403,7 +416,7 @@ def detail(rid):
         load = training_load.for_activity(get_db(), activity)
         planned = training_plan.for_activity(get_db(), activity, streams)
     efforts_by, efforts = (None, []) if friend or intervals.by_hand(detail['laps']) else intervals.find(streams, activity['sportType'])   # laps say it better
-    return render_template('activity.html', can_crop=can_crop, load=load, planned=planned, efforts=efforts, efforts_by=efforts_by, has_time=bool((streams.get('time') or {}).get('data')), original=None if friend else _original_menu(activity), friend=friend, kit_items=kit_items, detail=detail, view=view, avg_mps=avg_mps, has_climbing=sports.has_climbing(activity['sportType']), source_links=source_links, photos=photo_pins, photo_caption_max=_photos.MAX_CAPTION, upload_limits={'files': _photos.MAX_UPLOAD, 'video': _photos.MAX_VIDEO_BYTES, 'all': limits.MAX_PAGE_REQUEST}, phone_sensors=phone_sensors, activity=activity, coords=coords, zwift_world=zwift_world, zwift_route=zwift_route, zwift_segments=zwift_segments, dups=dups, dups_hidden=dups_hidden, dups_hide_pref=dups_hide_pref, gear_bikes=gear_bikes, gear_error=request.args.get('error'), sports=list(sports.SPORTS), sport_tree=sports.tree(),
+    return render_template('activity.html', heights=heights, can_crop=can_crop, load=load, planned=planned, efforts=efforts, efforts_by=efforts_by, has_time=bool((streams.get('time') or {}).get('data')), original=None if friend else _original_menu(activity), friend=friend, kit_items=kit_items, detail=detail, view=view, avg_mps=avg_mps, has_climbing=sports.has_climbing(activity['sportType']), source_links=source_links, photos=photo_pins, photo_caption_max=_photos.MAX_CAPTION, upload_limits={'files': _photos.MAX_UPLOAD, 'video': _photos.MAX_VIDEO_BYTES, 'all': limits.MAX_PAGE_REQUEST}, phone_sensors=phone_sensors, activity=activity, coords=coords, zwift_world=zwift_world, zwift_route=zwift_route, zwift_segments=zwift_segments, dups=dups, dups_hidden=dups_hidden, dups_hide_pref=dups_hide_pref, gear_bikes=gear_bikes, gear_error=request.args.get('error'), sports=list(sports.SPORTS), sport_tree=sports.tree(),
                            file_climb=file_climb, file_moving=file_moving, garmin_change=garmin_changes.for_ride(get_db(), activity['id']),
                            charts=charts, chart_axes=chart_axes, chart_pauses=chart_pauses, has_history=has_history, coach_noun=coach.noun, coach_nouns=coach.kind_nouns, ai_pending=_auto_analyse.is_pending(activity['id']),
                            seg_efforts=seg_efforts, alt_raw=alt_raw, coords_from_stream=coords_from_stream, dist_raw=dist_raw, time_raw=time_raw,

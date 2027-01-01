@@ -347,6 +347,20 @@
   </div>
   {% endif %}
 
+  {% if detail.form %}{% set form = detail.form %}
+  <div class="stat-card">
+    {% if form.stride_m %}
+    <div class="stat-value">{{ '%.2f' | format(form.stride_m) }} m</div>
+    <div class="stat-label">Avg Stride Length</div>
+    {% else %}
+    <div class="stat-value">{{ '%.0f ms' | format(form.contact_ms) if form.contact_ms else '%.1f cm' | format(form.oscillation_cm) }}</div>
+    <div class="stat-label">{{ 'Avg Ground Contact' if form.contact_ms else 'Avg Vertical Oscillation' }}</div>
+    {% endif %}
+    {% if form.contact_ms and form.stride_m %}<div class="stat-sub">{{ '%.0f' | format(form.contact_ms) }} ms ground contact</div>{% endif %}
+    {% if form.oscillation_cm and (form.stride_m or form.contact_ms) %}<div class="stat-sub">{{ '%.1f' | format(form.oscillation_cm) }} cm vertical oscillation</div>{% endif %}
+  </div>
+  {% endif %}
+
   {% if activity.calories %}
   <div class="stat-card">
     <div class="stat-value">{{ activity.calories | int }}</div>
@@ -748,6 +762,27 @@
   #photoGrid .photo-caption:hover, #photoGrid .photo-caption:focus { border-color:var(--border); background:var(--field-bg); }
   #photoGrid .photo-caption.is-error { border-color:var(--danger); }
 </style>
+{% endif %}
+
+{% if heights %}{% set keys = {'gps': 'key-elev', 'altimeter': 'key-hr', 'pressure': 'key-ground'} %}
+<div class="card mt-4" id="heightsCard">
+  <div class="card-title">Altitude:{% for r in heights.rows if r.key in keys %} <span class="{{ keys[r.key] }}">{{ r.label }}</span>{{ ',' if not loop.last }}{% endfor %}</div>
+  <div style="height:200px;"><canvas id="heightsChart"></canvas></div>
+  <div class="table-wrap mt-3"><table class="table table-compact">
+    <thead><tr><th>Source</th><th class="num">Climb</th><th class="num">Loss</th><th class="num">Lowest</th><th class="num">Highest</th></tr></thead>
+    <tbody>
+    {% for r in heights.rows %}
+    <tr>
+      <td>{{ r.label }}{% if r.share < 0.95 %} <span class="hint">({{ (r.share * 100) | round | int }}% of the recording)</span>{% endif %}</td>
+      <td class="num">{{ r.climb_m | fmt_elev }}</td><td class="num">{{ r.loss_m | fmt_elev }}</td>
+      <td class="num">{{ r.low_m | fmt_elev if r.low_m is not none else '—' }}</td><td class="num">{{ r.high_m | fmt_elev if r.high_m is not none else '—' }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="hint m-0 mt-3">The Watch recorded its altitude in more than one way, so that you can compare them. {% if activity.elevationSource != 'ground' %}The climb of this activity uses the GPS.{% endif %}
+    {% if heights.phone is not none %}The iPhone was near the Watch for {{ (heights.phone * 100) | round | int }}% of the recording. When it is near, the altimeter values can come from the iPhone.{% endif %}</p>
+</div>
 {% endif %}
 
 {% if phone_sensors %}
@@ -1170,7 +1205,7 @@
 <script type="application/json" id="rideData">{{ {'id': activity.id, 'canEdit': not (demo_mode or friend),
   'coords': coords, 'alt': alt_raw, 'time': time_raw, 'dist': dist_raw, 'distance': activity.distance or 0,
   'coordsFromStream': coords_from_stream | default(false), 'zwiftWorld': zwift_world,
-  'windDir': activity.weatherWindDir, 'windKph': activity.weatherWindKph, 'charts': charts, 'chartAxes': chart_axes, 'pauses': chart_pauses,
+  'windDir': activity.weatherWindDir, 'windKph': activity.weatherWindKph, 'charts': charts, 'heights': heights.series if heights else none, 'chartAxes': chart_axes, 'pauses': chart_pauses,
   'sensors': {'series': phone_sensors.series, 'track': phone_sensors.track or [], 'pocket': phone_sensors.mount == 'pocket'} if phone_sensors else none,
   'matchedUrl': url_for('matched.card', rid=activity.id), 'photos': photos,
   'trackColour': track_colour, 'withTracks': with_tracks} | tojson }}</script>

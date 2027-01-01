@@ -104,10 +104,36 @@ struct GPXWriterTests {
         #expect(gpx.components(separatedBy: "<trkseg>").count == 3)         // one per segment
         #expect(gpx.contains("<gpxtpx:hr>151</gpxtpx:hr>"))                 // parser looks for any element named hr
         #expect(gpx.contains("<ele>42.0</ele>"))
-        #expect(gpx.contains("<time>2025-10-09T08:53:20Z</time>"))
+        #expect(gpx.contains("<metadata><time>2025-10-09T08:53:20Z</time>") && gpx.contains("<time>2025-10-09T08:53:20.000Z</time>"))
+        #expect(gpx.contains("<gpxtpx:speed>5.00</gpxtpx:speed>") && gpx.contains("<hw:hacc>5.0</hw:hacc>"))
         // Well-formed XML.
         let parser = XMLParser(data: Data(gpx.utf8))
         #expect(parser.parse())
+    }
+
+    @Test func writesTheWatchsOtherReadings() {
+        var p = ride(from: Date(timeIntervalSince1970: 1_760_000_000.25), seconds: 1)[0]
+        p.altimeter = 101.26
+        p.pressure = 1001.2345
+        p.phoneNear = true
+        p.stride = 1.123
+        p.contact = 251.4
+        p.oscillation = 9.26
+        let gpx = String(decoding: GPXWriter.gpx(segments: [[p]], name: "x"), as: UTF8.self)
+        #expect(gpx.contains("<time>2025-10-09T08:53:20.250Z</time>"))
+        // The names that services/parser.py reads (_APP_STREAMS)
+        for part in ["<hw:altimeter>101.3<", "<hw:pressure>1001.23", "<hw:phone>1<", "<hw:stride>1.12<", "<hw:contact>251<", "<hw:oscillation>9.3<"] {
+            #expect(gpx.contains(part), "\(part)")
+        }
+        #expect(XMLParser(data: Data(gpx.utf8)).parse())
+        let whole = String(decoding: GPXWriter.gpx(segments: [[p]], name: "x", wholeSeconds: true), as: UTF8.self)
+        #expect(whole.contains("08:53:20Z</time>") && !whole.contains("20.250Z"))
+    }
+
+    @Test func aPointKeptByAnOlderVersionStillReads() throws {
+        let old = #"{"time":0,"lat":51.5,"lon":-0.1,"accuracy":5,"hr":140}"#
+        let p = try JSONDecoder().decode(RidePoint.self, from: Data(old.utf8))
+        #expect(p.hr == 140 && p.altimeter == nil && p.phoneNear == nil)
     }
 
     @Test func namesRideByTimeOfDay() {
@@ -118,6 +144,46 @@ struct GPXWriterTests {
         #expect(GPXWriter.rideName(start: day.addingTimeInterval(13 * 3600), calendar: cal) == "Afternoon Ride")
         #expect(GPXWriter.rideName(start: day.addingTimeInterval(18 * 3600), calendar: cal) == "Evening Ride")
         #expect(GPXWriter.rideName(start: day.addingTimeInterval(23 * 3600), calendar: cal) == "Night Ride")
+    }
+}
+
+struct PointReadingsTests {
+    private let t0 = Date(timeIntervalSince1970: 1_760_000_000)
+    private func point(_ s: Double) -> RidePoint { RidePoint(time: t0.addingTimeInterval(s), lat: 51.5, lon: -0.1) }
+
+    @Test func anOldReadingIsLeftOut() {
+        var r = PointReadings()
+        r.heartRate = Latest(value: 140, at: t0)
+        r.power = Latest(value: 210, at: t0)
+        r.cadence = Latest(value: 88, at: t0)
+        let soon = r.filled(point(9), phoneNear: true), later = r.filled(point(14), phoneNear: true), late = r.filled(point(16), phoneNear: true)
+        #expect(soon.hr == 140 && soon.power == 210 && soon.cadence == 88)
+        #expect(later.hr == 140 && later.power == nil && later.cadence == nil)
+        #expect(late.hr == nil)
+        #expect(r.filled(point(-60), phoneNear: true).hr == nil)        // a fix that came late, from before the reading
+    }
+
+    @Test func theAltimeterStandsBesideTheGPS() {
+        var r = PointReadings()
+        r.heard(altitude: 101.5, at: t0)
+        r.heard(kilopascals: 100.12, at: t0)
+        var fix = point(1); fix.ele = 95
+        let p = r.filled(fix, phoneNear: false)
+        #expect(p.ele == 95 && p.altimeter == 101.5 && p.phoneNear == false)
+        #expect(abs((p.pressure ?? 0) - 1001.2) < 0.001)
+        #expect(PointReadings().filled(fix, phoneNear: true).phoneNear == nil)      // says nothing without a height
+    }
+
+    @Test func theAltimeterSettlesAfterAPause() {
+        var r = PointReadings()
+        r.heard(altitude: 100, at: t0)
+        r.resumed(at: t0.addingTimeInterval(1))
+        r.heard(altitude: 1_400, at: t0.addingTimeInterval(2))
+        r.heard(kilopascals: 100, at: t0.addingTimeInterval(2))
+        let p = r.filled(point(3), phoneNear: true)
+        #expect(p.altimeter == nil && p.pressure == 1_000)
+        r.heard(altitude: 101, at: t0.addingTimeInterval(7))
+        #expect(r.filled(point(8), phoneNear: true).altimeter == 101)
     }
 }
 

@@ -7,8 +7,10 @@ struct RidePoint: Codable, Equatable, Sendable {
     var lat: Double
     var lon: Double
     var ele: Double?
-    /// Horizontal accuracy in metres (CLLocation.horizontalAccuracy); used to drop poor fixes, not written to the GPX.
+    /// Horizontal accuracy in metres (CLLocation.horizontalAccuracy); used to drop poor fixes.
     var accuracy: Double?
+    /// The accuracy of `ele` in metres (CLLocation.verticalAccuracy).
+    var verticalAccuracy: Double? = nil
     /// m/s as reported by Core Location; nil when the device didn't know.
     var speed: Double?
     /// Beats per minute, from the Watch's heart-rate sensor (or a strap paired with it).
@@ -16,6 +18,15 @@ struct RidePoint: Codable, Equatable, Sendable {
     /// Watts and rpm from a power meter or cadence sensor paired with the Watch (HealthKit's cyclingPower / cyclingCadence).
     var power: Int?
     var cadence: Int?
+    /// The Watch's other heights, to compare with `ele`, the GPS's (PointReadings): the altimeter in metres, and the air pressure in hPa.
+    var altimeter: Double? = nil
+    var pressure: Double? = nil
+    /// Whether the iPhone was in reach of the Watch. Apple doesn't say which of the two measured the pressure.
+    var phoneNear: Bool? = nil
+    /// How a run goes, measured by the Watch: the length of a stride in metres, the time a foot is on the ground in ms, and the bounce in cm.
+    var stride: Double? = nil
+    var contact: Double? = nil
+    var oscillation: Double? = nil
 
     init(time: Date, lat: Double, lon: Double, ele: Double? = nil, accuracy: Double? = nil, speed: Double? = nil, hr: Int? = nil,
          power: Int? = nil, cadence: Int? = nil) {
@@ -42,6 +53,7 @@ struct RidePoint: Codable, Equatable, Sendable {
             power: power,
             cadence: cadence
         )
+        verticalAccuracy = location.verticalAccuracy >= 0 ? location.verticalAccuracy : nil
     }
 
     var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: lat, longitude: lon) }

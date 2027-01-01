@@ -58,12 +58,13 @@ class NotComparable(ValueError):
     """This activity can't be compared with terrain, and asking again won't change that: it's skipped, not retried."""
 
 
-EXTRA_STREAMS = ('altitudeGround', 'altitudeRecorded')
+EXTRA_STREAMS = ('altitudeGround', 'altitudeRecorded', 'altimeter', 'pressure', 'phoneNear')     # the last three: services/altitudes
 
 
 def without_extra_streams(streams_json):
-    """Streams JSON text without EXTRA_STREAMS, for what leaves this server. The text unchanged when it has neither (the usual case)."""
-    if not streams_json or not any(f'"{k}"' in streams_json for k in EXTRA_STREAMS):
+    """Streams JSON text without EXTRA_STREAMS, for what leaves this server, and with a sensor's long gaps filled: the activity page of an older
+    Headwind, which a friend may have, fails on an empty reading. The text unchanged when it has none of these (the usual case)."""
+    if not streams_json or not ('null' in streams_json or any(f'"{k}"' in streams_json for k in EXTRA_STREAMS)):
         return streams_json
     try:
         streams = json.loads(streams_json)
@@ -73,6 +74,11 @@ def without_extra_streams(streams_json):
         return streams_json
     for k in EXTRA_STREAMS:
         streams.pop(k, None)
+    from services.parser import SENSOR_STREAMS, _carried
+    for k in SENSOR_STREAMS:
+        data = (streams.get(k) or {}).get('data') if isinstance(streams.get(k), dict) else None
+        if data and None in data and any(v is not None for v in data):
+            streams[k] = {**streams[k], 'data': _carried(data)}
     return json.dumps(streams, separators=(',', ':'))
 
 

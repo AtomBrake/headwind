@@ -362,6 +362,10 @@ data class Overview(
     @Serializable data class GroupWeek(val distanceM: Double = 0.0, val movingS: Double = 0.0, val elevM: Double = 0.0, val calories: Double = 0.0)
 }
 
+/** The averages of what the Watch measures about the steps of a run. */
+@Serializable
+data class RunningForm(val strideM: Double? = null, val contactMs: Double? = null, val oscillationCm: Double? = null)
+
 @Serializable
 data class ActivityDetail(
     val id: String,
@@ -389,6 +393,8 @@ data class ActivityDetail(
     val cadence: Double? = null,
     val calories: Double? = null,
     val steps: Double? = null,
+    /** How a run went, from the Watch (api 39); null without it, and from an older server. */
+    val runningForm: RunningForm? = null,
     val weather: Weather? = null,
     val description: String? = null,
     val notes: String? = null,

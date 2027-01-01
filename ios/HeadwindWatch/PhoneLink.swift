@@ -37,6 +37,8 @@ final class PhoneLink: NSObject {
     private(set) var liveOn = true
     /// Rides in the outbox: not yet confirmed delivered to the phone or the server.
     private(set) var waitingToSend = 0
+    /// Whether the iPhone is in reach now, as far as watchOS tells.
+    var isNear: Bool { WCSession.isSupported() && WCSession.default.activationState == .activated && WCSession.default.isReachable }
     /// Why rides are stuck in the outbox (e.g. Headwind isn't installed on the iPhone); nil while sending normally.
     private(set) var sendProblem: String?
     /// The Watch's own pairing, from the phone; nil until the phone has made one (or on an older server).
