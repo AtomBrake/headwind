@@ -183,16 +183,6 @@ The sequence is: the dev branch and the channels, the new name, then the first s
   - [ ] Find out on a real Watch on which pages the clock of watchOS is missing, also with the screen locked and with the wrist down. `RecordingView` is not in a `NavigationStack`, and the start screen is. See if that is the cause.
   - [ ] Show the time of day on each page, for all sports, in the 12-hour or 24-hour format of the Watch. Make sure that it does not cover the route status at the top of the map, and that the figures still fit on the smallest Watch.
 
-- [ ] **Some activities from the Watch have more than one recording in Headwind** (Tom, 2027-01-01). They show on the card "was also recorded by another device", so the totals count each activity one time. The cause is not known. Headwind is designed to keep one: the Watch and the iPhone send the same `client_id`, and `receive` in `services/uploads.py` finds the first upload by it. `HealthSync.swift` leaves out the workouts that Headwind itself wrote to Apple Health.
-  - [ ] **Find the cause first**, on a copy of the data. For each of these activities, compare the `id`, `clientId`, `source`, start and length of its copies in `Activity` and `ActivityDuplicate`. The card says only "Phone or file" for all sources except Garmin and manual entries (`source_label` in `services/duplicates.py`), so it does not show where a copy came from.
-  - [ ] **Possible causes to examine:**
-    - A different app (for example, Strava or Garmin Connect) wrote the same session to Apple Health. `HealthSync` then sends it with an `ah_` id, as a second recording.
-    - A Garmin device or the phone also recorded the session.
-    - A Strava export or a file has the same session.
-    - The Watch app stopped during the activity, and the rest was a second recording (`saveRecovered` in `WorkoutManager.swift`).
-  - [ ] Correct the cause, with a test. Then clean up the activities that are already saved, without the loss of a recording that is different.
-  - [ ] Show the true source of each copy on the card, such as Apple Watch, iPhone, Apple Health or Strava.
-
 - [ ] **Test on devices.** Try each new screen on an iPhone, an iPhone Duo, a Watch and an Ultra (the Action button). Then try real Bluetooth sensors, which no simulator has:
   - the pairing, and a new connection when a sensor disconnects during a ride
   - readings with a locked screen

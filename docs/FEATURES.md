@@ -1504,6 +1504,8 @@ The app can read steps, resting heart rate, HRV, sleep, vitals in the night, wei
 
 - The app does not read or send a workout that is already on the server, or that was deleted there.
 - Apps save a workout before its route. Thus a route can arrive in Apple Health after the app sent the workout. The app examines again the outdoor workouts of the last 30 days that it sent without a route. The server then adds the track to the activity that it has, and keeps your changes.
+- Some apps save the same workout again, and Apple Health then gives it a new id. Headwind keeps one of them.
+- If an activity already has a track, Headwind does not keep a workout without a route as a second recording of it. It keeps the workout if it has the only heart rate.
 - Some apps save a route that has only one old location. The app sends such a workout as a timed activity, with the time, distance, calories and heart rate of Apple Health. If an older app sends that route, the server refuses it, and does not save an empty activity.
 - On a day with Garmin data, the figure from Garmin is used. Steps follow the source that you selected on the **Steps** page.
 - A weigh-in never replaces a manual weigh-in or one from Garmin.

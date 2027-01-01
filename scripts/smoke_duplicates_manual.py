@@ -72,7 +72,7 @@ with a.app_context():
     import database
     duplicates.resolve(database.get_db(), 'garmin_77'); database.get_db().commit()
 d = phone.get('/api/v1/activities/garmin_77', headers=H).get_json()
-ok('ride detail lists the parked duplicate', len(d['duplicates']) == 1 and d['duplicates'][0]['source'] == 'Phone or file', d['duplicates'])
+ok('ride detail lists the parked duplicate', len(d['duplicates']) == 1 and d['duplicates'][0]['source'] == 'Phone', d['duplicates'])
 did = d['duplicates'][0]['id']
 r = phone.post(f'/api/v1/activities/garmin_77/duplicate/{did}/swap', headers=H); ok('phone can swap', r.status_code == 200 and r.get_json()['id'] == did)
 ok('wrong action -> 400, wrong ride -> 404', phone.post(f'/api/v1/activities/{did}/duplicate/garmin_77/nope', headers=H).status_code == 400 and phone.post('/api/v1/activities/zzz/duplicate/garmin_77/swap', headers=H).status_code == 404)

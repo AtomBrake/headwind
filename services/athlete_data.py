@@ -51,6 +51,7 @@ OWNED = {
     # Activities, and what is kept or worked out for each
     'Activity': _by(),
     'ActivityDuplicate': _by(),                      # copies set aside, Recently deleted and the tombstones that keep a deleted id from coming back
+    'UploadAlias': _by(),                            # the later ids of a workout that Apple Health has more than once (services/rewritten.py)
     'ActivityStream': (_ACT,),
     'ActivityTrack': (_ACT,),
     'ActivityLoad': (_ACT,),                         # normalised power, power curve and heart rate times (services/training_load.py)

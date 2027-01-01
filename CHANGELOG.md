@@ -59,6 +59,12 @@
   - **See what changed** in the notice now opens the list of repairs, and not the top of the page. The number goes when you open the page.
 
 ### Fixed
+- **Your activities no longer collect copies from Apple Health.** If a different app, such as Strava, saves a workout in Apple Health again, the workout gets a new id. Headwind then set aside one more copy of your recording each time. This applies to all sports.
+  - Headwind now knows that it is the same workout. If you deleted the activity, it stays deleted.
+  - A workout without a route does not become a second recording of an activity that has a track. Headwind keeps it if it has the only heart rate.
+  - After the update, Headwind removes such copies one time, in the background. Your activities and totals do not change.
+  - Database step 85 adds the table `UploadAlias` and `Settings.healthCopiesDone`. An older Headwind ignores them.
+- **The card for a second recording shows where it came from**: Garmin, Strava, Apple Health, iPhone or Apple Watch, Android phone, a file or a manual entry. Before, it showed "Phone or file" or "Manual entry" for most of them.
 - **An edited GPX route follows roads and paths.** After **Edit as a copy**, a waypoint that you moved or added in the line stayed on straight lines. Now the part that you change follows roads and paths, for the sport of the route. All other parts keep the line and the heights of the file.
   - The copy has a maximum of approximately 40 waypoints, and not hundreds. Click the line to add one.
   - The same applies to routes that you saved before you added BRouter.
