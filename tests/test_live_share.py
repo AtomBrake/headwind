@@ -599,6 +599,74 @@ def test_progress_round_a_loop_that_crosses_itself(phone):
         assert v['route_left_m'] < 60
 
 
+def _square(side=2000, gap=60):
+    """A loop (north, east, south, west) that ends `gap` metres east of its start, as the lines [lat, lng, metres along] and a function that
+    gives the position of (north, east) metres."""
+    import math
+    def at(north, east):
+        return [HOME[0] + north / M_LAT, HOME[1] + east / (M_LAT * math.cos(math.radians(HOME[0])))]
+    pts = _along([at(0, 0), at(side, 0), at(side, side), at(0, side), at(0, gap)])
+    line = [[*pts[0], 0.0]]
+    for p in pts[1:]:
+        line.append([*p, line[-1][2] + live_share._metres(line[-1][0], line[-1][1], *p)])
+    return line, at
+
+
+def _followed(line, positions, state=None):
+    """The route state after each of these positions."""
+    out = [state or {'at': None, 'seg': None, 'miss': 0}]
+    for p in positions:
+        out.append(live_share._follow(line, out[-1], *p))
+    return out[1:]
+
+
+def test_a_loop_reached_near_its_end_first_is_followed_from_its_start():
+    line, at = _square()
+    # From a door 130 m east of the start: first near the end of the loop only, then over to its start and round
+    went = _followed(line, _along([at(-20, 130), at(0, 60), at(0, 0)], 10) + [p[:2] for p in line])
+    assert went[0]['at'] is None and went[0]['miss'] == 0                      # not joined, and not off it
+    assert all(s['miss'] == 0 for s in went) and went[-1]['at'] == pytest.approx(line[-1][2], abs=1)
+    ats = [s['at'] for s in went if s['at'] is not None]
+    assert ats[0] < 60 and all(b >= a - 60 for a, b in zip(ats, ats[1:]))      # from the start, and never back
+
+
+def test_near_the_start_of_a_loop_a_stray_reading_doesnt_jump_to_its_end():
+    line, at = _square()
+    went = _followed(line, [at(0, 0), at(40, 0), at(20, 90), at(80, 0), at(200, 0)])      # 90 m east: on the end of the loop only
+    assert went[2] == {**went[1], 'miss': 1}
+    assert went[-1]['at'] == pytest.approx(200, abs=2) and went[-1]['miss'] == 0
+
+
+def test_a_wrong_jump_ahead_is_put_right():
+    import math
+    def at(north, east):
+        return [HOME[0] + north / M_LAT, HOME[1] + east / (M_LAT * math.cos(math.radians(HOME[0])))]
+    # North 3 km, 200 m east, back south 2 km, and away
+    pts = _along([at(0, 0), at(3000, 0), at(3000, 200), at(1000, 200), at(1000, 3000)])
+    line = [[*pts[0], 0.0]]
+    for p in pts[1:]:
+        line.append([*p, line[-1][2] + live_share._metres(line[-1][0], line[-1][1], *p)])
+    went = _followed(line, _along([at(0, 0), at(1000, 0), at(1000, 200), at(1050, 0), at(2500, 0)], 50))      # over to the later part, and back
+    assert max(s['at'] for s in went) > 5000                                   # taken for a short cut
+    assert went[-1]['at'] == pytest.approx(2500, abs=5) and went[-1]['miss'] == 0
+
+
+def test_a_loop_the_other_way_round_and_from_the_middle_is_still_followed():
+    line, at = _square()
+    went = _followed(line, [p[:2] for p in line][::-1])
+    assert all(s['miss'] == 0 for s in went if s['at'] is not None) and sum(s['at'] is None for s in went) <= 3
+    mid = len(line) // 2
+    went = _followed(line, [p[:2] for p in line[mid:]])
+    assert went[0]['at'] == pytest.approx(line[mid][2], abs=1) and all(s['miss'] == 0 for s in went)
+    assert went[-1]['at'] == pytest.approx(line[-1][2], abs=1)
+
+
+def test_the_way_home_from_the_end_doesnt_start_the_route_again():
+    line, at = _square()
+    went = _followed(line, [p[:2] for p in line] + _along([at(0, 60), at(0, 0), at(300, 0)], 20))
+    assert went[-1]['at'] == pytest.approx(line[-1][2], abs=1)
+
+
 def test_off_the_route_it_says_so_and_keeps_the_last_figures(phone):
     rid = _route(phone, [list(HOME), [HOME[0] + 0.03, HOME[1]]])
     with phone.app_.app_context():

@@ -270,6 +270,8 @@ The app keeps the route on the phone (`RouteStore`, Application Support/Routes),
 **How the app follows it.** During the recording, each fix that the recorder keeps goes to `RouteGuide` (`Shared/Routes.swift`). Its `RouteFollower` (`Shared/RouteFollow.swift`) is the `_follow` of the live link, in Swift:
 
 - It first looks from 100 m behind the last match to 2 km ahead of it. It uses the location nearest to where the athlete should be at this time. Thus loops and out-and-back routes work.
+- If there is no match there, it looks at the part of the route farther ahead, and then at the part behind. Thus it can correct a wrong match.
+- Less than 200 m from the start of the route, it does not use a match on the second half of the route only, because a loop ends near its start. At the end of the route, it does not look behind, because the way home often crosses the route.
 - The finish time is that of `_finish_s`: the distance and the climb that are left, at the moving pace until now (`MovingSoFar`). It first removes the effect of the climbing along the line (`climbedSoFar`, the `routeUp` of the share).
 - Before there is one minute of movement, it uses the usual pace of the athlete for the sport.
 

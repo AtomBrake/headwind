@@ -64,6 +64,48 @@ class RouteFollowTest {
         assertEquals(200.0, f.offBy!!, 5.0)
     }
 
+    /** A loop that ends 60 m east of its start. */
+    private val loop get() = line(0 to 0, 2000 to 0, 2000 to 2000, 0 to 2000, 0 to 60)
+
+    @Test fun aLoopReachedNearItsEndFirstIsFollowedFromItsStart() {
+        val f = RouteFollower(route(loop))
+        assertFalse(f.go(-20.0, 130.0))                                 // near the end of the loop only
+        assertNull(f.done)
+        assertEquals(131.5, f.offBy!!, 2.0)                             // metres to the start
+        var before = 0.0
+        for (p in loop) {
+            assertTrue(f.update(p[0], p[1]))
+            assertTrue(f.done!! >= before - 60)
+            before = f.done!!
+        }
+        assertEquals(0.0, f.left!!, 1.0)
+        for (east in listOf(60.0, 20.0, 0.0)) f.go(200.0, east)         // the way home, over the start
+        assertEquals(0.0, f.left!!, 1.0)
+    }
+
+    @Test fun nearTheStartOfALoopAStrayFixDoesNotJumpToItsEnd() {
+        val f = RouteFollower(route(loop))
+        f.go(0.0, 0.0)
+        f.go(40.0, 0.0)
+        f.go(20.0, 90.0)                                                // on the end of the loop only
+        assertEquals(40.0, f.done!!, 2.0)
+        assertTrue(f.go(200.0, 0.0))
+        assertEquals(200.0, f.done!!, 2.0)
+    }
+
+    @Test fun aWrongJumpAheadIsPutRight() {
+        // North 3 km, 200 m east, back south 2 km, and away; 10 m up each km
+        val f = RouteFollower(route(line(0 to 0, 3000 to 0, 3000 to 200, 1000 to 200, 1000 to 3000) { it / 100 }))
+        for (north in 0..1000 step 100) f.go(north.toDouble(), 0.0)
+        f.go(1000.0, 200.0)
+        assertTrue(f.done!! > 5000)                                     // taken for a short cut
+        for (north in 1100..2500 step 100) {
+            assertTrue(f.go(north.toDouble(), 0.0))
+            assertEquals(north.toDouble(), f.done!!, 15.0)
+        }
+        assertEquals(25.0, f.climbedSoFar, 1.0)                         // without the climb of the part in between
+    }
+
     @Test fun beforeTheRouteItSaysHowFarAwayItIs() {
         val f = RouteFollower(route(line(0 to 0, 3000 to 0)))
         f.go(-800.0, 0.0)
@@ -120,6 +162,7 @@ class RouteFollowTest {
         assertNull(alarm.update(turns, 1010.0, 8.0))                   // the second was in the first alert
         assertNull(alarm.update(turns, 1960.0, 1.0))                   // on foot: only from 30 m
         assertEquals("Turn around", alarm.update(turns, 1975.0, 1.0)?.words)
+        assertEquals("Turn left, then turn right", alarm.update(turns, 990.0, 1.0)?.words)   // back on an earlier part
         val fast = TurnAlarm()
         assertNull(fast.update(turns, 840.0, 25.0))                    // never farther than 150 m
         assertNotNull(fast.update(turns, 851.0, 25.0))
