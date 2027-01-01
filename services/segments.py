@@ -1,6 +1,8 @@
 import json
 import logging
+from bisect import bisect_left
 from functools import lru_cache
+from itertools import islice
 from math import atan2, ceil, cos, isfinite, radians, sin, sqrt
 
 from services import batches, tracks
@@ -368,6 +370,8 @@ def match_segment_efforts(activity_streams_json, seg, siblings=()):
     start_win   = _window(seg['startLat'], seg['startLng'], TOLERANCE_M)
     end_win     = _window(seg['endLat'], seg['endLng'], TOLERANCE_M)
     found = []
+    ends = None                     # the points in the end zone, [(index, metres from the end)]: looked for once, when a start is found
+    work = 50 * len(latlng)         # points the candidates may go over between them: a track made to have thousands would take hours
 
     def _past_wait(i, win, best_d, step, lo=0):
         """Point i is the nearest to a marker; when the rider stood there (at the top of a trail before dropping in, at the bottom after it),
@@ -399,18 +403,20 @@ def match_segment_efforts(activity_streams_json, seg, siblings=()):
                 covered += _haversine(latlng[first - 1][0], latlng[first - 1][1], latlng[first][0], latlng[first][1])
                 first += 1
             first -= 1 if first > start_idx + 1 else 0
-        in_end_zone = False
-        end_idx, end_dist = None, float('inf')
-        for j in range(first, len(latlng)):
-            d = _near(end_win, latlng[j][0], latlng[j][1], TOLERANCE_M)
-            if d is not None:
-                in_end_zone = True
-                if d < end_dist:
-                    end_dist = d
-                    end_idx  = j
-            elif in_end_zone:
+        nonlocal ends, work
+        if ends is None:
+            near = ((j, _near(end_win, p[0], p[1], TOLERANCE_M)) for j, p in enumerate(latlng))
+            ends = [(j, d) for j, d in near if d is not None]
+        end_idx, end_dist, last = None, float('inf'), None
+        for j, d in islice(ends, bisect_left(ends, (first,)), None):
+            if last is not None and j > last + 1:
                 break  # exited end zone — use best point from this visit
-        if end_idx is None:
+            last = j
+            if d < end_dist:
+                end_dist = d
+                end_idx  = j
+        work -= (last if last is not None else first) - start_idx
+        if end_idx is None or work < 0:
             return
         end_idx = _past_wait(end_idx, end_win, end_dist, -1, lo=first)
         elapsed = times[end_idx] - times[start_idx]
@@ -451,6 +457,7 @@ def match_segment_efforts(activity_streams_json, seg, siblings=()):
 
     # Walk the stream, detecting each entry into the start zone and tracking
     # the closest approach within that visit.
+    starts       = []
     in_zone      = False
     zone_best_i  = None
     zone_best_d  = float('inf')
@@ -465,14 +472,21 @@ def match_segment_efforts(activity_streams_json, seg, siblings=()):
                 zone_best_i = i
         else:
             if in_zone:
-                _try_start(_past_wait(zone_best_i, start_win, zone_best_d, 1))
+                starts.append(_past_wait(zone_best_i, start_win, zone_best_d, 1))
                 in_zone = False
                 zone_best_i = None
                 zone_best_d = float('inf')
 
     # Ride ends while still inside the start zone
     if in_zone and zone_best_i is not None:
-        _try_start(_past_wait(zone_best_i, start_win, zone_best_d, 1))
+        starts.append(_past_wait(zone_best_i, start_win, zone_best_d, 1))
+
+    # The last first: of the candidates that overlap it is the shortest, which is the one that stays, if the work runs out
+    for i in reversed(starts):
+        if work < 0:
+            log.info('Segment %s: a track goes through its start %d times, not all looked at', seg['id'], len(starts))
+            break
+        _try_start(i)
 
     laps = []
     for f in sorted(found, key=lambda f: f[1]):

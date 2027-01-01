@@ -64,6 +64,9 @@ def _up_down(alt, time):
     return climbed(smooth), climbed([-a for a in smooth])
 
 
+MAX_SPLITS = 10_000      # a distance with more is a fault in the file, or of another Headwind: each split is a row of the page
+
+
 def splits(streams, view_, system=None):
     """[{n, dist_m, secs, mps, up_m, down_m, hr}] per mile or km (per 100 m swimming), from the distance and time streams. The last split
     is the part left over, shown when it's at least a tenth of one. [] when the streams don't have both."""
@@ -83,7 +86,7 @@ def splits(streams, view_, system=None):
     prev = 0
     while prev < n and dist[prev] is None:
         prev += 1
-    if prev >= n:
+    if prev >= n or max(d for d in dist[:n] if d is not None) - dist[prev] > MAX_SPLITS * unit:
         return []
     cur = fresh(dist[prev])
     for i in range(prev + 1, n):

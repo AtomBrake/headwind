@@ -53,7 +53,9 @@ struct AddFriendView: View {
                 }
             }
             .task {
-                if let initialCode, code == nil { await check(initialCode) }
+                // A link can come from any page or message: it only fills in the code, and nothing is asked of an address in it
+                // before Connect is selected
+                if let initialCode, code == nil, text.isEmpty { text = initialCode }
             }
         }
     }
@@ -68,13 +70,19 @@ struct AddFriendView: View {
         } footer: {
             Text("Your friend makes a code for you on their Headwind: Friends → Who Can Read Your Feed, or Settings → Share with a friend in their app.")
         }
-        Section("Or paste their code") {
+        Section {
             TextField("hwfc_…", text: $text, axis: .vertical)
                 .font(.callout.monospaced())
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             Button("Connect") { Task { await check(text) } }
                 .disabled(busy || text.isEmpty)
+        } header: {
+            Text("Or paste their code")
+        } footer: {
+            if let initialCode, text == initialCode {
+                Text("This code came from a link. Select Connect only if your friend sent it to you.")
+            }
         }
     }
 

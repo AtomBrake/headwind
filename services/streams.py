@@ -64,6 +64,41 @@ def first_time(data):
     return int(m.group(1)) if m else None
 
 
+MAX_SAMPLES = 1_000_000         # of one stream: 11 days at one a second
+MAX_STREAMS = 40
+MAX_VALUE = 1e7                 # metres, seconds, watts, ...: 10,000 km, or 115 days
+_KEY = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,39}')
+
+
+def _sample(v):
+    return v is None or isinstance(v, (int, float)) and -MAX_VALUE <= v <= MAX_VALUE        # False for NaN and the infinities too
+
+
+def _point(p):
+    return p is None or (isinstance(p, list) and len(p) == 2 and (
+        p[0] is None and p[1] is None or all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in p) and abs(p[0]) <= 90 and abs(p[1]) <= 180))
+
+
+def clean(text):
+    """The streams of another Headwind (JSON text) with only what has the shape of ours, {name: {'data': [numbers or null]}} and real positions for
+    latlng, as JSON text; None when nothing is left. The pages and the background jobs read streams without looking: a stream that isn't one would
+    stop each of them that reads all activities, so one that has a wrong value is left out whole."""
+    try:
+        sent = json.loads(text) if isinstance(text, str) else None
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(sent, dict):
+        return None
+    out = {}
+    for key, s in sent.items():
+        data = s.get('data') if isinstance(s, dict) else None
+        if not isinstance(data, list) or not data or len(data) > MAX_SAMPLES or not _KEY.fullmatch(key) or len(out) >= MAX_STREAMS:
+            continue
+        if all(map(_point if key == 'latlng' else _sample, data)):
+            out[key] = {'data': data}
+    return json.dumps(out) if out else None
+
+
 def register(conn):
     """streams_json(data) on this connection, what sql() needs, and streams_pack(text), its opposite."""
     conn.create_function('streams_json', 1, unpack, deterministic=True)

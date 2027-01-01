@@ -12,19 +12,20 @@ weren't given, and the request only ever goes through the friend who started the
 3. Carol's Headwind stores the line as a request for her (an 'in' row: store_from_friend), only from the friend who started that challenge and
    only for one she has joined. She sees it on the Challenges and Friends pages, with Tom's address.
 4. Carol says yes (approve): her Headwind makes a feed token for Tom and POSTs its share code straight to Tom's /api/connect/answer, with the
-   pending token (Alice never sees Carol's code). Tom's Headwind makes the token live and adds Carol as a friend (answer); Carol's adds Tom.
-   Each starts a sync of the other. A no (decline) is sent the same way, and Tom's pending token goes.
+   pending token (Alice never sees Carol's code). Tom's Headwind replies with a new token, for the one that was passed on never reads anything,
+   and adds Carol as a friend (answer); Carol's adds Tom. Each starts a sync of the other. A no (decline) is sent the same way, and Tom's pending token goes.
 5. Tom's Headwind then tells Alice's the request is done (a 'withdraw' to /api/connect), as it does when he withdraws it himself. A relay
    nobody withdraws ends after RELAY_DAYS.
 
 Both new tokens share activities and segments, of the instance's default rider, not foods; Edit on the Friends page changes that, as for any
-token. Tom's code passes through Alice's Headwind: she could read his feed with it, as she can now, but not before Carol answers, as it's pending
-until then. A friend on an older Headwind can't relay (its /api/connect is a 404) and the asker is told so.
+token. Tom's code passes through Alice's Headwind, and she can read nothing with it, as it only ever opens the answer. But Tom has only her word for who
+Carol is: she could answer as her, from another address, and the link is then with Alice. Thus Tom's Headwind refuses an answer from her own address,
+and the Friends page shows him the address it linked with. A Carol whose Headwind is from before the new token (no 'fresh' in its answer) is told
+to update. A friend on an older Headwind can't relay (its /api/connect is a 404) and the asker is told so.
 
 Someone a friend invited to a challenge asks its starter to link in the same way, through that friend (services/challenge_invites.py, which says
 who learns what). Those rows are `joining`, with the invitation's rid in `invite`: 'out' on the invited one's Headwind, 'relay' on the inviter's
-and 'in' on the starter's. approve and answer do both; what differs is that the starter's code counts as invited to the challenge, and that the
-one invited answers the yes with a new code, so the one that was passed on never reads anything.
+and 'in' on the starter's. approve and answer do both; what differs is that the starter's code counts as invited to the challenge.
 
 The instance's owner (whose.owner_rider_id) asks and answers, as with challenge invitations, until each user has their own friends.
 """
@@ -168,9 +169,15 @@ def asked(db, challenge_id):
             db.execute("SELECT id, ref, status FROM ConnectRequest WHERE kind='out' AND joining=0 AND challengeId=?", [challenge_id])}
 
 
+def _host(url):
+    from urllib.parse import urlsplit
+    u = urlsplit(url or '')
+    return (u.hostname or '').casefold(), u.port or (443 if u.scheme == 'https' else 80)
+
+
 def answer(db, token_row, payload):
     """POST /api/connect/answer from the one asked, with the pending token we made for them: yes (with their share code) or no. Returns
-    (HTTP status, JSON); a yes to joining a challenge gets the new code for them in it. Commits."""
+    (HTTP status, JSON); a yes gets the new token for them in it. Commits."""
     from services import challenge_invites
     rid, out = str(payload.get('rid') or ''), {'ok': True}
     r = db.execute("SELECT * FROM ConnectRequest WHERE kind='out' AND rid=? AND tokenId=? AND status='asked'", [rid, token_row['id']]).fetchone()
@@ -181,17 +188,19 @@ def answer(db, token_row, payload):
         if not shared:
             return 400, {'error': 'That is not a friend code from Headwind. A friend code starts with hwfc_.'}
         url, token = shared
+        if not r['joining'] and payload.get('fresh') is not True:
+            return 400, {'error': 'Your Headwind is too old to link from a challenge safely. Update it, then say yes again.'}
+        via = db.execute('SELECT url FROM Friend WHERE id=?', [r['viaFriendId']]).fetchone() if r['viaFriendId'] else None
+        if via and not r['joining'] and _host(via['url']) == _host(url):
+            log.warning('Connect: an answer as %s came with the address of the friend who passed the request on, and was refused', r['name'])
+            return 400, {'error': 'That address is the one of the person who passed the request on.'}
         from routes.friends import link_problem
         problem = link_problem(r['name'], url, token)              # before anything is written: it can ask that Headwind
         if problem:
             log.warning('Connect: the answer of %s was refused: %s', r['name'], problem)
             return 400, {'error': problem}
-        token_id = r['tokenId']
-        if r['joining']:                                           # the one passed on is never live: they get one nobody else has seen
-            out['token'], token_id = feed_tokens.create(r['name'], SHARES)
-            feed_tokens.discard(db, r['tokenId'])
-        else:
-            feed_tokens.activate(db, token_id)
+        out['token'], token_id = feed_tokens.create(r['name'], SHARES)          # the one passed on is never live: nobody else has seen this one
+        feed_tokens.discard(db, r['tokenId'])
         from routes.friends import link_friend
         friend_id = link_friend(r['name'], url, token)             # commits, and starts their first sync
         feed_tokens.belongs_to(db, token_id, friend_id)
@@ -335,8 +344,8 @@ def approve(db, request_id, my_url, my_name):
         challenge_invites.let_in(db, r['invite'], r['challengeId'], token_id)
         db.commit()
     status, err, answer_ = _answer(post_peer, url, their_token, {'rid': r['rid'], 'answer': 'yes', 'code': feed_tokens.share_code(my_url, token),
-                                                        'name': my_name}, public)
-    if status == 200 and r['joining']:
+                                                        'name': my_name, 'fresh': True}, public)
+    if status == 200 and (r['joining'] or 'token' in answer_):         # one from before new tokens made the one we have live
         their_token = answer_.get('token')
         if not isinstance(their_token, str) or not feed_tokens.parse_share_code(feed_tokens.share_code(url, their_token)):
             status, err = 0, 'The reply from their Headwind did not contain a code for yours.'

@@ -41,9 +41,9 @@ def create():
 
 @bp.route('/phones/<int:device_id>/revoke', methods=['POST'])
 def revoke(device_id):
-    device_auth.revoke(device_id)
-    security_log.event('phone revoked', ok=True)
-    return jsonify({'ok': True})
+    paused = device_auth.revoke(device_id)
+    security_log.event('phone revoked', f'{paused} friend codes paused' if paused else '', ok=True)
+    return jsonify({'ok': True, 'paused': paused})
 
 
 @bp.route('/phones/revoke-stale', methods=['POST'])

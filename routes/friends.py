@@ -2,12 +2,15 @@ import hashlib
 import json
 import logging
 import math
+import os
 import re
+import shutil
 import threading
 import time
 import urllib.parse
 import urllib.request
 import urllib.error
+from datetime import datetime
 
 from flask import Blueprint, Response, abort, current_app, flash, jsonify, redirect, render_template, request, send_from_directory, stream_with_context, url_for
 
@@ -26,6 +29,7 @@ from services import streams as _streams
 bp = Blueprint('friends', __name__)
 
 BATCH = 50
+FEED_S = 900         # seconds one answer of a friend's feed can take
 MAX_RIDERS = 1 << 20  # bytes of a Headwind's list of athletes
 MAX_IDS = 100        # rides (?ids=) or segments (?segids=) asked for by id in one request: a short URL, and an interrupted request loses little
 NOW_MS = "strftime('%Y-%m-%d %H:%M:%f', 'now')"     # a friend activity's createdAt, to the millisecond: a sync a second after another tells its own apart
@@ -393,7 +397,7 @@ def _ask_out_now(friend, now):
     url = friend['url'].rstrip('/') + '/api/out-now'
     headers = {'User-Agent': 'Headwind/1.0', 'X-Feed-Token': friend['token'] or ''}
     try:
-        resp = open_peer(url, headers, timeout=5, **peer_http.only(friend))
+        resp = open_peer(url, headers, timeout=(5, 8), **peer_http.only(friend))
         try:
             data = json.loads(resp.read(65536) or b'{}')
         finally:
@@ -651,9 +655,9 @@ def _code_json(tid, invite, url):
     return {'id': tid, 'url': url, 'code': code, 'link': feed_tokens.share_link(code), 'expires_in': friend_codes.TTL, 'expires': _clock(expires)}
 
 
-def new_code(name, form, url):
+def new_code(name, form, url, device_id=None):
     """Make a friend their one-time code (services/friend_codes.py). Returned once: only its hash is kept."""
-    invite, tid = friend_codes.create(get_db(), name, form)
+    invite, tid = friend_codes.create(get_db(), name, form, device_id)
     return _code_json(tid, invite, url)
 
 
@@ -666,9 +670,9 @@ def create_token():
     return jsonify(made)
 
 
-def another_code(tid, url):
+def another_code(tid, url, device_id=None):
     """A new code for a friend whose last one ran out or got lost, sharing the same: as new_code, or None once their Headwind has read anything."""
-    invite = friend_codes.renew(get_db(), tid)
+    invite = friend_codes.renew(get_db(), tid, device_id)
     return _code_json(tid, invite, url) if invite else None
 
 
@@ -1171,8 +1175,15 @@ _SHARED_COLS = ['name', 'type', 'sportType', 'startDate', 'startDateLocal', 'tim
               'averageSpeed', 'maxSpeed', 'averageHeartrate', 'maxHeartrate', 'averageWatts', 'weightedAvgWatts', 'averageCadence', 'calories',
               'startLat', 'startLng', 'streams', 'weatherTempC', 'weatherWindKph', 'weatherGustKph', 'weatherWindDir', 'weatherHumidity',
               'weatherRainMm', 'weatherCode', 'weatherSummary', 'weatherWindRel', 'steps', 'elevationSource']
+_MAX_NUMBER = 1e9        # a figure of a friend's activity: 30 years in seconds
+_DATES = {'startDate', 'startDateLocal'}
 _TEXT_COLS = {'name', 'type', 'sportType', 'startDate', 'startDateLocal', 'timezone', 'weatherSummary', 'weatherWindRel', 'elevationSource'}
 _MAX_TEXT = 500
+_MAX_NAME = 100
+MAX_SYNC_S = 3 * 3600               # all of one sync: what it did not get, the next one asks for
+MAX_ACTIVITIES, MAX_SEGMENTS = 50_000, 20_000      # of one friend
+MIN_FREE = 1024 ** 3                # bytes: with less than this free on the disk, no more is fetched
+_COMPARE_S = 120                    # seconds of one sync for the search of a friend's segments among the ones here
 _REMOTE_ID = re.compile(r'[A-Za-z0-9_.:-]{1,100}')
 _ZERO_IF_MISSING = {'distance', 'movingTime', 'elapsedTime', 'totalElevationGain', 'averageSpeed', 'maxSpeed'}
 
@@ -1202,6 +1213,8 @@ class _Pull:
         self.complete = False    # the feed said 'end'
         self.photos = {}         # their activity's id -> its photos, every one they share (services/friend_photos.py)
         self.avatar = _UNSENT    # the version of their picture the meta line sent (services/friend_avatars.py), None for none
+        self.until = time.monotonic() + MAX_SYNC_S
+        self.compare = _COMPARE_S        # seconds left for it
         self.owner = owner_rider_id()   # whose a challenge invitation is: the instance's owner until each user has their own friends (release G)
 
 
@@ -1212,7 +1225,7 @@ def _open_feed(friend, params):
         headers['X-Feed-Token'] = friend['token']
     log.info('Friends sync: streaming feed for "%s" from %s', friend['name'], url)
     try:
-        return open_peer(url, headers, timeout=60, **peer_http.only(friend)), None
+        return open_peer(url, headers, timeout=(60, FEED_S), **peer_http.only(friend)), None
     except urllib.error.HTTPError as e:
         log.warning('Friends sync: HTTP %s from %s', e.code, url)
         return None, f'HTTP {e.code} from {url}'
@@ -1227,7 +1240,7 @@ def _read_feed(db, pull, resp):
     """Store everything in one feed response as it lands. Returns an error text, or None."""
     friend_id = pull.friend['id']
     try:
-        for raw_line in bounded_lines(resp, 500 * 1024 ** 2, 2_000_000, 900):
+        for raw_line in bounded_lines(resp, 500 * 1024 ** 2, 2_000_000, FEED_S):
             line = raw_line.strip()
             if not line:
                 continue
@@ -1242,7 +1255,7 @@ def _read_feed(db, pull, resp):
                 # No name: the athlete we follow isn't shared with us there (any more: a leftover athlete since codes share the owner only),
                 # or their Headwind doesn't know them ('Unknown' from a version before that). Theirs keeps the name it has; and with no
                 # manifest after it, what we have of theirs stays and nothing new comes, without an error.
-                sent = obj.get('name') if isinstance(obj.get('name'), str) and obj.get('name') not in ('', 'Unknown') else None
+                sent = ' '.join(obj['name'].split())[:_MAX_NAME] if isinstance(obj.get('name'), str) and obj['name'] != 'Unknown' else None
                 if not sent and pull.rider_id:
                     pull.name = (db.execute('SELECT name FROM Rider WHERE id=?', [pull.rider_id]).fetchone() or [None])[0] or pull.friend['name']
                     continue
@@ -1265,8 +1278,11 @@ def _read_feed(db, pull, resp):
             elif t == 'segment':
                 if isinstance(obj.get('id'), int):
                     pull.sent_segments.add(obj['id'])       # sent, even if it's ignored here: not one they took back
-                if _store_segment(db, friend_id, obj):
-                    pull.segments += 1
+                if pull.segments < MAX_SEGMENTS and pull.compare > 0:      # else the next sync asks for it
+                    began = time.monotonic()
+                    if _store_segment(db, friend_id, obj):
+                        pull.segments += 1
+                    pull.compare -= time.monotonic() - began
 
             elif t == 'challenge':
                 from services import challenges
@@ -1317,14 +1333,16 @@ def _read_feed(db, pull, resp):
                 if aid not in pull.rides:
                     pull.new += kind == 'new'
                     pull.changed += kind == 'changed'
-                pull.rides[aid] = obj.get('updatedAt')
+                pull.rides[aid] = obj['updatedAt'][:40] if isinstance(obj.get('updatedAt'), str) else None
                 if len(pull.rides) % BATCH == 0:
                     log.info('Friends sync: streamed %d activities for "%s"…', len(pull.rides), pull.name)
 
             elif t == 'manifest':
-                pull.manifest = {str(r[0]): r[1] or '' for r in obj.get('rides') or [] if isinstance(r, list) and len(r) == 2}
+                rides = obj.get('rides') if isinstance(obj.get('rides'), list) else []
+                pull.manifest = {str(r[0]): r[1] if isinstance(r[1], str) else '' for r in rides[:MAX_ACTIVITIES]
+                                 if isinstance(r, list) and len(r) == 2}
                 if isinstance(obj.get('segments'), list):
-                    pull.seg_manifest = {r[0]: r[1] for r in obj['segments'] if isinstance(r, list) and len(r) == 2
+                    pull.seg_manifest = {r[0]: r[1] for r in obj['segments'][:MAX_SEGMENTS] if isinstance(r, list) and len(r) == 2
                                          and isinstance(r[0], int) and not isinstance(r[0], bool)}
 
             elif t == 'photos':
@@ -1357,17 +1375,24 @@ def _store_segment(db, friend_id, obj):
     return segment_sources.store(db, friend_id, obj) is not None
 
 
+def _date(v):
+    """A date and time as we keep them, or None: in a year that activities are in, as a time zone added to the last day there is goes past it."""
+    try:
+        return v if isinstance(v, str) and len(v) <= 40 and 1900 <= datetime.fromisoformat(v.replace('Z', '+00:00')).year <= 2200 else None
+    except ValueError:
+        return None
+
+
 def _shared_value(col, v):
     """One field of a friend's activity as it's stored: text for a text column and a number for the others, whatever their Headwind sent. The
     pages and the phone apps count on it, and it's another server's word. Anything else counts as not sent."""
     if col == 'streams':
-        try:
-            return v if isinstance(v, str) and isinstance(json.loads(v), dict) else None
-        except ValueError:
-            return None
+        return _streams.clean(v)
+    if col in _DATES:
+        return _date(v)
     if col in _TEXT_COLS:
         return v[:_MAX_TEXT] if isinstance(v, str) else None
-    good = isinstance(v, (int, float)) and math.isfinite(v) and abs(v) < 1e12
+    good = isinstance(v, (int, float)) and math.isfinite(v) and abs(v) < {'startLat': 90.1, 'startLng': 180.1}.get(col, _MAX_NUMBER)
     return (v if good else None) or (0 if col in _ZERO_IF_MISSING else v if good else None)
 
 
@@ -1379,7 +1404,7 @@ def _store_ride(db, friend_id, rider_id, obj):
         return None, None
     remote_id = f"f{friend_id}_{obj['id']}"
     vals = [_shared_value(c, obj.get(c)) for c in _SHARED_COLS]
-    sport = sports.canonical(obj.get('sportType'))                 # a friend on an older Headwind still sends Strava's "Virtual Ride"
+    sport = sports.canonical(obj['sportType'][:50] if isinstance(obj.get('sportType'), str) else None)                 # a friend on an older Headwind still sends Strava's "Virtual Ride"
     vals[_SHARED_COLS.index('sportType')] = vals[_SHARED_COLS.index('type')] = sport     # the NDJSON routing key took 'type'
     if vals[_SHARED_COLS.index('streams')] in _streams.EMPTY:
         vals[_SHARED_COLS.index('streams')] = None                   # stored as none, so read back as None
@@ -1434,6 +1459,10 @@ def _fetch(db, pull, friend, want, params):
     """Ask the friend's feed for the ids in want, MAX_IDS at a time (params(ids): the query), storing each as it lands. Stops at the first
     request that fails or ends early. Returns an error text, or None."""
     for ids in _chunks(want, MAX_IDS):
+        if time.monotonic() > pull.until:
+            return 'The sync took too long. The next one continues.'
+        if shutil.disk_usage(os.path.dirname(current_app.config['DATABASE']) or '.').free < MIN_FREE:
+            return 'There is not enough space on the disk of Headwind for more activities.'
         resp, err = _open_feed(friend, params(ids))
         if err:
             return err

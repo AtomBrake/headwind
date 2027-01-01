@@ -341,7 +341,7 @@ def test_odd_but_usable_values_are_put_right(client):
 
 
 def test_many_lines_between_the_same_places_stop_at_a_limit(client, monkeypatch):
-    monkeypatch.setattr(segment_file, 'MAX_SAME_ENDS', 3)
+    monkeypatch.setattr(segment_sources, 'MAX_SAME_ENDS', 3)
     lines = [entry(f'Line {i}', polyline=line_shape(bulge=60 * i)) for i in range(5)]
     for s in lines:
         s['distanceM'] = sum(segments._haversine(*a, *b) for a, b in zip(s['polyline'], s['polyline'][1:]))

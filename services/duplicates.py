@@ -63,9 +63,9 @@ def instant(value):
         return None
     try:
         dt = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
-    except ValueError:
+        return (dt if dt.tzinfo else dt.replace(tzinfo=tz.zone())).astimezone(UTC)
+    except (ValueError, OverflowError):            # OverflowError: the first or the last day there is, in another zone
         return None
-    return (dt if dt.tzinfo else dt.replace(tzinfo=tz.zone())).astimezone(UTC)
 
 
 def start_instant(row):
@@ -83,14 +83,14 @@ def start_instant(row):
         try:
             dt = datetime.fromisoformat(str(utc).replace('Z', '+00:00'))
             return (dt if dt.tzinfo else dt.replace(tzinfo=UTC)).astimezone(UTC)
-        except ValueError:
+        except (ValueError, OverflowError):
             pass
     zone = tz.of(row) if local else None               # the zone the local time was kept in, rather than the home zone
     if zone:
         try:
             dt = datetime.fromisoformat(str(local).replace('Z', '+00:00'))
             return (dt if dt.tzinfo else dt.replace(tzinfo=zone)).astimezone(UTC)
-        except ValueError:
+        except (ValueError, OverflowError):
             pass
     return instant(local or utc)
 
@@ -101,7 +101,10 @@ def span(row):
     if not start:
         return None
     secs = max(int(row['elapsedTime'] or 0), int(row['movingTime'] or 0))
-    return start, start + timedelta(seconds=secs)
+    try:
+        return start, start + timedelta(seconds=secs)
+    except OverflowError:
+        return None
 
 
 FRAGMENT_SLACK_S = 120     # a fragment starts no earlier than this before the whole ride (and no later than its end)

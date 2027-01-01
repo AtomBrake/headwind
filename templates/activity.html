@@ -961,7 +961,7 @@
     {% if seg_family and not friend %}
     <div style="display:flex;gap:0.5rem;align-items:center;">
       <button class="btn btn-secondary btn-sm" data-click="enterSegmentMode()">+ Create Segment</button>
-      <button class="btn btn-secondary btn-sm" id="scanBtn" data-click="scanSegments('{{ activity.id }}')">Scan for segments</button>
+      <button class="btn btn-secondary btn-sm" id="scanBtn" data-click="scanSegments('{{ activity.id | handler_text }}')">Scan for segments</button>
       <span id="scanResult" class="text-sm" style="color:var(--text-muted); display:none;"></span>
     </div>
     {% endif %}
@@ -1118,7 +1118,7 @@
   <p class="hint m-0 mb-3">{% if is_ride %}Tell the AI what it must know: lost GPS signal, a problem with the bike, a short ride, how you felt, and so on.{% else %}Write what you want to remember: how it was, how you felt, what was different{% if feature('coach') %}. The AI coach also reads these notes{% endif %}.{% endif %}</p>
   <textarea id="rideNotes" rows="3" class="text-md" style="width:100%; box-sizing:border-box; background:var(--field-bg); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:0.6rem 0.75rem; font-family:inherit; resize:vertical; line-height:1.5;">{{ activity.notes or '' }}</textarea>
   <div class="mt-2" style="display:flex; align-items:center; gap:0.75rem;">
-    <button class="btn btn-secondary" data-click="saveNotes('{{ activity.id }}')">Save notes</button>
+    <button class="btn btn-secondary" data-click="saveNotes('{{ activity.id | handler_text }}')">Save notes</button>
     <span id="notesSaved" class="text-sm" style="color:var(--text-muted); display:none;">Saved</span>
   </div>
 </div>
@@ -1141,7 +1141,7 @@
   {% if activity.aiKudos %}
     <div id="kudosText" style="line-height:1.9; color:var(--text); white-space:pre-wrap;">{{ activity.aiKudos }}</div>
     <div class="mt-4" style="display:flex; align-items:center; gap:1rem; flex-wrap:wrap;">
-      <button class="btn btn-secondary" data-click="getKudos('{{ activity.id }}')">
+      <button class="btn btn-secondary" data-click="getKudos('{{ activity.id | handler_text }}')">
         {% if has_history %}Regenerate with history{% else %}Regenerate{% endif %}
       </button>
       <span class="text-sm" style="color:var(--text-muted);">Generated {{ activity.aiKudosAt | fmt_date }}{% if has_history %} · using your earlier {{ coach_nouns }}{% endif %}</span>
@@ -1152,7 +1152,7 @@
     <p class="mb-4" style="color:var(--text-muted);">
       Get your own coaching analysis{% if has_history %}, which compares this {{ coach_noun }} with your earlier {{ coach_nouns }}{% endif %}.
     </p>
-    <button class="btn btn-secondary" data-click="getKudos('{{ activity.id }}')">
+    <button class="btn btn-secondary" data-click="getKudos('{{ activity.id | handler_text }}')">
       {% if has_history %}Analyse with history{% else %}Analyse {{ 'Ride' if is_ride else 'Activity' }}{% endif %}
     </button>
   {% endif %}

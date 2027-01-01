@@ -241,10 +241,15 @@ def _distances(coords, streams):
     return out
 
 
+MAX_TRACK_M = 5_000_000         # a longer track is not checked: it's one with points in impossible places
+
+
 def _sample_track(coords, distances, step=SAMPLE_M):
     if len(coords) < 2 or len(coords) != len(distances) or distances[-1] <= 0:
         return []
     total = distances[-1]
+    if total > MAX_TRACK_M:
+        return []
     targets = [0.0]
     while targets[-1] + step < total:
         targets.append(targets[-1] + step)
