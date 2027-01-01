@@ -3,7 +3,7 @@ import json
 import logging
 from flask import Blueprint, Response, abort, render_template, request
 from database import get_db, query_db
-from services import map_tiles, sports, tracks as _tracks, zwift, zwift_maps
+from services import map_tiles, sports, tracks as _tracks, usual_area, zwift, zwift_maps
 from services import whose
 
 log = logging.getLogger(__name__)
@@ -92,6 +92,17 @@ def _cut(rows):
     return out
 
 
+def _area(rows, worlds, who):
+    """Where the map opens: the area most of these activities are in (services/usual_area.py), in any place but a Zwift world. With none to go
+    by, as in a year that has only begun, the area of all this person's activities, whatever the other filters. None with no activities at all."""
+    boxes = [tuple(r[3:7]) for r, w in zip(rows, worlds) if not w]
+    if not boxes:
+        who_sql, params = _who_sql(who)
+        boxes = [tuple(r) for r in query_db(f"SELECT t.minLat, t.maxLat, t.minLng, t.maxLng {_WITH_LINE} "
+                                            f"AND NOT {sports.virtual_sql('a.sportType')}{who_sql}", params)]
+    return usual_area.of(boxes)
+
+
 @bp.route('/heatmap/data')
 def data():
     from_date = request.args.get('from', '')
@@ -135,11 +146,13 @@ def data():
         worlds.append(w['slug'] if w else None)
     # Each line is stored as JSON already: joined as they are, rather than parsed and written out again. `riders` is whose each track is;
     # `ids`, `names`, `dates`, `sports` and `distances` (metres) are what a click on a track shows and opens, in the same order.
-    return Response('{"count":%d,"tracks":[%s],"riders":%s,"worlds":%s,"ids":%s,"names":%s,"dates":%s,"sports":%s,"distances":%s,"left":%d}' % (
+    # `area` is where the map opens (not for the export, which draws the map as it is).
+    return Response('{"count":%d,"tracks":[%s],"riders":%s,"worlds":%s,"ids":%s,"names":%s,"dates":%s,"sports":%s,"distances":%s,"left":%d,"area":%s}' % (
                         len(rows), ','.join(r[1] for r in rows), json.dumps([r[0] for r in rows]), json.dumps(worlds),
                         json.dumps([r[7] for r in rows]),
                         json.dumps([r[8] or sports.label(r[2]) for r in rows]),
                         json.dumps([r[9] for r in rows]),
                         json.dumps([sports.label(r[2]) for r in rows]),
-                        json.dumps([round(r[10]) if r[10] is not None else None for r in rows]), left),
+                        json.dumps([round(r[10]) if r[10] is not None else None for r in rows]), left,
+                        json.dumps(None if hd else _area(rows, worlds, who))),
                     mimetype='application/json')

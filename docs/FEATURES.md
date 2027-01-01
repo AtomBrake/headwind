@@ -64,6 +64,8 @@ If a sensor gives no value for some time, for example when the Watch is loose on
 ### Heatmap
 The heatmap shows all the places where you did an activity. You can filter it by date range and sport, use any of the map types, and export it in HD (3440×1440). When you change the dates, the map zooms to the activities of that period.
 
+- The heatmap opens with the last 12 months, on your usual area. This is the area with the most activities, for all sports. Thus one activity far away does not make your tracks too small to see. Select **Show all tracks** to see them all, and **Show usual area** to go back.
+- If you have no activities in the dates that you select, the map stays on your usual area.
 - Each track follows your roads to less than 10 m (5 m in the HD export). It keeps the bends and the roundabouts, but a straight road has only a small number of points. Thus the page stays fast with many years of activities.
 - To see which activity a track is, click or tap the track. The pointer changes to a hand above a track. Then you can open the activity.
 - Where tracks are on top of each other, such as a regular commute, you get a list of them all. The newest is first.
@@ -544,7 +546,7 @@ Each map (activities, segments, heatmap) has a picker with these types:
 
 On an activity, there are different switches for the direction arrows, the wind arrows and the distance markers at each mile or km. There are fewer markers when you zoom out.
 
-If you select a type on one map, all maps use it until you close the browser. After that, each kind of map uses the last type that you selected on it. The heatmap never opens on the Ordnance Survey map, because that map cannot zoom out to show other countries. You can still select it there. Headwind remembers the switches for each kind of map.
+If you select a type on one map, all maps use it until you close the browser. After that, each kind of map uses the last type that you selected on it. The heatmap never opens on the Ordnance Survey map, because that map cannot zoom out to show other countries. You can still select it there. If you then go to a place that it cannot show, the heatmap changes back to the grey map. Headwind remembers the switches for each kind of map.
 
 ### Pages for each sport
 - On foot: pace and splits for each mile or km.

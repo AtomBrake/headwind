@@ -41,6 +41,7 @@ def test_scan_a_friends_qr_code(tmp_path, monkeypatch):
         def __init__(self, *a, **kw): pass
         def start(self): pass
     monkeypatch.setattr(config.Config, 'DATABASE', str(tmp_path / 'web.db'))
+    monkeypatch.setattr(credentials, 'must_change', lambda: False)      # or each page is the one that asks for a new password
     with monkeypatch.context() as m:
         m.setattr(app_module.threading, 'Thread', _NoThread)
         a = app_module.create_app()
