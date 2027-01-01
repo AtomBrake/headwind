@@ -125,16 +125,17 @@ The sequence is: the dev branch and the channels, the new name, then the first s
     - **To review** must show how many wait. After **Check**, an activity with the heights of the ground must have the shape of the ground through the zone on its chart. No activity with an answer must wait again.
     - This was tried on a copy of the data of 30 Nov (localhost:5171, 385 such checks).
 
-- [ ] **A segment from the Strava import has no efforts, and cannot be deleted** (Tom, 2027-01-01). It is a segment of Tom, and several runs must match it. These are two faults.
+- [ ] **A segment from the Strava import has no efforts, and the delete is hard to find** (Tom, 2027-01-01). It is a segment of Tom, and several runs must match it. These are two faults.
   - [ ] **Find out why no run matches,** on a copy of the data. `import_strava` in `services/segments.py` makes a segment only if an activity goes along it, so one with no efforts is always a sign of a fault. Examine these causes:
     - **The sport is wrong.** The Strava export does not give it. Headwind takes it from the activity on which the segment was made, or from the activities along it. A ride segment never matches a run (`match_activity`). **⋯ → Another sport** on the page of the segment corrects one segment.
     - **The ends are too far from the track.** The import accepts a track within 50 m of the ends (`IMPORT_TOL_M`), but an exact match must be within 30 m (`TOLERANCE_M`). The close match helps only from 225 m (`CLOSE_MIN_LEN_M`). Thus a shorter segment can be made and then match nothing. Put the ends on the line of the segment, or use one limit.
     - **The scan after the import failed or did not run.** Look at **Status and logs**.
   - [ ] After an import, tell the athlete which segments have no efforts. The activity from which a segment was made must always match it. Add a test for this, with runs.
-  - [ ] **Find out why the delete fails.** In a test in a browser on 2027-01-01, **⋯ → Delete** removed a run segment with no efforts. Ask which message shows, and look in the log of the server.
-    - A second import of the Strava export makes a deleted segment again, because Headwind does not remember it. Remember it, and give a way to get it back.
-    - A segment from a friend also comes back, at the next sync (`outdated` in `services/segment_sources.py`).
-  - [ ] Let the athlete select segments on the Segments page and delete them together, with a filter for the ones with no efforts. Now **Delete** is only in the **⋯** menu of each segment, and not in the apps.
+  - [ ] **Make the delete easy to find.** Tom did not find it. On the web, it is only in the **⋯** menu on the page of the segment (`templates/segment.html`), and it works there (tested in a browser on 2027-01-01). The only visible × deletes an effort, so a segment with no efforts shows nothing. The Segments page and the two apps have no delete.
+    - Show **Delete this segment** in the card "No efforts yet" on the page of the segment.
+    - Let the athlete select segments on the Segments page and delete them together, with a filter for the ones with no efforts.
+    - Decide if the apps also get it. Their segment screen can only show a segment.
+  - [ ] **A deleted segment can come back.** A second import of the Strava export makes it again, and the next sync brings back one from a friend (`outdated` in `services/segment_sources.py`). Remember it, and give a way to get it back.
 
 - [ ] **Analyse a segment effort: where you waited, and where you were ahead or behind** (Tom, 2027-01-01). It is for all sports that have segments. Now the page of a segment shows one time for each effort, and the total time of its stops (`pausedSecs`, from `paused_secs` in `services/segments.py`). It does not show where the stops were, and you cannot compare two efforts. `SegmentEffort` has the start of each effort in its activity (`startSecs`), thus the server can cut the effort from the streams.
   - [ ] **Stops:** show each stop on the map and on a chart, with its length. `paused_secs` finds the stops but returns only their sum. Also show the time without the stops.
