@@ -29,9 +29,17 @@ backfill_weather.py
 
 # Generated per-install secrets
 .secret_key
+.secrets_key
 .admin_login
 .claude/
+demo/.env
+demo/publish.env
+# ... and the photos and files beside a database
 foodimg/
+bikeimg/
+rideimg/
+originals/
+prepared-downloads/
 *.db.corrupted
 *.corrupted
 

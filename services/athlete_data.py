@@ -388,6 +388,8 @@ def remove_files(db, names, db_path, avatar_dir):
     for folder, these in names.items():
         d = _folder(folder, db_path, avatar_dir)
         for name in sorted(these - named.get(folder, set())):
+            if os.path.basename(name) != name:      # a name from a restored database: never a way out of the folder
+                continue
             try:
                 os.remove(os.path.join(d, name))
                 n += 1

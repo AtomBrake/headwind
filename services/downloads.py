@@ -13,6 +13,8 @@ import shutil
 import time
 from datetime import datetime
 
+from flask import current_app
+
 from services import jobs as _jobs, settings_pages
 
 log = logging.getLogger(__name__)
@@ -61,14 +63,13 @@ def start(kind, label, args, download_name, page, url, notify=False):
 
 def _make(kind, make, job):
     from database import get_db
-    from flask import current_app
     from services import tasks
     db = get_db()
     database = current_app.config['DATABASE']
     a = job['args']
     for old in _all(db, kind):                          # only the newest is kept
         if old['id'] != job['id']:
-            _remove(old)
+            _remove(old, database)
 
     def report(text, pct=None):
         _jobs.progress(db, job['id'], progress=text, pct=pct)
@@ -99,9 +100,9 @@ def _all(db, kind):
     return [_jobs.get(db, r[0]) for r in db.execute('SELECT id FROM Job WHERE kind=? ORDER BY id DESC', [f'download:{kind}'])]
 
 
-def _remove(job):
+def _remove(job, database):
     path = ((job or {}).get('progress') or {}).get('path')
-    if path:
+    if path and os.path.dirname(os.path.abspath(path)) == os.path.abspath(folder(database)):       # a job can come from a restored database
         _delete(path)
 
 
@@ -144,7 +145,7 @@ def _view(job):
     if job['state'] == 'failed':
         return {**out, 'state': 'failed', 'error': job['error'], 'finished': _epoch(job['finishedAt'])}
     if time.time() - (p.get('finished') or 0) > KEEP_SECS or not os.path.exists(p.get('path') or ''):
-        _remove(job)
+        _remove(job, current_app.config['DATABASE'])
         return None
     return {**out, 'state': 'ready', 'size': p['size'], 'size_text': size_text(p['size']), 'path': p['path'], 'name': a['name']}
 
@@ -214,7 +215,7 @@ def ready(kind, job_id=None):
 def discard(kind):
     job = _mark(kind, discarded=True)
     if job:
-        _remove(job)
+        _remove(job, current_app.config['DATABASE'])
 
 
 def forget_unfinished(db):

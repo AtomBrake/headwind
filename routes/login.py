@@ -18,8 +18,9 @@ _CODE_STEP_S = 300      # after a correct password, the code can be typed for th
 
 def _next():
     nxt = request.args.get('next') or ''
-    # same-origin relative paths only — no //host or scheme-qualified redirects
-    if not nxt.startswith('/') or nxt.startswith('//') or '\\' in nxt:
+    # same-origin relative paths only — no //host or scheme-qualified redirects. A tab or a line break is refused too: the redirect drops it,
+    # and /<tab>/host would become //host
+    if not nxt.startswith('/') or nxt.startswith('//') or '\\' in nxt or not nxt.isprintable():
         nxt = url_for('dashboard.dashboard')
     return nxt
 

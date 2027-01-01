@@ -8,6 +8,7 @@ import logging
 import hashlib
 import re
 import sqlite3
+import time
 
 log = logging.getLogger(__name__)
 
@@ -136,6 +137,7 @@ def stats():
 import os
 import threading
 
+MAX_IMAGE = 2_000_000           # bytes of one photo
 IMAGE_HOSTS = ('openfoodfacts.org', 'openfoodfacts.net', 'wikimedia.org')
 _EXT = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif'}
 _MIME = {v: k for k, v in _EXT.items()}
@@ -149,9 +151,13 @@ def _image_dir():
 
 
 def image_allowed(url):
+    """Whether we fetch this address, which can be a friend's word: https at one of IMAGE_HOSTS. Written plainly, as a parser that reads it another
+    way than urlparse (a '\\' or an '@' in front of the host, a line break) would go to another server."""
     from urllib.parse import urlparse
-    host = urlparse(url).netloc.lower()
-    return url.startswith('https://') and any(host == h or host.endswith('.' + h) for h in IMAGE_HOSTS)
+    if not isinstance(url, str) or not re.fullmatch(r'https://[A-Za-z0-9.-]+/[!-~]*', url) or '\\' in url:
+        return False
+    host = (urlparse(url).hostname or '').lower()
+    return any(host == h or host.endswith('.' + h) for h in IMAGE_HOSTS)
 
 
 def cached_image(url):
@@ -164,28 +170,46 @@ def cached_image(url):
     return None
 
 
+def _get(url, timeout):
+    import requests
+    return requests.get(url, timeout=timeout, headers={'User-Agent': 'Headwind-Nutrition/1.0'}, allow_redirects=False, stream=True)
+
+
+def _body(r, seconds):
+    """The answer's bytes, or None when they are over MAX_IMAGE, or take longer than this."""
+    out, until = b'', time.monotonic() + seconds
+    for part in r.iter_content(65536):
+        out += part
+        if len(out) > MAX_IMAGE or time.monotonic() > until:
+            return None
+    return out
+
+
 def fetch_image(url, timeout=8):
     """Photo from disk, else download and keep it. None if unavailable."""
-    import requests
     if not image_allowed(url):
         return None
     hit = cached_image(url)
     if hit:
         return hit
     try:
-        r = requests.get(url, timeout=timeout, headers={'User-Agent': 'Headwind-Nutrition/1.0'}, allow_redirects=False)
+        r = _get(url, timeout)
         if r.is_redirect and image_allowed(r.headers.get('Location', '')):   # follow one hop, only to another allowed host
-            r = requests.get(r.headers['Location'], timeout=timeout, headers={'User-Agent': 'Headwind-Nutrition/1.0'}, allow_redirects=False)
+            where = r.headers['Location']
+            r.close()
+            r = _get(where, timeout)
         mime = r.headers.get('Content-Type', 'image/jpeg').split(';')[0].strip()
-        if not r.ok or mime not in _EXT or len(r.content) > 2_000_000:
+        with r:
+            body = _body(r, 4 * timeout) if r.ok and mime in _EXT else None
+        if not body:
             return None
         path = os.path.join(_image_dir(), f'{hashlib.sha1(url.encode()).hexdigest()}.{_EXT[mime]}')
         with _img_lock:
             tmp = path + '.tmp'
             with open(tmp, 'wb') as fh:
-                fh.write(r.content)
+                fh.write(body)
             os.replace(tmp, path)
-        return r.content, mime
+        return body, mime
     except Exception:
         return None
 

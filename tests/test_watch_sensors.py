@@ -149,6 +149,23 @@ def test_the_recorded_heights_are_compared_where_the_activity_has_the_maps():
     assert altitudes.compare(s)['rows'][0]['high_m'] == 160
 
 
+@pytest.mark.parametrize('bad', ['nan', 'inf', '-inf', '1e300', '-9999'])
+def test_a_value_that_no_sensor_can_give_is_left_out(bad):
+    names = {'speed': 'velocity_smooth', 'altimeter': 'altimeter', 'pressure': 'pressure', 'phone': 'phoneNear', 'stride': 'strideLength',
+             'contact': 'groundContact', 'oscillation': 'verticalOscillation'}
+    act = parser.parse_gpx(gpx(ride(**{k: bad for k in names})))
+    json.dumps(json.loads(act['streams']), allow_nan=False)
+    assert not set(names.values()) & streams(act).keys() and act['maxSpeed'] < 6                     # the speed is the track's
+    good = streams(parser.parse_gpx(gpx(ride(**{**HEIGHTS, 'pressure': lambda q: bad if q == 300 else pressure(hill(q))}))))
+    assert all(v is None or 300 <= v <= 1150 for v in good['pressure'])
+
+
+def test_a_pressure_below_zero_from_a_backup_does_not_stop_the_page():
+    s = json.loads(parser.parse_gpx(gpx(ride(**HEIGHTS)))['streams'])
+    s['pressure']['data'][10] = -5
+    assert altitudes.series(s)['pressure'][10] is None and altitudes.compare(s)
+
+
 # ---------- running form ----------
 
 def test_running_form_is_for_runs():

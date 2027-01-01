@@ -84,16 +84,20 @@ def devices():
             for r in query_db('SELECT id, name, createdAt, lastUsedAt, revokedAt, parentId FROM DeviceToken ORDER BY id DESC')]
 
 
-def revoke(device_id):
-    """Revoke a token, and the Watch's made from it."""
+def revoke(device_id, pause=True):
+    """Revoke a token, the Watch's made from it, and what the friend codes it made share (feed_tokens.phone_revoked). Returns how many of those codes
+    are paused."""
+    from services import feed_tokens
     db = get_db()
     db.execute("UPDATE DeviceToken SET revokedAt=datetime('now') WHERE (id=? OR parentId=?) AND revokedAt IS NULL", [device_id, device_id])
+    paused = feed_tokens.phone_revoked(db, device_id, pause)
     db.commit()
+    return paused
 
 
 def revoke_stale():
     """Revoke every token stale_ids() flags, each with its Watch's. Returns how many were flagged."""
     ids = stale_ids()
     for i in ids:
-        revoke(i)
+        revoke(i, pause=False)
     return len(ids)

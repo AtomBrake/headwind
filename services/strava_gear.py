@@ -21,13 +21,13 @@ in retired, and shoes.csv's default sport types become the item's defaults. Its 
 the rider deletes is left out of later imports (StravaKit.status 'ignored').
 """
 import csv
-import io
 import logging
 import re
 from collections import Counter
 from datetime import timedelta
 
 from services import gear
+from services.limits import zip_csv
 from services.sports import is_ride
 
 log = logging.getLogger(__name__)
@@ -66,8 +66,7 @@ def norm(name):
 def _csv(zf, names, filename):
     if filename not in names:
         return []
-    with zf.open(filename) as f:
-        return list(csv.DictReader(io.TextIOWrapper(f, 'utf-8', errors='replace')))
+    return list(csv.DictReader(zip_csv(zf, filename)))
 
 
 # ---------- recording, at import ----------

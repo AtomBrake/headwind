@@ -2122,6 +2122,15 @@ def _compact(db):
 # is copied beside itself first, as <database>.pre-<version>, before the first of the steps an upgrade runs: a copy that had had some of them
 # would be too new for the Headwind being upgraded from. Docker runs them before Gunicorn starts (`python -m database migrate`, from
 # docker_entrypoint.py), so a long one isn't cut short by its worker timeout; create_app runs any still to do (`python app.py`).
+def _step_84(db):
+    """FeedToken.deviceId, the phone (DeviceToken.id) that made a friend's code, NULL for one made on the web: a phone that is revoked takes what its
+    codes share with it (services/device_auth.revoke). And FeedToken.pausedBy, 'phone' for one paused by that. An older Headwind ignores both."""
+    have = {r[1] for r in db.execute('PRAGMA table_info(FeedToken)').fetchall()}
+    for col, kind in (('deviceId', 'INTEGER'), ('pausedBy', 'TEXT')):
+        if col not in have:
+            db.execute(f'ALTER TABLE FeedToken ADD COLUMN {col} {kind}')
+
+
 STEPS = (
     # (function, keep_copy)
     (_step_1, False),
@@ -2207,6 +2216,7 @@ STEPS = (
     (_step_81, False),
     (_step_82, False),
     (_step_83, False),
+    (_step_84, False),
 )
 LATEST = len(STEPS)
 

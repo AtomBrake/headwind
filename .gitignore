@@ -46,7 +46,13 @@ AGENTS.md
 # Generated demo data
 demo_gpx/
 demo_gpx2/
+
+# The photos and files beside a database
 foodimg/
+bikeimg/
+rideimg/
+originals/
+prepared-downloads/
 
 # Personal — real home network IPs, credentials hints, biometric data, a real GPS activity, raw HA config dumps.
 # Found during 2026-09-29 release-prep review; never commit these. docs/ha/*.py (the actual HA integration

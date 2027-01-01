@@ -27,7 +27,7 @@ def series(streams):
     n = len(_data(streams, 'time'))
     alt, hpa = _data(streams, 'altimeter'), _data(streams, 'pressure')
     out = {'gps': _data(streams, 'altitudeRecorded') or _data(streams, 'altitude'), 'altimeter': alt,
-           'pressure': [height_of(p) if p else None for p in hpa]}
+           'pressure': [height_of(p) if p and p > 0 else None for p in hpa]}
     out = {k: v for k, v in out.items() if n and len(v) == n and sum(x is not None for x in v) >= MIN_POINTS}
     if not out.keys() - {'gps'}:
         return {}

@@ -226,3 +226,45 @@ def test_a_failed_copy_says_why(setup, monkeypatch):
     jobs.run_queued(app)
     assert c.get('/tasks/troubleshooting-copy/status').get_json()['error'] == 'disk full'
     assert 'The last copy failed: disk full' in c.get('/settings/status').get_data(as_text=True)
+
+
+def test_the_whole_recording_the_jobs_and_the_places_of_photos_are_left_out(setup, tmp_path):
+    path, app = setup
+    with app.app_context():
+        from services import crop, segment_choice
+        d = database.get_db()
+        crop.ensure_schema(d)
+        segment_choice.ensure_schema(d)
+        d.execute("INSERT INTO ActivityCrop (id, activityId, points, rowJson, streams) VALUES ('c', 'mine', 2, '{\"name\": \"hidden-in-crop\"}', x'00')")
+        d.execute("INSERT INTO SegmentChoice (name, startLat, startLng, endLat, endLng, options) VALUES ('hidden-choice', 51.5, -0.1, 51.6, -0.1, '{}')")
+        d.execute("UPDATE ActivityPhoto SET lat=51.507777, lng=-0.147777")
+        d.execute("INSERT INTO Job (kind, state, args, createdAt) VALUES ('x', 'done', '\"hidden-in-job\"', '2026-10-01')")
+        d.commit()
+    out, c, _ = _copy(app, tmp_path)
+    data = open(out, 'rb').read()
+    assert b'hidden-' not in data
+    assert tuple(c.execute('SELECT lat, lng FROM ActivityPhoto').fetchone()) == (None, None)
+
+
+def test_the_lines_of_challenges_go_with_the_gps_and_inside_a_zone(setup):
+    from services import segment_race, trail, troubleshooting_copy
+    with setup[1].app_context():
+        d = database.get_db()
+        segment_race.ensure_schema(d)
+        trail.ensure_schema(d)
+        d.execute('PRAGMA foreign_keys=OFF')
+        for cid, lat in ((1, 51.5), (2, 52.5)):
+            d.execute("INSERT INTO ChallengeSegment (challengeId, position, name, family, startLat, startLng, endLat, endLng, distanceM) "
+                      "VALUES (?, 1, 'S', 'ride', ?, -0.14, ?, -0.14, 1000)",
+                      [cid, lat, lat + 0.01])
+            d.execute("INSERT INTO ChallengeTrail (challengeId, name, distanceM, line) VALUES (?, 'T', 1000, ?)",
+                      [cid, json.dumps([[lat, -0.14, None], [lat + 0.01, -0.14, None]])])
+        d.execute("INSERT INTO PrivacyZone (riderId, name, lat, lng, radiusM, bearing, shift, createdAt) VALUES (1, 'Home', 51.5, -0.14, 300, 0, 0.1, 0)")
+        d.commit()
+        tables = {r[0] for r in d.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        left = lambda: [[r[0] for r in d.execute(f'SELECT challengeId FROM {t}')] for t in ('ChallengeSegment', 'ChallengeTrail')]
+        troubleshooting_copy._without_zone_lines(d, tables, troubleshooting_copy._zones(d, tables))
+        assert left() == [[2], [2]]
+        troubleshooting_copy._without_gps(d, tables)
+        assert left() == [[], []]
+        d.rollback()

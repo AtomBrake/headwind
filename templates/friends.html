@@ -366,6 +366,10 @@
             {% if t.shareSegments %}{% set _ = what.append('segments') %}{% endif %}
             {% if t.shareFoods %}{% set _ = what.append('foods') %}{% endif %}
             {% if t.sharePhotos and t.shareActivities %}{% set _ = what.append('the photos on your activities') %}{% endif %}
+            {% if t.pausedBy == 'phone' %}
+            <p><b>Paused: this code shares nothing.</b> It was made on a phone that you revoked. If you made it for {{ t.name }}, select <b>Share again</b>.
+              If you did not, select <b>Revoke</b>.</p>
+            {% else %}
             <p><b>Paused: this code shares nothing.</b> Before, it shared a different athlete in this Headwind, or no athlete, and not you.
               Each Headwind is now for one person, thus a code shares your activities or nothing. Headwind paused this code, so that {{ t.name
               }} does not start to see your activities before you agree. Their Headwind keeps what it already has and gets nothing new.</p>
@@ -373,9 +377,10 @@
               select in Edit{% endif %} with {{ t.name }} from now on. <b>Revoke</b> stops the code permanently. The other athlete can share
               with {{ t.name }} again from a Headwind of their own, after they link it with {{ t.name }}.{% if leftover_count %} To move the
               other athlete, use the notice on your <a href="{{ leftover_url }}">profile</a>.{% endif %}</p>
+            {% endif %}
             <form method="POST" action="{{ url_for('friends.resume_token', tid=t.id) }}"
                   data-confirm="Share your activities with {{ t.name }}? Their Headwind gets them at its next sync.">
-              <button type="submit" class="btn btn-secondary btn-sm">Share mine</button>
+              <button type="submit" class="btn btn-secondary btn-sm">{{ 'Share again' if t.pausedBy == 'phone' else 'Share mine' }}</button>
             </form>
           </div>
         </td>

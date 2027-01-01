@@ -150,10 +150,10 @@ GET and DELETE /api/v1/workouts answer 404. They were upstream's Android app's; 
 import logging
 from datetime import timedelta
 
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, current_app, g as _g, jsonify, request
 
 from database import get_db, query_db
-from services import external_url, features, friend_rides, tz, whose
+from services import external_url, features, friend_rides, security_log, tz, whose
 from services.sports import is_ride, kind_of
 from services import streams as _streams
 
@@ -1894,7 +1894,9 @@ def friend_token():
     scope = {'shareActivities': d.get('rides', True), 'shareSegments': d.get('segments', True), 'shareFoods': d.get('foods', True),
              'sinceDate': d.get('since'), 'untilDate': d.get('until'), 'shareOutNow': d.get('out_now') is True,
              'sharePhotos': d.get('photos') is True}
-    return jsonify(new_code(name, scope, _friend_url(d))), 201
+    made = new_code(name, scope, _friend_url(d), getattr(_g, 'device_id', None))
+    security_log.event('friend code made', 'by a phone', ok=True)
+    return jsonify(made), 201
 
 
 def _friend_url(d):
@@ -1910,10 +1912,11 @@ def friend_token_renew(tid):
     """A new code in place of one that ran out or got lost, sharing the same, as the web's friends.renew_code: JSON {server_url} -> as
     friend_token. The last one stops working. 409 {error} once their Headwind has read anything with it, or it was revoked."""
     from routes.friends import another_code
-    made = another_code(tid, _friend_url(request.get_json(silent=True) or {}))
+    made = another_code(tid, _friend_url(request.get_json(silent=True) or {}), getattr(_g, 'device_id', None))
     if not made:
         return jsonify({'error': 'That code was already used or revoked, thus you cannot replace it. The Friends page on your Headwind '
                                  'shows its status.'}), 409
+    security_log.event('friend code made', 'by a phone, again', ok=True)
     return jsonify(made), 201
 
 

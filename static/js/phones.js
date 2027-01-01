@@ -10,7 +10,12 @@ if (document.getElementById('phGo')) document.getElementById('phGo').addEventLis
   document.getElementById('phQr').src = j.qr; document.getElementById('phLink').textContent = j.link;
   document.getElementById('phResult').style.display = 'block';
 });
-async function revoke(id) { if (!confirm('Revoke this phone? The app on it will no longer work.')) return; await fetch('/phones/' + id + '/revoke', {method:'POST'}); location.reload(); }
+async function revoke(id) {
+  if (!confirm('Revoke this phone? The app on it will no longer work.')) return;
+  const j = await (await fetch('/phones/' + id + '/revoke', {method:'POST'})).json();
+  if (j.paused) alert((j.paused === 1 ? 'Headwind paused a friend code that was' : 'Headwind paused ' + j.paused + ' friend codes that were') + ' made on this phone. Look at the Friends page, and select Share again for each one that you know.');
+  location.reload();
+}
 async function revokeStale(n) {
   if (!confirm('Revoke ' + (n === 1 ? 'the token' : 'the ' + n + ' tokens') + ' not used for more than ' + STALE_DAYS + ' days? The app on those phones and their Apple Watches will not work until you pair them again.')) return;
   await fetch('/phones/revoke-stale', {method:'POST'}); location.reload();

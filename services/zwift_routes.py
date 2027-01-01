@@ -44,6 +44,7 @@ AHEAD = 9               # steps of the track that the next point of the route ca
 LINE = 7                # steps of the track, from where it comes within TOL_M of a line, in which it crosses it
 MISSED = 0.02           # the part of a route that may be off the track (a gap in the recording, a road that Zwift moved)
 MISSED_RUN = 4          # and never more of it than this in a row: 100 m
+MAX_TRACK_M = 2_000_000  # a virtual ride is not longer than this
 MOST = 0.4              # of the activity that a route (all its laps) must cover to be the one it was on
 AT_ONCE = 5             # activities not looked at yet that a page looks at itself; more are the worker's
 _BATCH = 20
@@ -284,7 +285,7 @@ def find(coords, times=None):
         times = None
     xy = _flat(pts, world)
     raw = _along(xy)
-    if not raw[-1]:                             # never moved
+    if not 0 < raw[-1] <= MAX_TRACK_M:          # never moved, or a track that jumps about: it's followed a step at a time
         return world, 0.0, []
     bends = tracks.keep_indexes(xy[:, 0].tolist(), xy[:, 1].tolist(), SMOOTH_M)
     ride, at = _spaced(xy[bends], RIDE_STEP_M)

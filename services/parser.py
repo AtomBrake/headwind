@@ -376,9 +376,11 @@ def _app_values(extensions):
     return out
 
 
-# What the apps write for each point besides what any GPX has (ios/Shared/GPXWriter.swift): the element's name, and its stream
-_APP_STREAMS = (('speed', 'velocity_smooth'), ('altimeter', 'altimeter'), ('pressure', 'pressure'), ('phone', 'phoneNear'),
-                ('stride', 'strideLength'), ('contact', 'groundContact'), ('oscillation', 'verticalOscillation'))
+# What the apps write for each point besides what any GPX has (ios/Shared/GPXWriter.swift): the element's name, its stream, and the limits of a
+# possible value (m/s, m, hPa, 0 or 1, m, ms, cm). Any person can write the name of an app in a file, so a value outside them is left out.
+_APP_STREAMS = (('speed', 'velocity_smooth', 0, 150), ('altimeter', 'altimeter', -500, 9000), ('pressure', 'pressure', 300, 1150),
+                ('phone', 'phoneNear', 0, 1), ('stride', 'strideLength', 0, 5), ('contact', 'groundContact', 0, 2000),
+                ('oscillation', 'verticalOscillation', 0, 50))
 SPEED_KNOWN = 0.9           # an app's GPS speed is used when at least this share of the points has one; else the speed is the track's
 
 
@@ -543,7 +545,8 @@ def parse_gpx(data: bytes, stopped_speed=None, smooth_gain=False):
                      'altitude': pt.elevation, 'heartrate': hr, 'cadence': cad, 'watts': pwr})
         if from_app:
             app = _app_values(pt.extensions)
-            rows[-1].update((stream, app.get(tag)) for tag, stream in _APP_STREAMS)
+            rows[-1].update((stream, app[tag] if low <= app.get(tag, low - 1) <= high else None)              # NaN is never between them
+                            for tag, stream, low, high in _APP_STREAMS)
         if hr is not None:
             hr_s.append(int(hr))
         if pwr is not None:

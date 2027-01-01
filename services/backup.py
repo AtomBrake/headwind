@@ -6,6 +6,7 @@ import shutil
 import sqlite3
 import tempfile
 import zipfile
+from contextlib import closing
 from datetime import datetime
 from services import downloads, settings_pages
 from services import streams as _streams
@@ -28,6 +29,9 @@ _ORIGINAL_RE = re.compile(r'^originals/([A-Za-z0-9_-]{1,140}\.(?:fit|gpx|tcx|jso
 MAX_ORIGINALS = 500_000
 MAX_ORIGINAL_BYTES = 100 * 1024 ** 2
 MAX_FOODIMG_BYTES = 10 * 1024 ** 2
+MIN_FREE = 1024 ** 3              # bytes left on the disk while a backup is unpacked
+MAX_GROWTH = 50                   # the contents, as a multiple of the upload: photos do not get smaller, and a database gets about 3 times smaller ...
+GROWTH_FREE = 1024 ** 3           # ... on top of this
 SECRETS_KEY = '.secrets_key'      # in a backup made with "include the secrets key" (services/vault.py)
 
 
@@ -124,11 +128,13 @@ def build(database, work_dir, avatar_dir, key=None, report=lambda text, pct=None
 def _copy_member(zf, info, dest, limit):
     if info.file_size > limit:
         raise BackupError(f'{info.filename} is too large')
+    if shutil.disk_usage(os.path.dirname(dest)).free < info.file_size + MIN_FREE:
+        raise BackupError('There is not enough space on the disk for the contents of this backup.')
     written = 0
     with zf.open(info) as src, open(dest, 'wb') as out:
         while chunk := src.read(1 << 20):
             written += len(chunk)
-            if written > limit:   # trust the stream, not the zip header
+            if written > min(limit, info.file_size):   # trust the stream, not the zip header
                 raise BackupError(f'{info.filename} is too large')
             out.write(chunk)
 
@@ -158,6 +164,8 @@ def stage_upload(file_storage):
         found_db, n_av, n_fi, n_bi, n_ri, n_or = False, 0, 0, 0, 0, 0
         key = None
         with zipfile.ZipFile(upload) as zf:
+            if sum(i.file_size for i in zf.infolist()) > os.path.getsize(upload) * MAX_GROWTH + GROWTH_FREE:     # _copy_member holds each to its size
+                raise BackupError('The contents of this zip are too large for its size.')
             for info in zf.infolist():
                 if info.filename == 'headwind.db':
                     _copy_member(zf, info, db_path, MAX_DB_BYTES)
@@ -224,6 +232,42 @@ SMOKE_QUERIES = (
 )
 
 
+_CODE = "SELECT type, name, sql FROM sqlite_master WHERE type IN ('trigger', 'view')"
+
+
+def _only_our_code(staged_db):
+    """Leave only the triggers and views that this version makes in a database from a backup, each as it makes them. They are code: one that
+    someone added would run here at each change from then on. Ours are read from a new database, made for it."""
+    from flask import Flask
+    from database import close_db, migrate_db
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(staged_db))) as d:
+        app = Flask(__name__)
+        app.config['DATABASE'] = os.path.join(d, 'new.db')
+        app.teardown_appcontext(close_db)
+        with app.app_context():
+            migrate_db()
+        with closing(sqlite3.connect(app.config['DATABASE'])) as new:
+            ours = {(t, n): sql for t, n, sql in new.execute(_CODE)}
+    with closing(sqlite3.connect(staged_db)) as db:
+        have = {(t, n): sql for t, n, sql in db.execute(_CODE)}
+        for (t, n), sql in have.items():
+            if ours.get((t, n)) != sql:
+                db.execute(f'DROP {t} IF EXISTS "{n.replace(chr(34), chr(34) * 2)}"')
+        for t in ('view', 'trigger'):                       # a dropped view takes its triggers with it, so those are looked up again
+            now = {(k, n) for k, n, _ in db.execute(_CODE)}
+            for (k, n), sql in ours.items():
+                if k == t and (k, n) not in now:
+                    db.execute(sql)
+        db.commit()
+
+
+def _forget_file_jobs(db):
+    """The backup's imports that wait for the worker: the uploads they name are not here. Does not commit."""
+    which = "SELECT id FROM Job WHERE kind='import' AND state='queued'"
+    db.execute(f'DELETE FROM JobEvent WHERE jobId IN ({which})')
+    db.execute(f'DELETE FROM Job WHERE id IN ({which})')
+
+
 def prepare(staged_db):
     """Migrate the *staged* database to the current schema and smoke-test it, so a backup this version can't use is
     rejected before anything live is touched. Run after validate(), before apply()."""
@@ -240,14 +284,47 @@ def prepare(staged_db):
             startup_repairs.settled(db)         # just done above: not again for one made in the middle of them
             for q in SMOKE_QUERIES:
                 db.execute(q).fetchone()
-            downloads.forget_unfinished(db)     # one made before build() left its own unfinished job out
+            downloads.forget_unfinished(db)     # and their lines in the task log
+            _forget_file_jobs(db)
             db.commit()
             best_times_redo.queue(db, stopped=True)   # one made while the best times were being worked out again: from the start
             ebike_guess.queue(db)                     # the rides it has that nobody looked at yet
             zwift_routes.queue(db)                    # likewise
+        _only_our_code(staged_db)
     except Exception as e:
         raise BackupError(f'This backup is not compatible with this version of Headwind ({e}). Headwind did not change anything.')
     validate(staged_db)
+
+
+_ACCESS = ('DeviceToken', 'FeedToken', 'SharedLink', 'LiveShare', 'LivePoint')
+
+
+def _carry_access(live_db, staged_db):
+    """Before a restore swaps staged_db in for live_db: the phones, friends' codes and links of this server in place of the backup's, so that what
+    was revoked or stopped since the backup was made stays so, and a phone connected since stays connected. Only for a backup of this server (one of
+    its tokens or its id for friends is in both): on a new server, those of the backup are the ones in use."""
+    with closing(sqlite3.connect(live_db, timeout=60)) as live, closing(sqlite3.connect(staged_db)) as staged:
+        tables = {r[0] for r in live.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+
+        def column(db, table, col):
+            return {r[0] for r in db.execute(f'SELECT {col} FROM {table}') if r[0]}
+        if 'Settings' not in tables or not any(
+                column(live, t, c) & column(staged, t, c) for t, c in
+                (('DeviceToken', 'tokenHash'), ('FeedToken', 'tokenHash'), ('SharedLink', 'tokenHash'), ('Settings', 'headwindId')) if t in tables):
+            return
+        for t in _ACCESS:
+            if t not in tables:
+                continue
+            here = [r[1] for r in live.execute(f'PRAGMA table_info({t})')]
+            cols = ', '.join(c for c in (r[1] for r in staged.execute(f'PRAGMA table_info({t})')) if c in here)
+            rows = live.execute(f'SELECT {cols} FROM {t}').fetchall()
+            staged.execute(f'DELETE FROM {t}')
+            staged.executemany(f"INSERT INTO {t} ({cols}) VALUES ({', '.join('?' * (cols.count(',') + 1))})", rows)
+        # Whose each code is, for a friend who is not in the backup or has another number there: the next sync finds out (feed_tokens.tie)
+        friends = {tuple(r) for r in live.execute('SELECT id, url FROM Friend')} & {tuple(r) for r in staged.execute('SELECT id, url FROM Friend')}
+        staged.execute(f"UPDATE FeedToken SET friendId=NULL WHERE friendId NOT IN ({','.join(str(int(i)) for i, _ in friends) or 'NULL'})"
+                       if friends else 'UPDATE FeedToken SET friendId=NULL')
+        staged.commit()
 
 
 def apply(live_db, staged_db, assets, avatar_dest):
@@ -273,6 +350,7 @@ def apply(live_db, staged_db, assets, avatar_dest):
     from services import backup_tokens, sessions
     backup_tokens.carry_over(live_db, staged_db)
     sessions.carry_over(live_db, staged_db)
+    _carry_access(live_db, staged_db)
     src = sqlite3.connect(f'file:{staged_db}?mode=ro', uri=True)
     dst = sqlite3.connect(live_db, timeout=60)
     try:
