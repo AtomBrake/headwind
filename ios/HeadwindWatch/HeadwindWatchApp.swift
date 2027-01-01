@@ -395,7 +395,7 @@ private struct ControlsPage: View {
 
     private var lockHelp: String {
         if workout.sport.isSwim { return "To unlock, hold the Digital Crown" }
-        let unlock = "To unlock, tap, then hold the lock."
+        let unlock = "Tap, then hold to unlock."
         return workout.sport.usesGPS || workout.workouts.run != nil ? unlock + " The Crown changes the page." : unlock
     }
 
