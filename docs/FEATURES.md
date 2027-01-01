@@ -1024,6 +1024,13 @@ Only activities of the same type as the route count: any ride for a ride, and wa
 - One of your **activities**: **Save as route** in its **⋯** menu.
 - The **route planner**, where you draw a route on the map.
 
+**A route without heights.** Some GPX files have no heights, or have 0 for all of them. Headwind then calculates the heights of the ground along the route in the background, for all sports except water sports. The route gets a climb, an elevation profile and a better predicted time.
+
+- Headwind does this automatically if **Settings → Maps and climbs → Check climbs against the map** is on. It uses the source that you selected there.
+- If the setting is off, press **Calculate the climb** on the page of the route or in the planner. The page first tells you what Headwind sends, and to whom. You can also do this for routes that you saved before.
+- If a file has heights for only some points, Headwind keeps them and adds only the others.
+- Straight lines that you draw in the planner also get heights when you save the route.
+
 ### Plan a route
 Open **Routes** in the sidebar and select **Plan a route**. On the **Route planner** page, click the map to add waypoints. Headwind joins them along roads and paths. This needs a second container ([how to add it](INSTALL.md#route-planner)). Without it, the planner joins the waypoints with straight lines.
 
@@ -1091,6 +1098,15 @@ Obey the signs that you see on the ground.
 On the page of a route, you can rename it, or download it as a GPX file with its own heights. You can change its sport, or delete it, on its page or in the table.
 
 **Edit** on the page of a route from the planner opens it in the planner. **Save** then changes the route, and **Save as new** keeps the two. For a route from a file, an activity, Strava or Garmin, **Edit as a copy** makes a new route and does not change the original.
+
+**When you edit a copy**, the route keeps its line and its heights, and has waypoints along it:
+
+- Drag a waypoint or the line, or remove a waypoint. The part between the waypoints beside it then follows roads and paths. All other parts keep the line.
+- Click the line to add a waypoint. The line does not change, but a later change near it is smaller.
+- The planner uses the sport of the route, thus a walk uses footpaths. You can change this at the top of the panel.
+- Click a waypoint and select **Follow roads and paths to here** to replace the line before it.
+
+Without BRouter, the changed parts are straight lines. A route that you saved before you added BRouter also follows roads and paths where you change it.
 
 Headwind does not save a route again if it has the same points as a route that is already here, whatever its name is. Thus a second import of the same file, export or courses makes no copies. The planner tells you the name of the route that you already have.
 

@@ -322,7 +322,8 @@ def _cut_packed(db, table, col, key, zones, ids=None):
 
 def _cut_route(row, zones):
     """(track JSON, waypoints JSON) of a planned route with what's inside the zones taken out, or None for unchanged. A track's points are
-    close together, so those inside go; waypoints can be far apart, so their line is cut at the zones' edges (Hider.pieces), joined."""
+    close together, so those inside go; waypoints can be far apart, so their line is cut at the zones' edges (Hider.pieces), joined. A waypoint's
+    own part of a line (planned_routes.line_waypoints) counts as the line to it, and goes with the rest when any of it is inside."""
     try:
         track = json.loads(row['track']) if row['track'] else None
         wps = json.loads(row['waypoints'] or '[]')
@@ -334,7 +335,7 @@ def _cut_route(row, zones):
         if len(kept) != len(track):
             track, changed = kept, True
     if wps and all(isinstance(w, dict) and 'lat' in w and 'lng' in w for w in wps):
-        line = [[w['lat'], w['lng']] for w in wps]
+        line = [p for w in wps for p in (*([q[0], q[1]] for q in w.get('line') or ()), [w['lat'], w['lng']])]
         pieces = zones.pieces(line)
         if _entered(line, pieces):
             wps, changed = [{'lat': p[0], 'lng': p[1]} for piece in pieces for p in piece], True

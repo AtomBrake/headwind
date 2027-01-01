@@ -52,7 +52,8 @@ function hereError(text) {                  // on the map, because the panel is 
 }
 
 // ── State ─────────────────────────────────────────────────────────
-var waypoints  = [];      // [{lat, lng, straight?, seg?}, ...]: where the athlete clicked; straight: a straight line goes to it; seg: route_segments.js
+var waypoints  = [];      // [{lat, lng, straight?, seg?, line?}, ...]: where the athlete clicked; straight: a straight line goes to it; seg: route_segments.js;
+                          // line: [[lat, lng, height], ...] from the waypoint before, a part of the route that was opened: it stays until one of its ends moves
 var markers    = [];      // L.Marker[], one for each
 var legs       = [];      // what the server found between each pair (services/route_planner.plan), or null while it looks
 var lines      = [];      // the layers of the legs
@@ -152,8 +153,16 @@ function newMarker(wp, i) {                              // i: its place, when t
 
 // The legs either side of a waypoint are out of date
 function forget(i) {
-  if (i > 0) legs[i - 1] = null;
-  if (i < waypoints.length - 1) legs[i] = null;
+  if (i > 0) { legs[i - 1] = null; loosen(i - 1); }
+  if (i < waypoints.length - 1) { legs[i] = null; loosen(i); }
+}
+
+// A leg no longer keeps the line that it came with: it follows roads and paths. A new object, because pullLine puts the old one back
+function loosen(leg) {
+  var to = waypoints[leg + 1];
+  if (!to || !to.line) return;
+  waypoints[leg + 1] = Object.assign({}, to);
+  delete waypoints[leg + 1].line;
 }
 
 function addWaypoint(latlng) {
@@ -168,12 +177,37 @@ function addWaypoint(latlng) {
 }
 
 function insertWaypoint(leg, latlng) {                // a click on the line of a leg
-  putBetween(leg, latlng);
+  var line = waypoints[leg + 1].line;
+  if (line) {                                         // the line stays, in two parts: the waypoint limits what a later change moves
+    var cut = cutLine(line, latlng);
+    if (!cut) return;
+    putBetween(leg, L.latLng(cut.at[0], cut.at[1]));
+    waypoints[leg + 1].line = cut.before;
+    waypoints[leg + 2] = Object.assign({}, waypoints[leg + 2], { line: cut.after });
+  } else putBetween(leg, latlng);
   touched();
   refresh();
 }
 
+// A line in two at its nearest point to a place: {at, before, after}, or null at one of its ends
+function cutLine(line, latlng) {
+  var k = Math.cos(latlng.lat * Math.PI / 180), best = null;
+  for (var i = 1; i < line.length; i++) {
+    var a = line[i - 1], b = line[i], dx = (b[1] - a[1]) * k, dy = b[0] - a[0], px = (latlng.lng - a[1]) * k, py = latlng.lat - a[0];
+    var t = dx || dy ? Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy))) : 0;
+    var far = Math.pow(px - t * dx, 2) + Math.pow(py - t * dy, 2);
+    if (!best || far < best.far) best = { far: far, i: i, t: t };
+  }
+  var from = line[best.i - 1], to = line[best.i];
+  function part(j) { return from[j] + (to[j] - from[j]) * best.t; }
+  var at = [+part(0).toFixed(6), +part(1).toFixed(6), from[2] != null && to[2] != null ? +part(2).toFixed(1) : null];
+  function here(p) { return p[0] === at[0] && p[1] === at[1]; }
+  if (here(line[0]) || here(line[line.length - 1])) return null;
+  return { at: at, before: line.slice(0, best.i).concat([at]), after: [at].concat(line.slice(best.i)) };
+}
+
 function putBetween(leg, latlng) {
+  loosen(leg);
   var wp = { lat: latlng.lat, lng: latlng.lng };
   if (waypoints[leg + 1].straight) wp.straight = true;
   waypoints.splice(leg + 1, 0, wp);
@@ -189,7 +223,7 @@ function justPulled() { return Date.now() - pulledAt < 300; }      // the browse
 
 function pullLine(leg, down) {
   if (down.button !== 0 || down.shiftKey || !down.isPrimary) return;       // Shift: Leaflet's zoom to a box
-  var marker = null, old = legs[leg];
+  var marker = null, old = legs[leg], end = waypoints[leg + 1];
   map.dragging.disable();                             // this comes before the event that would move the map
 
   function move(e) {
@@ -229,6 +263,7 @@ function pullLine(leg, down) {
     waypoints.splice(leg + 1, 1);
     map.removeLayer(markers.splice(leg + 1, 1)[0]);
     legs.splice(leg, 2, old);
+    waypoints[leg + 1] = end;
     refresh();
   }
   function second(e) { if (e.pointerId !== down.pointerId) cancel(); }     // a second finger: a zoom
@@ -255,6 +290,7 @@ function removeWaypoint(i) {
 }
 
 function takeOut(i) {
+  loosen(i);
   waypoints.splice(i, 1);
   map.removeLayer(markers.splice(i, 1)[0]);
   if (legs.length) legs.splice(Math.max(0, i - 1), i > 0 && i < waypoints.length ? 2 : 1);
@@ -272,14 +308,19 @@ function waypointMenu(m) {
     b.addEventListener('click', fn);
     box.appendChild(b);
   }
-  if (PAGE.routing && i > 0 && waypoints[i].seg == null) {
-    add(waypoints[i].straight ? 'Follow roads and paths to here' : 'Straight line to here', 'btn-secondary', function() {
+  function lead(text, straight) {
+    add(text, 'btn-secondary', function() {
       map.closePopup();
-      if (waypoints[i].straight) delete waypoints[i].straight; else waypoints[i].straight = true;
+      loosen(i - 1);
+      if (straight) waypoints[i].straight = true; else delete waypoints[i].straight;
       legs[i - 1] = null;
       touched();
       refresh();
     });
+  }
+  if (PAGE.routing && i > 0 && waypoints[i].seg == null) {
+    if (waypoints[i].straight || waypoints[i].line) lead('Follow roads and paths to here', false);
+    if (!waypoints[i].straight) lead('Straight line to here', true);
   }
   add(inSegment(i) ? 'Remove the segment' : 'Remove', 'btn-danger-quiet', function() { removeWaypoint(markers.indexOf(m)); });
   L.popup({ closeButton: false, offset: [0, -4] }).setLatLng(m.getLatLng()).setContent(box).openOn(map);
@@ -298,6 +339,7 @@ function clearAll() {
 }
 
 function clearWaypoints() {
+  show('copyHint', false);
   map.closePopup();
   waypoints = [];
   legs = [];
@@ -340,8 +382,10 @@ function drawLegs() {
   for (var i = 0; i < waypoints.length - 1; i++) {
     var leg = legs[i];
     if (!leg) {
-      line([waypoints[i], waypoints[i + 1]], { color: cssVar('--accent'), weight: 3, opacity: 0.5, dashArray: '4 8' });
-      if (!isSegStart(i)) grab([waypoints[i], waypoints[i + 1]], i);
+      var kept = waypoints[i + 1].line;
+      if (kept) kept = kept.map(function(p) { return [p[0], p[1]]; });
+      line(kept || [waypoints[i], waypoints[i + 1]], { color: cssVar('--accent'), weight: 3, opacity: 0.5, dashArray: '4 8' });
+      if (!isSegStart(i)) grab(kept || [waypoints[i], waypoints[i + 1]], i);
       continue;
     }
     var pts = leg.points.map(function(p) { return [p[0], p[1]]; });
@@ -416,6 +460,7 @@ function drawPlan(plan) {
     way('unclear', s.unclear || 0, 'where the map does not say if you can ' + (bike ? 'cycle' : 'walk') + '. Check before you go.');
     way('push', s.push || 0, 'where you must push the bike.');
     way('permissive', s.permissive || 0, 'where the owner gives permission, which can stop.');
+    way('line', plan.lineM, 'on the line of the route that you opened, which Headwind did not check.');
     way('straight', plan.straightM, 'as a straight line, which Headwind did not check.');
     var found = (k.path || 0) + (k.road || 0);
     if (found) {
@@ -609,11 +654,21 @@ function loadSaved(id) {
       stopEditing();
       if (route.track && !route.waypoints.length) { showTrack(route); return; }
       if (route.plan && PAGE.routing) setOptions(route.plan.by, route.plan.surface, route.sportType);
-      // Straight lines when it was saved: they stay straight lines
-      placeWaypoints(route.plan ? route.waypoints : route.waypoints.map(function(w) { return Object.assign({}, w, { straight: true }); }));
+      placeWaypoints(route.plan ? route.waypoints : keptLines(route.waypoints));
       segmentsFromRoute();
       if (route.source === 'planner') startEditing({ id: route.id, name: route.name }); else copyName = route.name;
     });
+}
+
+// A route saved without BRouter: its straight lines stay until you move one of their ends, which then follows roads and paths
+function keptLines(wps) {
+  return wps.map(function(w, i) {
+    if (!i || w.line || w.seg != null) return w;
+    if (!PAGE.routing) return Object.assign({}, w, { straight: true });
+    var to = Object.assign({}, w, { line: [wps[i - 1], w].map(function(p) { return [p.lat, p.lng, null]; }) });
+    delete to.straight;
+    return to;
+  });
 }
 
 // ── A route that follows a line ───────────────────────────────────
@@ -640,9 +695,11 @@ function showTrack(route) {
   document.getElementById('trackGain').textContent = route.gainM != null ? Math.round(UNITS.toElev(route.gainM)) + ' ' + UNITS.elev : '—';
   document.getElementById('trackExport').href = '/planner/routes/' + route.id + '/export.gpx';
   drawProfile(route.track);
+  RouteHeights.show($('trackHeights'), route, function() { loadSavedRoutes(); loadSaved(route.id); });
 }
 
 function closeTrack() {
+  RouteHeights.stop();
   if (trackLine) { map.removeLayer(trackLine); trackLine = null; }
   if (elevDot)   { map.removeLayer(elevDot); elevDot = null; }
   if (elevChart) { elevChart.destroy(); elevChart = null; }
@@ -653,7 +710,15 @@ function closeTrack() {
   shown = null;
 }
 
-// Waypoints a few metres off the line at most (services/planned_routes.as_waypoints), to drag and save as a new route
+var OFF_ROAD = ['Hike', 'TrailRun', 'GravelRide', 'MountainBikeRide', 'EMountainBikeRide'];
+
+function optionsFor(sport) {                          // a changed part of a walk goes on footpaths, whatever was planned last
+  ['foot', 'bike'].forEach(function(b) {
+    if (PAGE.routing && PAGE.sports[b].some(function(s) { return s[0] === sport; })) setOptions(b, OFF_ROAD.indexOf(sport) >= 0 ? 'offroad' : 'road', sport);
+  });
+}
+
+// Waypoints on the line, each with its part of it (services/planned_routes.line_waypoints), to drag and save as a new route
 function editTrack() {
   if (!shown) return;
   var name = shown.name;
@@ -663,7 +728,9 @@ function editTrack() {
       closeTrack();
       stopEditing();
       copyName = (name + ' (edited)').slice(0, 100);
+      optionsFor(d.sportType);
       placeWaypoints(d.waypoints);
+      show('copyHint', true);
       changed = true;
     });
 }

@@ -71,6 +71,7 @@
     {% endif %}
     {% if r.createdAt %}<div class="fact"><span class="hint">Added</span><b>{{ r.createdAt | fmt_when }}</b></div>{% endif %}
   </div>
+  <div id="routeHeights" class="mb-3" hidden></div>
   <div id="routeMap"></div>
   <div id="routeProfile" hidden><canvas id="profileChart"></canvas></div>
 </div>
@@ -84,5 +85,6 @@
 {% set share_kind, share_id, share_name = 'route', r.id, r.name %}
 {% include '_share.html' %}
 <script type="application/json" id="routeData">{{ {'id': r.id, 'name': r.name, 'lat': page.lat, 'lng': page.lng} | tojson }}</script>
+<script src="{{ url_for('static', filename='js/route_heights.js') }}"></script>
 <script src="{{ url_for('static', filename='js/route.js') }}"></script>
 {% endblock %}

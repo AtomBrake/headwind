@@ -151,6 +151,7 @@
         <div class="stat"><span class="stat-val" id="trackDist">&mdash;</span><span class="hint">Distance</span></div>
         <div class="stat"><span class="stat-val" id="trackGain">&mdash;</span><span class="hint">Climb</span></div>
       </div>
+      <div id="trackHeights" hidden></div>
       <a class="btn btn-secondary btn-sm btn-block" id="trackExport" href="#">Export GPX</a>
       <button class="btn btn-secondary btn-sm btn-block" data-click="editTrack()" title="Make a new route with waypoints that you can drag. This route does not change">Edit as a copy</button>
       <button class="btn btn-secondary btn-sm btn-block" data-click="closeTrack()">Close</button>
@@ -180,6 +181,7 @@
       <div id="planError" class="flash flash-error" role="alert" hidden></div>
 
       <p class="hint m-0" id="drawHint">Click the map to add waypoints. Drag a waypoint to move it. Drag the line to take the route through a different place.</p>
+      <p class="hint m-0" id="copyHint" hidden>This is a copy of the line. When you move a waypoint or drag the line, only the part between the waypoints beside it changes. Click the line to add a waypoint, and the change is then smaller.</p>
 
       {% if feature('segments') and not demo_mode %}
       <details id="segBox">
@@ -278,6 +280,7 @@
   'lng': default_lng,
   'openRoute': open_route or none, 'editRoute': edit_route or none, 'routing': routing, 'sports': sports, 'usual': usual,
   'segment': segment, 'maxSegments': max_segments} | tojson }}</script>
+<script src="{{ url_for('static', filename='js/route_heights.js') }}"></script>
 <script src="{{ url_for('static', filename='js/route_builder.js') }}"></script>
 <script src="{{ url_for('static', filename='js/route_segments.js') }}"></script>
 {% endblock %}

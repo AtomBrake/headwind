@@ -58,7 +58,8 @@
   <div class="card-title">Check climbs against the map</div>
   <p class="hint m-0 mb-3">A barometer with an error, or a recording without heights, gives an activity an incorrect climb. This check
     compares each new activity with the height of the ground. It lists the activities with a large difference in
-    <a href="{{ url_for('import_rides.review') }}#terrain-elevation">To review</a>, where <strong>Check</strong> examines the older activities. Nothing changes until you decide.</p>
+    <a href="{{ url_for('import_rides.review') }}#terrain-elevation">To review</a>, where <strong>Check</strong> examines the older activities. Nothing changes until you decide.
+    It also gives a climb to each new saved route without heights.</p>
   <label class="check"><input type="checkbox" name="elevationCheckOptIn" value="1"
     {{ 'checked' if s and s.elevationCheckOptIn }}><span>Check climbs against the map</span></label>
   <div class="form-group mt-3">

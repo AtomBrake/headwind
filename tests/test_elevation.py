@@ -252,6 +252,8 @@ def test_a_failed_lookup_is_tried_again(db, monkeypatch):
 
 def test_route_exports_dont_use_the_checks_daily_budget(monkeypatch):
     from routes import route_builder
+    monkeypatch.setattr(route_builder, 'get_db', lambda: None)
+    monkeypatch.setattr(elevation, 'terrain_source', lambda db: 'open-meteo')
     seen = {}
 
     def fetch(points, db=None):
