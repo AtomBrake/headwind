@@ -286,12 +286,13 @@ struct RootView: View {
                 .presentationDetents([.medium, .large])
         }
         .overlay {
-            if switching {
+            if switching && session.pairingNumber == nil {
                 ProgressView("Checking the new server…")
                     .padding(20)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
             }
         }
+        .overlay { WaitingToBeAllowed() }
     }
 
     /// Names both servers, and what's still to go up to the current one: those recordings stay with it (RideStore uploads a recording only to
@@ -302,7 +303,7 @@ struct RootView: View {
         let foods = session.pairing.map { food.waitingCount(for: $0.server) } ?? 0
         let stay = (waiting == 0 ? "" : " \(waiting) recording\(waiting == 1 ? "" : "s") not yet uploaded will wait for \(current).")
             + (foods == 0 ? "" : " \(foods) food diary change\(foods == 1 ? "" : "s") not yet sent will wait for \(current).")
-        guard let link = session.pendingLink, let new = (try? PairLink.parse(link))?.server.host() else {
+        guard let link = session.pendingLink, let new = (try? PairLink.offer(link))?.server.host() else {
             return "This phone is paired with \(current). If you open this code, it replaces that pairing.\(stay)"
         }
         return "This phone is paired with \(current). If you open this code, the phone changes to \(new).\(stay)"

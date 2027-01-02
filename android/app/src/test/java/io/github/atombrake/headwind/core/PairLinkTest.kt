@@ -10,23 +10,31 @@ import org.junit.Test
 class PairLinkTest {
     private val token = "hw_TestOnlyNotARealToken0123456789abcdefghij"
 
-    private fun failure(body: () -> Pairing): String? = try { body(); null } catch (e: AppError) { e.message }
+    private fun failure(body: () -> Any): String? = try { body(); null } catch (e: AppError) { e.message }
 
     @Test fun parsesTheQrLink() {
-        val p = PairLink.parse("headwind://pair?u=https%3A%2F%2Fbike.example.com%2Fhw&t=$token")
+        val p = PairLink.offer("headwind://pair?u=https%3A%2F%2Fbike.example.com%2Fhw&t=$token")
         assertEquals("https://bike.example.com/hw", p.server)
         assertEquals(token, p.token)
         assertEquals("bike.example.com", p.host)
     }
 
     @Test fun aPlusInTheLinkStaysAPlus() {
-        assertEquals("${token}+x", PairLink.parse("headwind://pair?u=https%3A%2F%2Fa.example&t=${token}+x").token)
+        assertEquals("${token}+x", PairLink.offer("headwind://pair?u=https%3A%2F%2Fa.example&t=${token}+x").token)
     }
 
     @Test fun trimsWhitespaceAndTrailingSlashes() {
         val p = PairLink.make("  https://bike.example.com//\n", " $token ")
         assertEquals("https://bike.example.com", p.server)
         assertEquals(token, p.token)
+    }
+
+    @Test fun readsALinkWithAOneTimeCode() {
+        val code = "hwp_TestOnlyNotARealCode0123456789abcdefghij"
+        assertEquals(PairOffer("https://bike.example.com", code = code), PairLink.offer("headwind://pair?u=https%3A%2F%2Fbike.example.com&c=$code"))
+        assertEquals(AppError.notAPairingLink.message, failure { PairLink.offer("headwind://pair?u=https%3A%2F%2Fbike.example.com&c=hwp_short") })
+        assertEquals(AppError.notAPairingLink.message, failure { PairLink.offer("headwind://pair?u=https%3A%2F%2Fbike.example.com&c=$token") })
+        assertEquals(AppError.insecureServer.message, failure { PairLink.offer("headwind://pair?u=http%3A%2F%2Fbike.example.com&c=$code") })
     }
 
     @Test fun theCaseOfAPathIsPartOfTheAddress() {
@@ -38,8 +46,8 @@ class PairLinkTest {
     }
 
     @Test fun rejectsOtherLinks() {
-        assertEquals(AppError.notAPairingLink.message, failure { PairLink.parse("https://bike.example.com") })
-        assertEquals(AppError.notAPairingLink.message, failure { PairLink.parse("headwind://open?u=x") })
+        assertEquals(AppError.notAPairingLink.message, failure { PairLink.offer("https://bike.example.com") })
+        assertEquals(AppError.notAPairingLink.message, failure { PairLink.offer("headwind://open?u=x") })
     }
 
     @Test fun rejectsPlainHttpExceptLocalDebug() {
@@ -53,7 +61,7 @@ class PairLinkTest {
     @Test fun rejectsMissingOrMalformedTokens() {
         assertEquals(AppError.badToken.message, failure { PairLink.make("https://a.example", "") })
         assertEquals(AppError.badToken.message, failure { PairLink.make("https://a.example", "abc_123456789012345678901") })
-        assertEquals(AppError.badToken.message, failure { PairLink.parse("headwind://pair?u=https%3A%2F%2Fa.example") })
+        assertEquals(AppError.badToken.message, failure { PairLink.offer("headwind://pair?u=https%3A%2F%2Fa.example") })
         assertEquals(AppError.missingServer.message, failure { PairLink.make("", token) })
     }
 }

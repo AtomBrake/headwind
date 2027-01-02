@@ -383,7 +383,7 @@ def test_the_app_replaces_a_code_that_ran_out(net):
     r = phone.post(f"/api/v1/friends/tokens/{old['id']}/code", json=mine)
     new = r.get_json()
     assert r.status_code == 201 and new['id'] == old['id'] and new['url'] == 'https://alice.example' and new['expires_in'] == 900
-    assert new['code'] != old['code'] and new['link'] == 'headwind://friend?c=' + new['code']
+    assert new['code'] != old['code'] and new['link'] == new['code']
     assert rows(net.alice, 'SELECT name, shareFoods, sharePhotos FROM FeedToken') == [{'name': 'Sam', 'shareFoods': 0, 'sharePhotos': 1}]
     assert friend_codes.REFUSED in add(net.sam, old['code']) and add(net.sam, new['code']) is None
     net.alice.test_client().get('/api/riders', headers={'X-Feed-Token': friends_of(net.sam)[0]['token']})       # now they read with it

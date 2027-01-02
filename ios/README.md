@@ -534,15 +534,17 @@ The build number increases by one each time. `bump_version.py --show` shows the 
 
 ## Pairing
 
-On the server, open **Settings → Phones**, give the phone a name and press **Create token**. Then use one of these methods:
+On the server, open **Settings → Phones**, and press **Show pairing code**. Then use one of these methods:
 
 - Tap **Scan QR code** in the app.
 - Point the Camera app of the iPhone at the QR code. The app registers the `headwind://` scheme, thus iOS offers to open it.
 - Paste the `headwind://pair?...` link, which is below the QR code, into *Enter details manually*.
 
+The app then shows a number, and waits. The page on the server shows the phone and the same number: press **Allow** there. The app gets its token only after that (`Session.pair`, `POST /api/pair`). If you open the page on the same iPhone, go back to the app after **Allow**. A link with `t=` in place of `c=` contains the token itself. The server makes it for older apps, and this app still reads it.
+
 A link that you open from outside the app (the Camera app, a web page, a message) never pairs automatically. The app names the server and asks you first. If the link would replace the current pairing, the app names the two servers.
 
-The QR code of a friend has a `headwind://friend?c=hwfc_…` link. If you open it from the Camera app, it goes to *Add a friend* and does not pair. The link only fills in the code: the app connects when you tap **Connect**. If the phone is not paired yet, the link waits until it is.
+The QR code of a friend contains only the code (`hwfc_…`), so scan it in the app. An older Headwind puts it in a `headwind://friend?c=hwfc_…` link. If you open that link from the Camera app, it goes to *Add a friend* and does not pair. The link only fills in the code: the app connects when you tap **Connect**. If the phone is not paired yet, the link waits until it is.
 
 The app keeps the token in the Keychain. If the server revokes the token, the next request gets a 401. The app then goes back to the pairing screen and tells you why.
 

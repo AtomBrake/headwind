@@ -244,12 +244,12 @@ def test_changing_a_friend_who_isnt_there_is_a_404(app, monkeypatch):
 
 def test_a_new_token_comes_with_a_share_code_and_qr(app):
     made = _make(app)
-    assert made['code'].startswith('hwfc_') and made['link'] == 'headwind://friend?c=' + made['code']
+    assert made['code'].startswith('hwfc_') and made['link'] == made['code']
     assert made['qr'].startswith('data:image/png;base64,')
     assert made['url'] == 'http://localhost'
     url, token, invite = feed_tokens.read_code(made['code'])
     assert (url, token) == ('http://localhost', None) and invite.startswith('hwfi_')
-    assert feed_tokens.read_code(made['link']) == (url, None, invite)
+    assert feed_tokens.read_code('headwind://friend?c=' + made['code']) == (url, None, invite)      # as an older Headwind shows it
     with app.app_context():
         assert feed_tokens.lookup(made['token'])['name'] == 'Sam'
 

@@ -1469,11 +1469,15 @@ The app **needs HTTPS** and a server that is new enough. From this release, the 
 To pair the app:
 
 1. Open **Settings → Phones** on the server.
-2. Give the phone a name.
-3. Select **Create token**.
-4. Scan the QR code in the app or with the Camera of the iPhone.
+2. Select **Show pairing code**.
+3. Scan the QR code in the app or with the camera of the phone. You can also paste the link that is below it into the app.
+4. The app shows a number. The page on the server asks about the phone and shows a number too. If the two numbers are the same, select **Allow**. You can also change the name of the phone there.
 
-A token works until you revoke it. The same page shows when each token was last used, and marks those that were not used for 90 days. One button revokes them. A phone counts as used while its Watch is used, and the token of the Watch is revoked with it.
+A code works for one phone, for 5 minutes, and gives no access until you select **Allow**. Phones that are paired already stay paired.
+
+Versions of the app from before these codes cannot read them. For such a version, open **The app is an older version** on the same page and select **Show a token for an older app**. Any person who sees that token or its QR code can use it, so update the app if you can.
+
+The phone then has its own token, which works until you revoke it. The same page shows when each token was last used, and marks those that were not used for 90 days. One button revokes them. A phone counts as used while its Watch is used, and the token of the Watch is revoked with it.
 
 ### Record
 - **Record any sport** on the iPhone or the Watch:

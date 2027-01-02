@@ -176,11 +176,13 @@ private fun Root() {
     // Unpaired during a recording (the token was revoked): Pause and Finish stay within reach, and the recording waits on the phone
     if (session.pairing != null) MainTabs() else if (app.recorder.isRecording) RecordTab() else PairingScreen()
 
+    WaitingToBeAllowed()
+
     // Paired already: a pairing link would replace the server, so ask. Unpaired, PairingScreen asks instead.
     val link = session.pendingLink
     if (session.pairing != null && link != null) {
         val current = session.pairing?.host ?: "a server"
-        val new = runCatching { PairLink.parse(link).host }.getOrNull()
+        val new = runCatching { PairLink.offer(link).host }.getOrNull()
         val foods = session.pairing?.let { diary.waitingCount(it.server) } ?: 0
         val recordings = session.pairing?.let { app.rides.waitingCount(it.server) } ?: 0
         val stay = (if (recordings == 0) "" else " $recordings recording${if (recordings == 1) "" else "s"} not yet uploaded will wait for $current.") + if (foods == 0) "" else " $foods food diary change${if (foods == 1) "" else "s"} not yet sent will wait for $current."
@@ -196,7 +198,7 @@ private fun Root() {
             confirmButton = {
                 TextButton(onClick = {
                     session.pendingLink = null
-                    scope.launch {
+                    app.run {
                         switching = true
                         // The new server is checked first, so a stale or mistyped link leaves the working pairing alone.
                         try { session.pair(link) } catch (e: AppError) { switchError = e } finally { switching = false }

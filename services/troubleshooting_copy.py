@@ -479,7 +479,7 @@ def strip(db, no_gps=False, no_streams=False):
     # friends; the recording from before a crop, and the segments of an import that wait for a choice and the deleted ones, which are lines on the map
     for t in ('SignInFail', 'WebSession', 'UsedCode', 'LiveReading', 'LivePoint', 'LiveShare', 'Contact', 'ContactSend', 'PrivacyZone', 'ChallengePerson', 'ConnectRequest',
               'ChallengeSuggestion', 'ChallengeInvitation', 'SharedLink', 'News', 'JobEvent', 'Job', 'ActivityCrop', 'SegmentChoice',
-              'SegmentDeleted', 'SegmentDeletedSource'):
+              'SegmentDeleted', 'SegmentDeletedSource', 'PairCode'):
         if t in tables:
             db.execute(f'DELETE FROM {t}')
     _blank(db, 'ActivityPhoto', ('lat', 'lng'))         # the photos are not in the copy

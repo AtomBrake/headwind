@@ -280,9 +280,7 @@ def test_the_generated_password_has_to_go_first(app, monkeypatch):
 def test_the_password_again_for_what_gives_lasting_access(app):
     c = _in(app)
     _sql(app, "UPDATE Settings SET externalUrl='https://headwind.example.com'")
-    for url in ('/phones/new', '/settings/backup/tokens'):
-        path = url if url != '/phones/new' else next(r.rule for r in app.url_map.iter_rules() if r.endpoint == 'phones.create')
-
+    for path in ('/phones/create', '/phones/pairing', '/settings/backup/tokens'):
         def ask(**body):
             return c.post(path, json=body) if 'phones' in path else c.post(path, data=body)
         assert ask(name='x').status_code == 200, path               # typed a moment ago, at the sign-in

@@ -6,6 +6,7 @@
 
 ### TL;DR
 - **After this update, sign in again one time in each browser.** The phone apps stay connected. Make a backup before the update.
+- **To pair a new phone, you now allow it on the Phones page.** This needs the new phone apps.
 - **Security: many improvements** after a check of Headwind against the OWASP ASVS standard. Please update soon if your Headwind is on the internet.
 - **New: the Watch records its altimeter beside the altitude from GPS,** and the page of the activity compares them. **Update the server before the apps.**
 
@@ -72,6 +73,11 @@
 - **A paused friend code gets nothing about you**, also not your name.
 - **Caches between two Headwinds do not keep the photos of foods.**
 - **The diagnostics file hides links and keys in older log files too.**
+- **A new phone gets access only after you allow it.** The QR code on **Settings → Phones** now works for one phone, for 5 minutes. The app shows a number, and the page asks you to allow the phone with that number. A photo of the code gives no access.
+  - The camera app of the phone can still open the code. Phones that are paired stay paired.
+  - **This needs the new iPhone and Android apps.** For an older version of the app, the page can still make a token: open **The app is an older version**.
+  - Database step 86 adds `PairCode`. An older Headwind ignores it.
+- **The QR code for a friend contains only the code**, and no link that a different app could open. Your friend scans it with the Headwind app or on their Friends page, and not with the camera app of the phone.
 - **A photo, a video or a food entry goes only to the Headwind that it was made for**, also if you connect the phone to a different Headwind during an upload. What is left waits on the phone for its own Headwind. This needs the new iPhone and Android apps.
 - **The copy for troubleshooting leaves out more places**: photos, cropped tracks, and the segments and trails of challenges.
 - **Large or unusual files cannot stop Headwind.** This applies to GPX files, videos, Strava exports and backups.

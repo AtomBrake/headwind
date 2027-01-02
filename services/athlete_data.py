@@ -159,6 +159,7 @@ INSTANCE = {
     'GarminSeen': "what the Garmin account's activities were when last read",
     'GarminFailure': "the Garmin account's activities that would not import",
     'DeviceToken': 'paired phones and watches',
+    'PairCode': 'one-time codes to pair a phone with',
     'FeedToken': 'feed codes given to friends',
     'BackupToken': 'tokens for scripts that fetch backups',
     'Friend': 'friends',

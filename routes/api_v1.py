@@ -1933,7 +1933,7 @@ def friend_token():
     """A feed token for one friend, as on the Friends page: JSON {name, rides, segments, foods (true when left out), out_now (false when
     left out: whether it's told the owner is out now, with their live link), photos (false when left out: the photos on those activities), since, until ('YYYY-MM-DD' or empty), server_url (the address the phone paired with, which a friend can reach)}. It shares the owner's activities,
     the only athlete a code shares: `riders`, which chose among several before, is ignored. Returns the one-time code once (services/friend_codes.py),
-    with its headwind://friend link for the app to show as a QR code, and when it runs out: expires ('14:32') and expires_in (seconds)."""
+    with link, what the app shows as a QR code (the code itself), and when it runs out: expires ('14:32') and expires_in (seconds)."""
     from routes.friends import new_code
     d = request.get_json(silent=True) or {}
     name = (d.get('name') or '').strip()

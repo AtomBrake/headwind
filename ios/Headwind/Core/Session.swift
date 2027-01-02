@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 /// App-wide state: which server this phone is paired with, and what that server told us about itself.
 @MainActor
@@ -11,6 +12,12 @@ final class Session {
     var wasRevoked = false
     /// A pairing link opened (e.g. from the Camera app) while already paired; waits for the user to confirm the switch.
     var pendingLink: String?
+    /// While the owner has not allowed this phone yet: the number that Settings → Phones shows too.
+    private(set) var pairingNumber: String?
+    /// How long to wait between two tries while it isn't allowed yet.
+    @ObservationIgnored var askEvery: Duration = .seconds(2)
+    /// Counts the pairings that were started or stopped: an earlier one ends.
+    @ObservationIgnored private var attempt = 0
     /// A friend's code opened as a headwind://friend link; MainTabs offers to add them (once paired, if this phone isn't yet).
     var pendingFriendCode: String?
     /// The server this phone was last paired with, kept through unpair(): a ride finished after the phone was unpaired mid-ride still
@@ -55,9 +62,61 @@ final class Session {
     func isOn(_ feature: Feature) -> Bool { info?.isOn(feature) ?? true }
     func anyOn(_ features: Feature...) -> Bool { features.contains(where: isOn) }
 
-    /// Validates the link, checks the server accepts the token, and only then stores it.
+    /// Validates the link, gets a token for its code, checks the server accepts the token, and only then stores it.
     func pair(link: String) async throws(AppError) {
-        try await pair(with: PairLink.parse(link))
+        try await pair(with: allowed(PairLink.offer(link)))
+    }
+
+    /// The user no longer waits for the owner's answer.
+    func stopPairing() {
+        attempt += 1
+        pairingNumber = nil
+    }
+
+    /// The pairing for a link: for a one-time code, once the owner has allowed this phone in Settings → Phones. The claim is a secret for this one
+    /// exchange, and goes with each try, so only this phone gets the token, also when a reply was lost (services/pairing.py).
+    private func allowed(_ offer: PairOffer) async throws(AppError) -> Pairing {
+        let code: String
+        switch offer.key {
+        case .token(let token): return Pairing(server: offer.server, token: token)
+        case .code(let text): code = text
+        }
+        attempt += 1
+        let mine = attempt
+        defer { if attempt == mine { pairingNumber = nil } }
+        var random = SystemRandomNumberGenerator()
+        let claim = Data((0..<32).map { _ in UInt8.random(in: .min ... .max, using: &random) }).base64EncodedString()
+            .replacing("+", with: "-").replacing("/", with: "_").replacing("=", with: "")
+        let client = APIClient(pairing: Pairing(server: offer.server, token: ""))
+        let body = ["code": code, "claim": claim, "name": UIDevice.current.name]
+        var failures = 0
+        while true {
+            do throws(AppError) {
+                let reply = try await client.post("/api/pair", json: body, as: PairReply.self)
+                guard attempt == mine else { throw .pairingStopped }
+                failures = 0
+                if let token = reply.token { return try PairLink.make(server: offer.server.absoluteString, token: token) }
+                guard let number = reply.number else { throw .unexpectedResponse }
+                pairingNumber = number
+            } catch {
+                // No connection for a moment (also when the user opens the page on this phone), or the server is busy: the code is still this phone's
+                failures += 1
+                guard attempt == mine, Self.canAskAgain(error), failures <= (pairingNumber == nil ? 1 : Self.patience) else {
+                    AppLog.sync.error("Pairing with a code: \(why: error)")
+                    throw error
+                }
+            }
+            try? await Task.sleep(for: askEvery)
+            guard attempt == mine else { throw .pairingStopped }
+        }
+    }
+
+    /// Tries with no answer, one after the other, before the app stops asking whether it is allowed.
+    private static let patience = 30
+
+    private nonisolated static func canAskAgain(_ error: AppError) -> Bool {
+        if case .serverError(let status, _) = error { return status == 429 || status >= 500 }
+        return error.isNetworkError
     }
 
     func pair(with candidate: Pairing) async throws(AppError) {

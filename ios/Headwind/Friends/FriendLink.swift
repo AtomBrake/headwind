@@ -1,6 +1,6 @@
 import Foundation
 
-/// A friend's share code: `hwfc_…`, or `headwind://friend?c=hwfc_…` as their QR code holds it (services/feed_tokens.py).
+/// A friend's share code: `hwfc_…`, or `headwind://friend?c=hwfc_…` as the QR code of an older Headwind holds it (services/feed_tokens.py).
 /// The app only recognises it; the server reads the address and token out of it.
 enum FriendLink {
     static let codePrefix = "hwfc_"

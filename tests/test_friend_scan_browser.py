@@ -53,7 +53,7 @@ def test_scan_a_friends_qr_code(tmp_path, monkeypatch):
         d.commit()
         av = credentials.auth_version()
     cookie = f"{a.config['SESSION_COOKIE_NAME']}={a.session_interface.get_signing_serializer(a).dumps({'logged_in': True, 'av': av})}"
-    link = 'headwind://friend?c=' + feed_tokens.CODE_PREFIX + 'eyJ1IjoiaHR0cHM6Ly9hbGljZS5leGFtcGxlIiwiaSI6Imh3ZmlfMDEyMzQ1Njc4OSJ9'
+    link = feed_tokens.CODE_PREFIX + 'eyJ1IjoiaHR0cHM6Ly9hbGljZS5leGFtcGxlIiwiaSI6Imh3ZmlfMDEyMzQ1Njc4OSJ9'
     films = [camera(tmp_path / 'friend.y4m', link), camera(tmp_path / 'other.y4m', 'https://example.com/menu')]
     srv = make_server('127.0.0.1', 0, a, threaded=True)
     threading.Thread(target=srv.serve_forever, daemon=True).start()

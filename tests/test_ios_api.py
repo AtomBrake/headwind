@@ -545,7 +545,7 @@ def test_the_app_makes_a_friend_code_for_its_own_address(phone):
                                                                     'server_url': 'https://h.example/'})
     assert r.status_code == 201
     made = r.get_json()
-    assert made['link'] == 'headwind://friend?c=' + made['code']
+    assert made['link'] == made['code']          # the QR code: no link that another app could open
     assert feed_tokens.read_code(made['code'])[:2] == ('https://h.example', None)
     assert 'token' not in made and made['expires_in'] == 900
     made = spend(phone, made)

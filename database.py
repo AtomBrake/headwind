@@ -2142,6 +2142,12 @@ def _step_85(db):
         db.execute('UPDATE Settings SET healthCopiesDone=1')
 
 
+def _step_86(db):
+    """PairCode, the one-time codes that phones pair with (services/pairing.py). An older Headwind ignores it."""
+    from services import pairing
+    pairing.ensure_schema(db)
+
+
 STEPS = (
     # (function, keep_copy)
     (_step_1, False),
@@ -2229,6 +2235,7 @@ STEPS = (
     (_step_83, False),
     (_step_84, False),
     (_step_85, False),
+    (_step_86, False),
 )
 LATEST = len(STEPS)
 

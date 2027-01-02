@@ -129,7 +129,7 @@ struct APIClient: Sendable {
         if !query.isEmpty { url.append(queryItems: query) }
         var request = URLRequest(url: url)
         request.httpMethod = method
-        request.setValue("Bearer \(pairing.token)", forHTTPHeaderField: "Authorization")
+        if !pairing.token.isEmpty { request.setValue("Bearer \(pairing.token)", forHTTPHeaderField: "Authorization") }      // none yet while it pairs
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.timeoutInterval = 20
         return request

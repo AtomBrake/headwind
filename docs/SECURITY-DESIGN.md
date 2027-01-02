@@ -44,6 +44,7 @@ This page is for people who change the code. It records the decisions that [OWAS
 | Secrets in the database, the Garmin sign-in and the TOTP secret | Fernet: AES-128-CBC with HMAC-SHA-256 | `.secrets_key` in the data folder |
 | Device, feed and backup tokens, share links, sessions and recovery codes | SHA-256 of a random value | No key. A slow hash is not necessary, because no person selects these values. |
 | Codes from an authenticator app | HMAC-SHA-1, which RFC 6238 and the apps use | The TOTP secret |
+| The token of a phone that paired with a code, and a feed token from a one-time friend code | HMAC-SHA-256 of the code | The claim: a random value that only the phone, or the Headwind of the friend, has |
 | The list of common passwords | The first 6 bytes of SHA-256 | No key. The list is public. |
 
 - All random values come from `secrets`.
@@ -58,6 +59,7 @@ This page is for people who change the code. It records the decisions that [OWAS
 - a sign-in, a failed sign-in, a sign-out, and browsers that the owner signed out
 - a changed login, the second step turned on or off, and new recovery codes
 - a refused password for a protected action
+- a phone that asks to pair, and one that the owner allowed or refused
 - a phone, a backup token or a friend code that the owner made or revoked, a backup with the secrets key, and a restore
 - a refused token, and a request that came from a different site.
 
@@ -85,6 +87,16 @@ Do not trust these three. A friend can have a changed Headwind, and a backup or 
 - In a regular expression for data from other people, each part must read the text only one time. Do not put two repeated parts that match the same characters adjacent to each other.
 
 A friend code from a phone has the number of that phone (`FeedToken.deviceId`). If the owner revokes the phone, its unused codes end and its used codes pause.
+
+The QR code to pair a phone contains a code for one exchange, and not the token (`services/pairing.py`, `POST /api/pair`). The link `headwind://pair` opens in the app that the phone selects, and each app can ask for such links. Thus the code alone must not give access:
+
+- The first phone that uses the code sends a secret of its own, the claim. From then on, the code works only with that claim.
+- The server makes a random number for the phone. The app and the page show it. If a different app used the code first, the app of the owner has no number, and the owner does not allow the phone.
+- The token is an HMAC of the code with the claim. A lost reply can come again, and the server keeps only hashes.
+- All incorrect codes get the same answer. One address can try 60 times each minute, because a phone asks every 2 seconds while it waits.
+- A token at once (`POST /phones/create`) stays for older apps, behind a button that tells the owner what it is.
+
+The QR code for a friend contains the code only, and no `headwind://friend` link, for the same reason. The apps still open such a link from an older Headwind.
 
 The owner can pair a phone with a different Headwind at any time, also during an upload. The id of an activity is a different activity there. Thus a request in the apps that sends something made for one server names that server: `session.call(server)` on Android, `session.call(on:)` on the iPhone. If the phone is not paired with it, nothing goes, and the file stays on the phone.
 

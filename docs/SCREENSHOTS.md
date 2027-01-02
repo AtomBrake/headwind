@@ -349,9 +349,9 @@ All 104 screens below use the same generated demo data. Open a group to see its 
 
 <img src="screenshots/settings-home-assistant.jpg" alt="Home Assistant: connect with a long-lived token and import health readings." width="800">
 
-**Pair a phone with a QR code and a token for each device (HTTPS is necessary).**
+**Pair a phone with a QR code that works one time, and allow it on this page (HTTPS is necessary).**
 
-<img src="screenshots/phones-pairing.jpg" alt="Pair a phone with a QR code and a token for each device (HTTPS is necessary)." width="800">
+<img src="screenshots/phones-pairing.jpg" alt="Pair a phone with a QR code that works one time, and allow it on this page (HTTPS is necessary)." width="800">
 
 **Status and logs: the work in the background, its recent results, and the log when there is a problem.**
 
