@@ -430,7 +430,7 @@ def _terrain_state(s):
     recent = s['terrainKeepRecent'] if s and 'terrainKeepRecent' in s.keys() and s['terrainKeepRecent'] else elevation.KEEP_RECENT_DEFAULT
     return {'source': source, 'keep': mode == elevation.KEEP_ALL, 'mode': mode, 'recent': recent, 'recent_max': elevation.KEEP_RECENT_MAX,
             'free': downloads.size_text(st['free']),
-            'spare': downloads.size_text(st['spare']), 'short': st['free'] < st['spare'] + dem_tiles.SQUARE_MAX,
+            'spare': downloads.size_text(st['spare']), 'short': bool(dem_tiles.room_short()[0]),
             'count': st['count'], 'size': downloads.size_text(st['bytes']) if st['bytes'] else None,
             'sea': st['sea'], 'partial': st['partial'], 'job': job, 'progress': (job or {}).get('progress') or {},
             'running': bool(job and job['state'] in ('queued', 'running')), 'attribution': dem_tiles.ATTRIBUTION}

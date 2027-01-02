@@ -2120,7 +2120,7 @@ def _compact(db):
 # runs in one transaction, so one that fails leaves the database as it was; one that moves a lot of data may commit in batches instead, and
 # must then carry on from wherever it stopped when it's run again. keep_copy: an older Headwind can't open the result, so the whole database
 # is copied beside itself first, as <database>.pre-<version>, before the first of the steps an upgrade runs: a copy that had had some of them
-# would be too new for the Headwind being upgraded from. Docker runs them before Gunicorn starts (`python -m database migrate`, from
+# would be too new for the Headwind being upgraded from. Only the newest copy stays (_drop_old_copies). Docker runs them before Gunicorn starts (`python -m database migrate`, from
 # docker_entrypoint.py), so a long one isn't cut short by its worker timeout; create_app runs any still to do (`python app.py`).
 def _step_84(db):
     """FeedToken.deviceId, the phone (DeviceToken.id) that made a friend's code, NULL for one made on the web: a phone that is revoked takes what its
@@ -2248,6 +2248,46 @@ def schema_version(db):
     return db.execute('PRAGMA user_version').fetchone()[0]
 
 
+def _old_copies(path):
+    """The copies _keep_copy and _merge_workouts made of the database at path, as paths, newest first. By the last step each has had, then its
+    time, as the time alone also changes when services/vault.seal_copies encrypts a secret in them. Nothing else that is beside the database:
+    not .pre-restore, a link, a file with another name or one that isn't a database."""
+    import re
+    folder, base = os.path.split(os.path.abspath(path))
+    found = []
+    for name in os.listdir(folder):
+        copy = os.path.join(folder, name)
+        if not re.fullmatch(re.escape(base) + r'\.pre-\d+\.\d+\.\d+(-[a-z]+(\.\d+)?)?', name) or os.path.islink(copy) or not os.path.isfile(copy):
+            continue
+        try:
+            with open(copy, 'rb') as f:
+                head = f.read(64)
+            if head.startswith(b'SQLite format 3\0') and len(head) == 64:
+                found.append((int.from_bytes(head[60:64], 'big'), os.path.getmtime(copy), copy))     # PRAGMA user_version, from the file's header
+        except OSError:
+            continue
+    return [copy for *_, copy in sorted(found, reverse=True)]
+
+
+def _drop_old_copies(path, keep=None):
+    """Delete all the copies from before an update but keep (the one just made), or the newest when none was: each is as large as the database,
+    and has all the health data of its time."""
+    log = logging.getLogger(__name__)
+    copies = _old_copies(path)
+    keep = os.path.abspath(keep) if keep else copies[0] if copies else None
+    for copy in copies:
+        if copy == keep:
+            continue
+        try:
+            size = os.path.getsize(copy)
+            for p in (copy, copy + '-wal', copy + '-shm'):
+                if os.path.exists(p):
+                    os.remove(p)
+            log.warning('Deleted %s (%d MB), an older copy of the database from before an update. %s stays.', copy, size >> 20, os.path.basename(keep))
+        except OSError as e:
+            log.warning('Could not delete the old copy %s: %s', copy, e)
+
+
 def _keep_copy(db, n):
     """<database>.pre-<version>, a copy of the whole database before step n, unless there is one already (a second try keeps the first) or the
     disk hasn't room for it, which is logged. Returns its path or None."""
@@ -2261,6 +2301,7 @@ def _keep_copy(db, n):
     copy = f'{path}.pre-{__version__}'
     if os.path.exists(copy):
         return copy
+    _drop_old_copies(path)                              # all but the newest, so there's more room for this one
     need = sum(os.path.getsize(p) for p in (path, path + '-wal') if os.path.exists(p))
     free = shutil.disk_usage(os.path.dirname(os.path.abspath(path))).free
     if free < need + 200 * 2**20:
@@ -2331,9 +2372,10 @@ def _migrate(db):
         from version import __version__
         raise SchemaTooNew(f'This database has been opened by a newer Headwind (it has had step {have} of its changes; Headwind {__version__} '
                            f'knows {LATEST}). Run the newer version, or restore a backup made before it.')
+    copy = None
     new = not db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone()     # nothing in it to keep a copy of
     if not new and any(keep_copy for _, keep_copy in STEPS[have:LATEST]):
-        _keep_copy(db, have + 1)
+        copy = _keep_copy(db, have + 1)
     for n in range(have + 1, LATEST + 1):
         step, _ = STEPS[n - 1]
         log.info('Database: step %d of %d, %s', n, LATEST, _first_sentence(step))
@@ -2344,6 +2386,9 @@ def _migrate(db):
         db.execute(f'PRAGMA user_version = {n}')
         db.commit()
     _every_start(db)
+    path = db.execute('PRAGMA database_list').fetchone()[2]
+    if path:
+        _drop_old_copies(path, copy)                    # last: an update that fails part-way has deleted no copy but the older ones
 
 
 def _mmss(secs):

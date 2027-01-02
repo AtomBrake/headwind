@@ -1,6 +1,7 @@
 """Numbered database steps (database.STEPS, PRAGMA user_version): every database reaches the latest step, once; a newer one is refused; a step
 that fails changes nothing. tests/fixtures holds two schemas, no rows: upstream's 0.5.3 database, and every table as a database at step 1 had
 it when the steps were numbered (regenerate it only by hand, never to make test_a_database_at_step_1_gets_what_a_new_one_has pass)."""
+import os
 import sqlite3
 from pathlib import Path
 
@@ -239,6 +240,54 @@ def test_steps_an_older_headwind_can_live_with_keep_no_copy(fresh, monkeypatch):
     monkeypatch.setattr(database, 'LATEST', database.LATEST + 1)
     _migrate(fresh)
     assert not list(Path(fresh).parent.glob('*.pre-*'))
+
+
+def _copy(fresh, version, step, when):
+    path = Path(f'{fresh}.pre-{version}')
+    conn = sqlite3.connect(path)
+    conn.execute('CREATE TABLE Old (x)')
+    conn.execute(f'PRAGMA user_version = {step}')
+    conn.commit()
+    conn.close()
+    os.utime(path, (when, when))
+    return path
+
+
+def test_only_the_newest_copy_from_before_an_update_stays(fresh):
+    first = _copy(fresh, '0.7.0', 0, 3000)                  # the time isn't the age: a secret in it was encrypted later
+    beta = _copy(fresh, '0.7.47-beta', 30, 1000)
+    newest = _copy(fresh, '1.0.0-beta.2', 48, 2000)
+    others = [Path(f'{fresh}.pre-restore'), Path(f'{fresh}.pre-0.7.0.mine'), Path(f'{fresh}.pre-0.6.0'), Path(f'{fresh}x.pre-0.7.0')]
+    for p in others:
+        p.write_text('not one of the copies', encoding='utf-8')
+    link = Path(f'{fresh}.pre-0.5.0')
+    link.symlink_to(newest)
+    _migrate(fresh)
+    assert newest.exists() and not first.exists() and not beta.exists()
+    assert all(p.exists() for p in others) and link.is_symlink()
+    _migrate(fresh)
+    assert newest.exists()
+
+
+def test_a_new_copy_takes_the_place_of_the_others(fresh, monkeypatch):
+    from version import __version__
+    older, later = _copy(fresh, '0.7.47-beta', 30, 1000), _copy(fresh, '9.0.0', database.LATEST + 5, 2000)      # from before a return to an older Headwind
+    fails = []
+
+    def one_way(db):
+        if fails:
+            raise RuntimeError('stopped')
+        db.execute('CREATE TABLE OneWay (x)')
+    monkeypatch.setattr(database, 'STEPS', database.STEPS + ((one_way, True),))
+    monkeypatch.setattr(database, 'LATEST', database.LATEST + 1)
+    fails.append(1)
+    with pytest.raises(RuntimeError, match='stopped'):
+        _migrate(fresh)
+    new = Path(f'{fresh}.pre-{__version__}')
+    assert new.exists() and later.exists() and not older.exists()       # the update didn't finish
+    fails.clear()
+    _migrate(fresh)
+    assert new.exists() and not later.exists()
 
 
 def test_the_command_migrates_and_refuses_a_newer_database(tmp_path, monkeypatch):

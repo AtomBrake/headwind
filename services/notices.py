@@ -19,6 +19,7 @@ dashboard goes on listing it. A source with a rule of its own (the update, by ve
 for the phone apps, which get the same list from for_phone()."""
 import json
 import logging
+import math
 import sqlite3
 from collections import namedtuple
 from datetime import datetime, timedelta, timezone
@@ -97,6 +98,20 @@ def _garmin_sync(facts):
                       hint='Garmin does not accept the saved sign-in now. After you sign in, Headwind gets the missing data.')
     return notice(f"Garmin sync has failed {s['fails']} times in a row.", url_for('tasks.index'), 'See why',
                   hint='Headwind tries again every half hour. Settings → Status and logs shows the cause.')
+
+
+@source('terrain_room', BROKEN, sql={'terrainSource': 'SELECT terrainSource FROM Settings WHERE id=1'})
+def _terrain_room(facts):
+    """No room on the disk for one more terrain square (services/dem_tiles.check_room), said before a download is refused for it: only while the
+    climb checks' source is this server, as nothing else downloads them. Asks the disk, and not the database."""
+    from services import dem_tiles, demo
+    if facts['terrainSource'] != 'glo30' or demo.enabled():
+        return None
+    short, free, spare = dem_tiles.room_short()
+    if short:
+        return notice('The disk of the server is too full for more terrain.', settings_pages.path('maps'), 'See details',
+                      hint=f'Headwind cannot calculate or check climbs in new areas. {free / 2**30:.1f} GB is free, and Headwind always keeps {spare / 2**30:.1f} GB '
+                           f'for the database. Make at least {math.ceil(short / 2**20)} MB more free.')
 
 
 def _checks_sql():

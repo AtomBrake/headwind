@@ -8,6 +8,7 @@
 - **After this update, sign in again one time in each browser.** The phone apps stay connected. Make a backup before the update.
 - **To pair a new phone, you now allow it on the Phones page.** This needs the new phone apps.
 - **Security: many improvements** after a check of Headwind against the OWASP ASVS standard. Please update soon if your Headwind is on the internet.
+- **Headwind now deletes its old copies of the database** (`bike.db.pre-<version>`), except the newest. To keep an older one, move it to a different folder before the update.
 - **New: the Watch records its altimeter beside the altitude from GPS,** and the page of the activity compares them. **Update the server before the apps.**
 
 ### Added
@@ -48,6 +49,8 @@
   - It is automatic if **Check climbs against the map** is on in Settings. If not, press **Calculate the climb** on the page of the route or in the planner. This also works for your saved routes.
   - The heights come from the source that you selected for the climb checks. If the terrain is already on your server, Headwind uses it and sends nothing. Open-Meteo gets no points in your privacy zones.
   - The GPX export and **Send to Garmin** now also use **On this server** if you selected it. Before, they asked Open-Meteo if a square was missing.
+  - If Headwind cannot get the heights, the page tells you why. For example, it tells you how much disk space you must make free.
+- **A warning before the disk is too full for terrain.** If you selected **On this server** as the source for the climb checks, and there is no room for one more square, the notices bar tells you. It also tells you how much space you must make free. The phone apps show it in their notices too.
 
 ### Security
 - **The server now ends a sign-in** when you sign out, 30 days after the last use, and 90 days after the sign-in.
@@ -86,6 +89,7 @@
 - **`docker-compose.yml` has the option `no-new-privileges`.** Your own file does not change. You can add the two lines to it.
 
 ### Changed
+- **Only the newest copy from before an update stays on the disk.** Before some updates, Headwind makes a copy of the full database (`bike.db.pre-<version>`), and it never deleted them. Now it deletes the older copies at the first start after this update, and after each later update. It does not delete `bike.db.pre-restore`.
 - **Home Assistant keeps no long-term statistics for a new challenge.** The sensors of a challenge go when it ends, thus the statistics only gave errors. You still have the usual history of Home Assistant for them, and the result stays in Headwind. Goals keep their statistics.
 - **The heatmap opens on your usual area.** This is the area with the most activities, for all sports. Before, it showed all the tracks, so one activity far away made the others very small.
   - **Show all tracks** is a new button that shows them all. Select it again to go back to the usual area.

@@ -23,7 +23,11 @@ STEP_M = elevation.SAMPLE_M
 MAX_SAMPLES = 3000              # for one route: a longer one is looked up at longer steps. 30 requests to Open-Meteo
 NO_DATA = 'There is no height data for this route'
 IN_ZONES = 'The part of the route without heights is in your privacy zones'
-FAILED = 'Headwind could not get the heights of the ground. Try again later'
+FAILED = 'Headwind could not get the heights of the ground. The log has the cause'
+NO_AMAZON = ('Headwind could not download the terrain from Amazon. Make sure that the server can connect to '
+             f'{dem_tiles.HOST.split("//")[1]}, and try again in {dem_tiles.RETRY_S // 60} minutes')
+NO_FILE = 'Headwind could not save or read the terrain on this server. The log has the cause'
+NO_METEO = 'Open-Meteo did not send the heights. Try again later'
 
 
 def lacks(row):
@@ -161,6 +165,19 @@ def state(db, row):
     return {'state': now, 'error': last['error'] if now == 'failed' else None, 'sends': sends}
 
 
+def _why(e):
+    """What the page says about a failed lookup. Not the error's own text, which can have addresses and paths: that is for the log. The one for a
+    disk that is too full has only sizes."""
+    if str(e) in (NO_DATA, IN_ZONES):
+        return str(e)
+    cause = e.__cause__
+    if isinstance(cause, dem_tiles.NoRoom):
+        return str(cause)
+    if isinstance(cause, dem_tiles.TileError):
+        return NO_AMAZON if isinstance(cause, dem_tiles.NoReply) else NO_FILE
+    return NO_METEO if isinstance(cause, elevation.requests.RequestException) else FAILED
+
+
 @jobs.handler(JOB)
 def _job(job):
     from database import get_db
@@ -173,7 +190,7 @@ def _job(job):
             raise RuntimeError(str(e)) from e
         except elevation.ElevationLookupError as e:
             log.warning('Heights of route %s: %s', rid, e)
-            failed = str(e) if str(e) in (NO_DATA, IN_ZONES) else FAILED
+            failed = _why(e)
     if failed:
         raise RuntimeError(failed)
 
