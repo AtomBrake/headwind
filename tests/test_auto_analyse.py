@@ -229,7 +229,9 @@ def test_the_setting_needs_a_provider(app, monkeypatch):
     c = _client(app)
     c.post('/ai/auto-analyse', data={'auto': '1'})
     assert _setting(app) == 0
-    assert 'API key in Settings to analyse new activities automatically' in c.get('/ai').get_data(as_text=True)
+    page = c.get('/ai').get_data(as_text=True)
+    assert 'Set up an AI provider in Settings → AI to analyse new activities automatically.' in page
+    assert '<a href="/settings/ai">Open the AI settings</a>' in page
     monkeypatch.setattr('services.ai.get_chat', lambda: FakeChat())
     c.post('/ai/auto-analyse', data={'auto': '1', 'every': '1'})
     assert _setting(app) == 1

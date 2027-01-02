@@ -103,6 +103,8 @@
 - **The heatmap no longer stays on the Ordnance Survey map for a place that this map cannot show.** It then changes to the grey map. Your selection stays for the other maps.
 - **A map no longer covers an open menu.** On the page of a segment, the map hid the last items of the **⋯** menu, such as **Delete**. The correction applies to all the pages with a map.
 - **No more "Off route" for a full ride on a loop.** If you came to the end of a loop before its start, the app thought that you were almost at the finish. It then said "Off route" for the rest of the activity. Headwind now starts at the start of the loop, and it finds you again after a wrong match. This is for all sports, on the iPhone, the Watch and Android, and on the live link. **Update the server and the apps.**
+- **Headwind no longer asks for an OpenAI key when no AI is set up.** You can also use Claude or a local Ollama, but the message named only OpenAI. It now tells you to set up an AI provider in **Settings → AI**. If you selected Claude, it asks for a Claude API key.
+  - The **AI Coach** and **Make a plan** pages also have a link to these settings. The iPhone and Android apps show the same text.
 
 ## [1.0.0-beta.6] - 2026-12-27
 
