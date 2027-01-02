@@ -35,8 +35,7 @@ final class LinkedChartsUITests: XCTestCase {
         let y = readings.element(boundBy: 0).frame.midY
         app.swipeUp()                                           // starts on a chart or near one
         XCTAssertNotEqual(readings.element(boundBy: 0).frame.midY, y, "The page did not scroll")
-        for _ in 0..<5 { app.swipeDown() }
-        XCTAssertTrue(app.descendants(matching: .any)["chart-point"].firstMatch.waitForExistence(timeout: 5), "No point on the map")
+        backToTheMap(in: app)
         snapshot(app, "3-map")
     }
 
@@ -51,9 +50,18 @@ final class LinkedChartsUITests: XCTestCase {
         drag(chart, to: 0.5)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'at '")).firstMatch.exists, "The charts do not show the moment")
         snapshot(app, "4-comparison-charts")
-        for _ in 0..<4 { app.swipeDown() }
-        XCTAssertTrue(app.descendants(matching: .any)["chart-point"].firstMatch.waitForExistence(timeout: 5), "No point on the map")
+        backToTheMap(in: app)
         snapshot(app, "5-comparison-map")
+    }
+
+    /// Scroll up to the point on the map. At the edge of the screen, because a swipe on the map moves the map.
+    private func backToTheMap(in app: XCUIApplication) {
+        let point = app.descendants(matching: .any)["chart-point"].firstMatch
+        for _ in 0..<12 where !(point.exists && point.frame.minY > app.frame.height * 0.12) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.3))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.8)))
+        }
+        XCTAssertTrue(point.exists && app.frame.contains(point.frame), "No point on the map")
     }
 
     /// The chart of a reading. Swift Charts gives two elements with the identifier for each chart, so a chart has no fixed index.
