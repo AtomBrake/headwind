@@ -1,6 +1,9 @@
 var PAGE = JSON.parse(document.getElementById('heatmapData').textContent);
 var map = L.map('heatMap', { zoomControl: true });
 
+// On a narrow screen the filters are above the map and take their height from it (templates/heatmap.html), and Leaflet sees only the window change
+new ResizeObserver(function () { map.invalidateSize({ animate: false }); }).observe(map.getContainer());
+
 var layerGroup = L.layerGroup();
 // Zwift worlds' maps sit above the base map and below the tracks
 map.createPane('zwift').style.zIndex = 350;
@@ -98,8 +101,9 @@ var showsAll = false;
 
 function goTo(all) {
   showsAll = all;
-  mapTypes.fit(all ? allBounds : areaBounds, FIT);
   document.getElementById('viewBtn').textContent = all ? 'Show usual area' : 'Show all tracks';
+  map.invalidateSize({ animate: false });            // longer words can add a row to the filters
+  mapTypes.fit(all ? allBounds : areaBounds, FIT);
 }
 function switchView() { goTo(!showsAll); }
 
@@ -141,7 +145,6 @@ function loadRange(from, to) {
       allBounds  = all.isValid() ? all : null;
       areaBounds = d.area;
       document.getElementById('viewBtn').style.display = allBounds && areaBounds ? '' : 'none';
-      if (fitNext) { firstView(worlds); fitNext = false; }
       showKey(d);
 
       currentCount = d.count;
@@ -152,6 +155,11 @@ function loadRange(from, to) {
       document.getElementById('tracksLeftText').textContent =
         'Headwind still examines ' + d.left.toLocaleString() + ' more activit' + (d.left === 1 ? 'y' : 'ies') + ' for a track.';
       document.getElementById('tracksLeft').style.display = d.left ? '' : 'none';
+      if (fitNext) {                   // after all that changes the height of the filters, and so of the map on a narrow screen
+        map.invalidateSize({ animate: false });
+        firstView(worlds);
+        fitNext = false;
+      }
     })
     .catch(function() {
       if (thisLoad !== loadNumber) return;
@@ -266,10 +274,11 @@ function emphasise(i) {
   });
 }
 
-// The filter panel floats over the map (above its popups): pan a popup clear of it, below it on a phone, where it spans the map, and
-// to its left on a wider screen
+// The filter panel floats over the map (above its popups), except on a narrow screen, where it is above the map: pan a popup clear of it,
+// below it where it takes most of the width, and to its left on a wider screen
 function clearOfPanel() {
   var o = document.getElementById('mapOverlay').getBoundingClientRect(), m = map.getContainer().getBoundingClientRect();
+  if (o.bottom <= m.top) return { autoPanPadding: [20, 20] };
   if (o.width > m.width / 2) return { autoPanPaddingTopLeft: [20, o.bottom - m.top + 10], autoPanPaddingBottomRight: [20, 20] };
   return { autoPanPaddingTopLeft: [20, 20], autoPanPaddingBottomRight: [m.right - o.left + 10, 20] };
 }
@@ -280,11 +289,12 @@ map.on('click', function (e) {
   var tol = (pointer ? pointer !== 'mouse' : matchMedia('(pointer: coarse)').matches) ? 14 : 6;     // a finger is less exact than a mouse
   var hits = tracksNear(e.latlng, tol);
   if (!hits.length) return;
-  L.popup(L.extend({ className: 'map-pick', maxWidth: 320, minWidth: 220, maxHeight: 300 }, clearOfPanel()))
+  L.popup(L.extend({ className: 'map-pick', maxWidth: 320, minWidth: 220, maxHeight: Math.min(300, map.getSize().y - 100) }, clearOfPanel()))
    .setLatLng(e.latlng).setContent(pickList(hits)).openOn(map);
+  map.getContainer().classList.add('picking');
   highlight(hits);                     // after openOn, which closes the last popup and with it the last highlight
 });
-map.on('popupclose', function () { pickGroup.clearLayers(); picked = []; });
+map.on('popupclose', function () { map.getContainer().classList.remove('picking'); pickGroup.clearLayers(); picked = []; });
 
 // A mouse over a track turns into a hand, as over a link, so it's plain the line can be clicked. Checked once a frame at most, and not
 // while the map is being dragged (the grabbing hand stays) or over the popup.
