@@ -95,9 +95,13 @@ Headwind also sends a message when you reach a goal, when a friend goes ahead of
 
 **Units.** Headwind always publishes distances, climbs and speeds in mi, ft and mph, so that their ids and history never change. Each sensor tells Home Assistant if it is a distance or a speed. To see a sensor in km, m or km/h, select the unit in the settings of the entity in Home Assistant.
 
-**History.** Each number sensor has a unit (counts also: rides, activities, badges, steps) or is marked as a measurement. Thus Home Assistant shows its history as a line graph and keeps long-term statistics for it. Text sensors, such as the name of the last activity, stay as text. If Headwind does not have a value, the sensor shows as unknown.
+**History.** Each number sensor has a unit (counts also: rides, activities, badges, steps) or is marked as a measurement. Thus Home Assistant shows its history as a line graph and keeps long-term statistics for it. The sensors of challenges are different, as described below. Text sensors, such as the name of the last activity, stay as text. If Headwind does not have a value, the sensor shows as unknown.
 
-**Old statistics.** When Headwind removes the entity of a goal or a challenge, Home Assistant keeps its long-term statistics. It then shows an error for each one in **Developer tools → Statistics**. Headwind can delete these statistics: open **Settings → Home Assistant → Old statistics**.
+**Challenges have no long-term statistics.** A challenge ends, and Headwind then removes its entities. Home Assistant would keep the statistics, and show an error for each one. Thus Home Assistant keeps only its usual history for them, which is 10 days if you did not change it. It shows your place as a bar of values, and not as a line graph. The Challenges page in Headwind keeps the result.
+
+A challenge that an older version of Headwind already sent to Home Assistant keeps its statistics until it ends. Then delete them as below.
+
+**Old statistics.** When Headwind removes the entity of a goal, or of a challenge from an older version, Home Assistant keeps its long-term statistics. It then shows an error for each one in **Developer tools → Statistics**. Headwind can delete these statistics: open **Settings → Home Assistant → Old statistics**.
 
 - **Find old statistics** lists the statistics of old goals and challenges that have no entity in Home Assistant. Clear the ones that you want to keep, then select **Delete the selected statistics**. You cannot undo this.
 - **Delete them automatically when a goal or a challenge goes** is off at first. It deletes the statistics some minutes after you delete a goal or leave a challenge, or after a challenge ends. It does not delete statistics from before you installed this version. Use the list for these.

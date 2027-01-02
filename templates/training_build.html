@@ -5,7 +5,7 @@
 {% block parent %}<a href="{{ url_for('training.index') }}">Training</a>{% endblock %}
 {% block content %}
 {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
-{% if no_ai %}<div class="flash flash-warning">{{ no_ai }} You can always <a href="{{ url_for('training.new_workout') }}">add workouts</a> by hand.</div>{% endif %}
+{% if no_ai %}<div class="flash flash-warning">{{ no_ai }} You can always <a href="{{ url_for('training.new_workout') }}">add workouts</a> by hand. <a href="{{ url_for('settings.page', slug='ai') }}">Open the AI settings</a></div>{% endif %}
 {% if job %}{{ plan_job(job) }}{% else %}
 <form class="card mb-4" method="POST" enctype="multipart/form-data" data-busy="Reading…">
   <div class="form-group">

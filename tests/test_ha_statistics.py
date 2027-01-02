@@ -144,20 +144,61 @@ def test_deleted_by_itself_only_when_switched_on(client, ha, monkeypatch):      
     assert _noted(client) == {}
 
 
-def test_an_ended_challenge_counts_as_gone(client, ha, monkeypatch):            # noqa: F811
-    mqtt, _ = _mqtt(monkeypatch)
+def _challenge(client, ends):       # noqa: F811
     today = date.today()
     client.post('/challenges', data={'metric': 'time', 'sport': 'all', 'name': 'Club miles', 'startDate': (today - timedelta(days=9)).isoformat(),
-                                     'endDate': (today + timedelta(days=9)).isoformat()})
+                                     'endDate': (today + timedelta(days=ends)).isoformat()})
     with client.application.app_context():
-        mqtt.push_update()
+        return database.get_db().execute('SELECT id FROM Challenge').fetchone()[0]
+
+
+def _push(client, mqtt, sent, ends=None, force=False):      # noqa: F811
+    """{uid: its discovery config, or None when taken down} of what a push sends, after the challenge's end is moved to `ends` days from now."""
+    sent.clear()
+    with client.application.app_context():
         d = database.get_db()
-        cid = d.execute('SELECT id FROM Challenge').fetchone()[0]
-        ha.entities = {f'bike_tracker_challenge_{cid}_{k}': f'sensor.headwind_club_miles_{k}' for k in ('place', 'total', 'leader')}
-        d.execute('UPDATE Challenge SET endDate=?', [(today - timedelta(days=1)).isoformat()])
-        d.commit()
+        if ends is not None:
+            d.execute('UPDATE Challenge SET endDate=?', [(date.today() + timedelta(days=ends)).isoformat()])
+            d.commit()
+        if force:
+            mqtt._last_state.clear()                        # as after a restart
         mqtt.push_update()
+    p = 'homeassistant/sensor/bike_tracker_'
+    return {m['topic'][len(p):-len('/config')]: json.loads(m['payload'] or 'null') for m in sent
+            if m['topic'].startswith(p + 'challenge_') and m['topic'].endswith('/config')}
+
+
+def test_a_challenge_leaves_no_statistics(client, ha, monkeypatch):             # noqa: F811
+    """Home Assistant records long-term statistics only for a sensor with a state_class: without one, nothing is left when the challenge ends."""
+    mqtt, sent = _mqtt(monkeypatch)
+    cid = _challenge(client, 9)
+    for force in (False, True):                             # published, and published again after a restart
+        got = _push(client, mqtt, sent, force=force)
+        assert set(got) == {f'challenge_{cid}_{k}' for k in ('place', 'total', 'leader')}
+        assert not any('state_class' in c for c in got.values())
+    assert got[f'challenge_{cid}_total']['unit_of_measurement'] == 'h'
+    ha.entities = {f'bike_tracker_challenge_{cid}_{k}': f'sensor.headwind_club_miles_{k}' for k in ('place', 'total', 'leader')}
+    assert set(_push(client, mqtt, sent, ends=-1).values()) == {None}
+    assert _noted(client) == {} and ha.asked == []          # nothing to delete
+
+
+def test_a_challenge_from_before_keeps_its_statistics_until_it_ends(client, ha, monkeypatch):       # noqa: F811
+    """One that an older Headwind published with a state_class: Home Assistant would show an error if that went while it has statistics."""
+    mqtt, sent = _mqtt(monkeypatch)
+    cid = _challenge(client, 9)
+    place, total, leader = (f'challenge_{cid}_{k}' for k in ('place', 'total', 'leader'))
+    with client.application.app_context():
+        d = database.get_db()
+        for uid in (place, total, leader):
+            goal_news.note(d, 'ha', uid, 1)
+        d.commit()
+    got = _push(client, mqtt, sent)
+    assert got[place]['state_class'] == got[total]['state_class'] == 'measurement' and 'state_class' not in got[leader]
+    ha.entities = {f'bike_tracker_challenge_{cid}_{k}': f'sensor.headwind_club_miles_{k}' for k in ('place', 'total', 'leader')}
+    _push(client, mqtt, sent, ends=-1)
     assert set(_noted(client)) == {'sensor.headwind_club_miles_place', 'sensor.headwind_club_miles_total'}      # the leader is text
+    got = _push(client, mqtt, sent, ends=5)                 # its end was moved: the same entity again, with its statistics still there
+    assert got[total]['state_class'] == 'measurement' and _noted(client) == {}
 
 
 def test_a_feature_turned_off_deletes_nothing(client, ha, monkeypatch):         # noqa: F811

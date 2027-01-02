@@ -442,7 +442,10 @@ def test_another_athletes_workout_is_not_there(client, db):
 def test_the_builder_needs_an_ai_and_an_exact_form(client, db):
     c = client
     good = {'goal': 'Ride 100 miles in June', 'sports': 'Ride', 'days': ['0', '2'], 'hours': '5', 'weeks': '8'}
-    assert 'API key' in c.post('/training/plan', data=good).get_data(as_text=True)
+    text = 'Set up an AI provider in Settings → AI to get a training plan.'
+    assert text in c.post('/training/plan', data=good).get_data(as_text=True)
+    page = c.get('/training/plan').get_data(as_text=True)
+    assert text in page and '<a href="/settings/ai">Open the AI settings</a>' in page
     for change in ({'goal': 'x'}, {'sports': 'Nonsense'}, {'days': []}, {'hours': 'nan'}, {'weeks': '99'}):
         assert c.post('/training/plan', data={**good, **change}).status_code == 400, change
     assert jobs.last(db, training_plan.JOB) is None

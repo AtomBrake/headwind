@@ -283,7 +283,28 @@ def test_settings_keep_the_claude_key_and_errors_name_claude(app):
         assert (chat.provider, chat.model) == ('claude', 'claude-sonnet-5-5')
         database.get_db().execute("UPDATE Settings SET claudeKey=NULL WHERE id=1")
         assert ai.get_chat() is None
-        assert 'Claude API key' in ai.missing_key_message()
+        assert ai.missing_key_message() == 'Add a Claude API key in Settings → AI to use AI features.'
+
+
+@pytest.mark.parametrize('provider, text', [
+    (None, 'Set up an AI provider in Settings → AI to get a training plan.'),
+    ('openai', 'Set up an AI provider in Settings → AI to get a training plan.'),      # the form starts with OpenAI, so it is not a choice
+    ('claude', 'Add a Claude API key in Settings → AI to get a training plan.'),
+])
+def test_without_a_key_only_claude_is_named(app, provider, text):
+    with app.app_context():
+        db = database.get_db()
+        db.execute('INSERT OR IGNORE INTO Settings (id) VALUES (1)')
+        db.execute('UPDATE Settings SET aiProvider=?, openaiKey=NULL, claudeKey=NULL WHERE id=1', [provider])
+        db.commit()
+        assert ai.get_chat() is None
+        assert ai.missing_key_message('to get a training plan') == text
+
+
+def test_a_server_without_settings_names_no_provider(app):
+    with app.app_context():
+        database.get_db().execute('DELETE FROM Settings')
+        assert ai.missing_key_message() == 'Set up an AI provider in Settings → AI to use AI features.'
 
 
 def test_test_ai_button_uses_the_typed_claude_settings(app, post):
