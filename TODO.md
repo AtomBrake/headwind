@@ -47,12 +47,6 @@ The sequence is: the dev branch and the channels, the new name, then the first s
 
 ### Housekeeping
 
-- [ ] **Do not ask for an OpenAI key when no AI is set up** (Tom, 2026-12-27). Headwind also supports Claude and a local Ollama, but the message names only OpenAI. For example, the **AI Coach** page shows "Add an OpenAI API key in Settings to analyse new activities automatically."
-  - **The cause:** `missing_key_message` in `services/ai.py` writes all of these messages. If `aiProvider` in Settings is empty, the function uses OpenAI. The form in **Settings → AI** also starts with OpenAI selected. Thus a saved `openai` with no key does not show that the athlete selected OpenAI.
-  - **Where it shows:** the AI Coach page (`routes/ai_page.py`), the training plans (`routes/training.py`, `services/training_plan.py`), the analysis of an activity (`generate_analysis` in `services/ai.py`), and meals and screenshots (`services/food_vision.py`). The two apps show the same text when `/api/v1` returns it as an error.
-  - [ ] **Change the text** in `missing_key_message`, so that it names no provider unless the athlete selected Claude. For example: "Set up an AI provider in Settings → AI to get a training plan." The iPhone and Android apps already say "no AI provider" for meals. If possible, make **Settings → AI** a link on the web pages.
-  - [ ] **Change the tests** that look for "API key in Settings": `tests/test_auto_analyse.py` and `tests/test_food_logging_api.py`. Add a test for a server with no provider, and for OpenAI and Claude with no key.
-
 - [ ] **Run this repo as a project of its own, split from upstream.** Decided 2026-11-23. Upstream (lordmaa/headwind) closed the PRs of this repo unmerged, and force-pushed its own rewrite (0.8–0.9). Thus the two have no shared history, and this one goes its own way (multi-sport, the iPhone and Watch app, imports). The new name comes before the public release (**Rename the project before going public** below Public release).
 
   This is already done:
@@ -102,8 +96,6 @@ The sequence is: the dev branch and the channels, the new name, then the first s
 ## P2, soon
 
 ### Activities and stats
-
-- [ ] **Make sure on the live server that the Heatmap opens on the tracks** (Tom, 2027-01-01). For Tom, it opened in the Middle East with no tracks in view. The probable cause was the **OS Outdoor (GB)** map. The heatmap now opens on the area with the most activities (`services/usual_area.py`, CHANGELOG, Unreleased). If it does not, look for activities with an incorrect position, and for a virtual activity that has a different sport (`virtual_sql` in `services/sports.py`).
 
 - [ ] **Show the same point on all the charts of an activity in the iPhone and Android apps** (asked 2026-12-26). The web has this (`static/js/chart_link.js`). In the apps, the charts of an activity do not react to touch: `SeriesChart` in `ios/Headwind/Activities/ActivityDetailView.swift`, and `ActivitySeriesChart` in `ActivityDetailScreen.kt` in `android/`.
   - [ ] When you drag on a chart, show the values at that point on all the charts, and a dot on the map. The page must still scroll.
@@ -155,10 +147,6 @@ The sequence is: the dev branch and the channels, the new name, then the first s
   - [ ] The `time` stream keeps full seconds (`aligned_streams` in `services/parser.py`). The distance and the moving time use the exact times. Change the stream only if a chart or a segment needs it.
 
 - [ ] **Send log to iPhone, on a real Watch.** On the simulators, the Watch showed that the phone had the file, but the phone app never got it. The same occurred with a recording. Thus no person saw the log arrive in **Settings → Export logs** yet.
-
-- [ ] **Show the time of day on the Watch during a recording** (Tom, 2027-01-01). No page of the recording draws the time of day (`MetricsPage`, `MapPage` and `WorkoutStepPage` in `ios/HeadwindWatch/`). The large figure of `MetricsPage` is the elapsed time. The app relies on the clock that watchOS puts at the top right, and Tom does not see it.
-  - [ ] Find out on a real Watch on which pages the clock of watchOS is missing, also with the screen locked and with the wrist down. `RecordingView` is not in a `NavigationStack`, and the start screen is. See if that is the cause.
-  - [ ] Show the time of day on each page, for all sports, in the 12-hour or 24-hour format of the Watch. Make sure that it does not cover the route status at the top of the map, and that the figures still fit on the smallest Watch.
 
 - [ ] **Test on devices.** Try each new screen on an iPhone, an iPhone Duo, a Watch and an Ultra (the Action button). Then try real Bluetooth sensors, which no simulator has:
   - the pairing, and a new connection when a sensor disconnects during a ride

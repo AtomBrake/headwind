@@ -107,7 +107,7 @@
     </p>
     {% set auto_on = settings and settings.aiAutoAnalyse %}
     {% if missing_key %}
-    <p style="font-size:0.875rem; margin-bottom:1rem; color:var(--warning);">{{ missing_key }}{% if auto_on %} Until then, Headwind does not analyse new activities.{% endif %}</p>
+    <p style="font-size:0.875rem; margin-bottom:1rem; color:var(--warning);">{{ missing_key }}{% if auto_on %} Until then, Headwind does not analyse new activities.{% endif %} <a href="{{ url_for('settings.page', slug='ai') }}">Open the AI settings</a></p>
     {% endif %}
     {% set locked = not ai_ready and not auto_on %}
     <label class="check" style="margin:0 0 0.75rem;">

@@ -124,7 +124,7 @@ def test_the_phone_gets_an_estimate_with_its_token_and_knows_when_there_is_no_ai
     ask = lambda: phone.post('/nutrition/api/estimate-meal', headers=phone.H, data={'hint': 'a pint of squash'})
     assert ping()['ai'] is False and ping()['api'] >= 22
     r = ask()
-    assert r.status_code == 400 and 'API key in Settings to estimate meals' in r.get_json()['error']
+    assert r.status_code == 400 and r.get_json()['error'] == 'Set up an AI provider in Settings → AI to estimate meals.'
     monkeypatch.setattr(ai, 'get_chat', lambda: lambda *a, **k: '')
     assert ping()['ai'] is True
     from services import food_vision
