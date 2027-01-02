@@ -118,6 +118,8 @@ data class FoodCall(
     val photos: List<ByteArray>? = null,
     /** Longer than usual for a reply that takes a while. */
     val timeoutS: Long? = null,
+    /** The diary's server: the request goes to no other, also if the phone was paired with one meanwhile. */
+    val server: String? = null,
 )
 
 /** One row of the diary on screen. */
@@ -148,8 +150,10 @@ class FoodDiary(
     private val zone: () -> ZoneId = ZoneId::systemDefault,
     private val canSend: () -> Boolean = { true },
     private val canPickDay: () -> Boolean = { true },
-    val transport: suspend (FoodCall) -> ByteArray,
+    transport: suspend (FoodCall) -> ByteArray,
 ) {
+    val transport: suspend (FoodCall) -> ByteArray = { transport(it.copy(server = server)) }
+
     private class Loaded(val diary: Today, val at: Instant)
     private data class Picked(val day: String, val on: String)
 
@@ -200,7 +204,7 @@ class FoodDiary(
 
     /** The paired server, or null when unpaired. What was kept from another one is thrown away, but its unsent changes wait for it. */
     fun use(server: String?) {
-        if (server != null && server == this.server) return
+        if (isSameServer(server, this.server)) return
         if (server == null || this.server != null) mealDraft.clear()          // not when the app opens: it's kept for then
         this.server = server
         loaded = null
@@ -209,7 +213,7 @@ class FoodDiary(
         making.clear()
         error = null
         offline = false
-        val saved = server?.let { readSaved(TODAY) }?.takeIf { it.server == server }
+        val saved = server?.let { readSaved(TODAY) }?.takeIf { isSameServer(it.server, server) }
         if (saved == null) savedFolder.deleteRecursively()
         else loaded = runCatching { Loaded(decode(saved.data.encodeToByteArray()), Instant.ofEpochMilli(saved.at)) }.getOrNull()
         if (server != null) scope.launch { refresh() }
@@ -217,14 +221,14 @@ class FoodDiary(
 
     /** The server answers at a new address: its waiting changes follow it there. */
     fun serverMoved(old: String, new: String) {
-        ops = ops.map { if (it.server == old) it.copy(server = new) else it }
-        if (server == old) server = new
+        ops = ops.map { if (isSameServer(it.server, old)) it.copy(server = new) else it }
+        if (isSameServer(server, old)) server = new
         keep()
     }
 
-    fun waitingCount(server: String): Int = ops.count { !it.done && it.server == server }
+    fun waitingCount(server: String): Int = ops.count { !it.done && isSameServer(it.server, server) }
     val waitingCount: Int get() = server?.let(::waitingCount) ?: 0
-    private val mine: List<FoodOp> get() = ops.filter { it.server == server }
+    private val mine: List<FoodOp> get() = ops.filter { isSameServer(it.server, server) }
 
     /** The phone has a connection again. */
     fun connected() {
@@ -271,7 +275,7 @@ class FoodDiary(
     /** The copy of a day kept on the phone from before. */
     private fun bringBack(day: String) {
         if (reply(day) != null) return
-        val saved = readSaved(nameOf(day))?.takeIf { it.server == server } ?: return
+        val saved = readSaved(nameOf(day))?.takeIf { isSameServer(it.server, server) } ?: return
         others[day] = Loaded(runCatching { decode<Today>(saved.data.encodeToByteArray()) }.getOrNull() ?: return, Instant.ofEpochMilli(saved.at))
     }
 
@@ -614,7 +618,7 @@ class FoodDiary(
         offline = failed?.isNetwork == true
         // What's still waiting may be about an entry that's let go of here.
         ops = ops.map { op -> op.target?.takeIf { !op.done }?.let { op.retargeted(settled(it)) } ?: op }
-            .filterNot { it.done && it.server == server && it.date in settledDays }
+            .filterNot { it.done && isSameServer(it.server, server) && it.date in settledDays }
         keep()
     }
 
@@ -628,7 +632,7 @@ class FoodDiary(
 
     /** A list as it was last loaded, for the add screen to show at once and with no connection. */
     fun <T> saved(list: FoodList<T>): T? {
-        val reply = readSaved(list.name)?.takeIf { it.server == server } ?: return null
+        val reply = readSaved(list.name)?.takeIf { isSameServer(it.server, server) } ?: return null
         return runCatching { ApiClient.reply(reply.data.encodeToByteArray(), 200, list.type) }.getOrNull()
     }
 
@@ -811,9 +815,9 @@ class FoodDiary(
     }
 }
 
-/** The request can't have reached the server: there was no connection, or no one to connect to. */
+/** The request can't have reached the server: there was no connection, no one to connect to, or the phone is paired with another one. */
 private val AppError.neverArrived: Boolean
-    get() = (this as? AppError.Network)?.cause.let { it is UnknownHostException || it is ConnectException || it is NoRouteToHostException }
+    get() = this is AppError.NotPaired || (this as? AppError.Network)?.cause.let { it is UnknownHostException || it is ConnectException || it is NoRouteToHostException }
 
 /** The add screen's lists, and where each comes from. A list's first page is kept on the phone. */
 class FoodList<T> private constructor(val name: String, val call: FoodCall, internal val type: KSerializer<T>, val isKept: Boolean = true) {

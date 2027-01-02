@@ -87,6 +87,8 @@ struct FoodCall: Equatable, Sendable {
     var contentType = "application/json"
     /// Longer than usual for a reply that takes a while.
     var timeout: TimeInterval?
+    /// The diary's server: the request goes to no other, also if the phone was paired with one meanwhile.
+    var server: URL?
 }
 
 /// One row of the diary on screen.
@@ -128,7 +130,7 @@ final class FoodDiary {
     private var server: URL?
 
     private let directory: URL
-    let transport: Transport
+    private let carry: Transport
     private let canSend: @MainActor () -> Bool
     private let canPickDay: @MainActor () -> Bool
     private let now: () -> Date
@@ -144,7 +146,7 @@ final class FoodDiary {
 
     convenience init(session: Session) {
         self.init(transport: { call async throws(AppError) in
-            try await session.call { client async throws(AppError) in
+            try await session.call(on: call.server) { client async throws(AppError) in
                 try await client.data(call.path, method: call.method, query: call.query, body: call.body, contentType: call.contentType,
                                       timeout: call.timeout)
             }
@@ -167,13 +169,19 @@ final class FoodDiary {
             ?? FileManager.default.temporaryDirectory
         self.directory = directory ?? base.appending(path: "Food", directoryHint: .isDirectory)
         mealDraft = MealDraft(folder: self.directory.appending(path: "Draft", directoryHint: .isDirectory))
-        self.transport = transport
+        carry = transport
         self.canSend = canSend
         self.canPickDay = canPickDay
         self.now = now
         self.calendar = calendar
         try? FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true)
         if let data = try? Data(contentsOf: queueURL), let saved = try? JSONDecoder().decode([FoodOp].self, from: data) { ops = saved }
+    }
+
+    func transport(_ call: FoodCall) async throws(AppError) -> Data {
+        var call = call
+        call.server = server
+        return try await carry(call)
     }
 
     // MARK: - Which server
@@ -784,6 +792,7 @@ extension Today {
 private extension AppError {
     /// The request can't have reached the server: there was no connection, or no one to connect to.
     var neverArrived: Bool {
+        if case .notPaired = self { return true }           // or it's paired with another one now
         guard case .networkError(let error) = self, let code = (error as? URLError)?.code else { return false }
         return [.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff].contains(code)
     }

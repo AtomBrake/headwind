@@ -319,6 +319,27 @@ class FoodDiaryTest {
         assertEquals(listOf("Soup"), server.names)
     }
 
+    /** The pairing changes first, and the diary hears of it after: what it sends meanwhile names its own server, and waits. */
+    @Test fun anEntryNamesItsServerAndWaitsWhenThePhoneHasLeftIt() = runTest {
+        var paired = home
+        val asked = mutableSetOf<String?>()
+        val d = diary { call ->
+            asked += call.server
+            if (!isSameServer(call.server, paired)) throw AppError.NotPaired
+            server.answer(call)
+        }
+        d.use("https://Bike.example.com")
+        d.refresh()
+        paired = "https://other.example.com"
+        d.log(body("Soup"))
+        d.refresh()
+        assertTrue(server.names.isEmpty() && d.waitingCount(home) == 1)
+        assertEquals(setOf<String?>("https://Bike.example.com"), asked)
+        paired = home
+        d.refresh()
+        assertEquals(listOf("Soup"), server.names)
+    }
+
     @Test fun aServersNewAddressTakesItsEntriesAlong() = runTest {
         val d = opened()
         server.down = true

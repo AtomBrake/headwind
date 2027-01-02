@@ -48,9 +48,14 @@ enum PairLink {
 }
 
 extension URL {
-    /// Whether two server addresses are the same server, ignoring the case of the scheme and host (PairLink.make has already dropped any
-    /// trailing slash). A server reached by two addresses counts as two.
-    func isSameServer(as other: URL) -> Bool {
-        absoluteString.lowercased() == other.absoluteString.lowercased()
+    /// Whether two server addresses are the same server (PairLink.make has already dropped any trailing slash). The case of the scheme and host
+    /// makes no difference; the case of a path does, because a proxy can have two servers there. A server reached by two addresses counts as two.
+    func isSameServer(as other: URL) -> Bool { serverAddress == other.serverAddress }
+
+    private var serverAddress: String {
+        guard var parts = URLComponents(url: self, resolvingAgainstBaseURL: true) else { return absoluteString }
+        parts.scheme = parts.scheme?.lowercased()
+        parts.encodedHost = parts.encodedHost?.lowercased()
+        return parts.string ?? absoluteString
     }
 }

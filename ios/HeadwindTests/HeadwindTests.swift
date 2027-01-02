@@ -3,6 +3,14 @@ import Testing
 @testable import Headwind
 
 struct PairLinkTests {
+    @Test func theCaseOfAPathIsPartOfTheAddress() throws {
+        func same(_ a: String, _ b: String) throws -> Bool { try #require(URL(string: a)).isSameServer(as: #require(URL(string: b))) }
+        #expect(try same("https://example.com/Sam", "HTTPS://Example.com/Sam"))
+        #expect(try !same("https://example.com/Sam", "https://example.com/sam"))
+        #expect(try !same("https://example.com/Sam", "https://example.com"))
+        #expect(try !same("https://example.com", "http://example.com") && !same("https://example.com", "https://example.com:8443"))
+    }
+
     let token = "hw_TestOnlyNotARealToken0123456789abcdefghij"
 
     /// The message of the AppError `body` throws, or nil if it succeeds.

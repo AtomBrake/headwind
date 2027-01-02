@@ -78,10 +78,10 @@ final class VideoUploads {
     // MARK: - Adding
 
     /// Takes over a picked video's file (PickedVideo), or one that waited with its recording (RideStore), and sends it. `place`: where and when
-    /// it was taken, if that is known already.
-    func add(_ file: URL, to activity: String, id: UUID = UUID(), place: VideoPlace = VideoPlace()) throws(AppError) {
+    /// it was taken, if that is known already. `on`: the server that has the activity, when the phone can have been paired with another one since.
+    func add(_ file: URL, to activity: String, on server: URL? = nil, id: UUID = UUID(), place: VideoPlace = VideoPlace()) throws(AppError) {
         guard !videos.contains(where: { $0.id == id }) else { return }
-        guard let server = session.pairing?.server else { throw .notPaired }
+        guard let server = server ?? session.pairing?.server else { throw .notPaired }
         do {
             try FileManager.default.moveItem(at: file, to: original(id))
         } catch {

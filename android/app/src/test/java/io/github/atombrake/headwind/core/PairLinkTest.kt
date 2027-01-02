@@ -1,7 +1,9 @@
 package io.github.atombrake.headwind.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The same cases as PairLinkTests in ios/HeadwindTests/HeadwindTests.swift. */
@@ -25,6 +27,14 @@ class PairLinkTest {
         val p = PairLink.make("  https://bike.example.com//\n", " $token ")
         assertEquals("https://bike.example.com", p.server)
         assertEquals(token, p.token)
+    }
+
+    @Test fun theCaseOfAPathIsPartOfTheAddress() {
+        val here = Pairing("https://example.com/Sam", token)
+        assertTrue(here.isSameServer("HTTPS://Example.com/Sam"))
+        assertFalse(here.isSameServer("https://example.com/sam"))
+        assertFalse(here.isSameServer("https://example.com") || here.isSameServer("http://example.com/Sam") || here.isSameServer("https://example.com:8443/Sam"))
+        assertFalse(isSameServer(null, null) || isSameServer(here.server, null))
     }
 
     @Test fun rejectsOtherLinks() {

@@ -53,6 +53,7 @@
 - **Headwind removes code that is not its own from a backup**, and deletes only files in its own folders.
 - **If you revoke a phone, the friend codes that you made on it stop.** Codes that nobody used end. The others pause until you select **Share again** on the Friends page. Database step 84 adds `FeedToken.deviceId` and `FeedToken.pausedBy`. An older Headwind ignores them.
 - **A link for a friend only fills in the code in the phone apps.** The app connects when you select **Connect**.
+- **A photo, a video or a food entry goes only to the Headwind that it was made for**, also if you connect the phone to a different Headwind during an upload. What is left waits on the phone for its own Headwind. This needs the new iPhone and Android apps.
 - **The copy for troubleshooting leaves out more places**: photos, cropped tracks, and the segments and trails of challenges.
 - **Large or unusual files cannot stop Headwind.** This applies to GPX files, videos, Strava exports and backups.
 - **The log is safer.** A long address cannot slow down Headwind, and cannot write a false line in the log.

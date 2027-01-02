@@ -6,6 +6,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -57,6 +58,24 @@ class SessionTest {
         assertNull(session.pairing)
         assertNull(store.load())
         assertTrue(session.wasRevoked)
+    }
+
+    @Test fun whatIsForOneServerGoesToNoOther() = runTest {
+        val session = Session(MemoryPairingStore(candidate), null)
+        assertEquals(AppError.NotPaired, runCatching { session.call("https://other.example.com") { it.get<PingInfo>("ping") } }.exceptionOrNull())
+        assertEquals(0, server.requestCount)
+        reply(200, """{"ok": true}""")
+        assertEquals(true, session.call(candidate.server) { it.get<PingInfo>("ping") }.ok)
+    }
+
+    @Test fun aLateRefusalFromTheServerBeforeKeepsTheNewPairing() = runTest {
+        val session = Session(MemoryPairingStore(candidate), null)
+        val next = Pairing(candidate.server, token.replace("TestOnly", "TestNext"))
+        reply(200, """{"ok": true, "api": ${ApiClient.MINIMUM_API}}""")
+        val e = runCatching { session.call<Unit> { session.pair(next); throw AppError.Unauthorised } }.exceptionOrNull()
+        assertEquals(AppError.Unauthorised, e)
+        assertEquals(next, session.pairing)
+        assertFalse(session.wasRevoked)
     }
 
     @Test fun sendsTheListsQuery() = runTest {

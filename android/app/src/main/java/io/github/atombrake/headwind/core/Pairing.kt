@@ -10,8 +10,16 @@ data class Pairing(val server: String, val token: String) {
     /** The host alone, for "Pair with bike.example.com?". */
     val host: String get() = runCatching { URI(server).host }.getOrNull() ?: server
 
-    /** Whether [other] is the same server, ignoring the case of the scheme and host. A server reached by two addresses counts as two. */
-    fun isSameServer(other: String): Boolean = server.equals(other, ignoreCase = true)
+    fun isSameServer(other: String): Boolean = isSameServer(server, other)
+}
+
+/**
+ * Whether two addresses are the same server. The case of the scheme and host makes no difference; the case of a path does, because a proxy can have
+ * two servers there (java.net.URI compares them in this way). A server reached by two addresses counts as two. Two nulls are no server.
+ */
+fun isSameServer(one: String?, other: String?): Boolean {
+    if (one == null || other == null) return false
+    return one == other || runCatching { URI(one) == URI(other) }.getOrDefault(false)
 }
 
 /** Parses and checks `headwind://pair?u=<server>&t=<token>`, the link routes/phones.py puts in the QR code (as ios/Shared/Pairing.swift). */

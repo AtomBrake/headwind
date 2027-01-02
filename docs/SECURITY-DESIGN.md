@@ -85,6 +85,8 @@ Do not trust these three. A friend can have a changed Headwind, and a backup or 
 
 A friend code from a phone has the number of that phone (`FeedToken.deviceId`). If the owner revokes the phone, its unused codes end and its used codes pause.
 
+The owner can pair a phone with a different Headwind at any time, also during an upload. The id of an activity is a different activity there. Thus a request in the apps that sends something made for one server names that server: `session.call(server)` on Android, `session.call(on:)` on the iPhone. If the phone is not paired with it, nothing goes, and the file stays on the phone.
+
 ## Text that gets into a page
 
 - Leaflet reads the names in its layers control as HTML. `HWMap.attach` escapes them.
