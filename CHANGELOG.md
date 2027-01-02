@@ -60,6 +60,7 @@
 - **`docker-compose.yml` has the option `no-new-privileges`.** Your own file does not change. You can add the two lines to it.
 
 ### Changed
+- **Home Assistant keeps no long-term statistics for a new challenge.** The sensors of a challenge go when it ends, thus the statistics only gave errors. You still have the usual history of Home Assistant for them, and the result stays in Headwind. Goals keep their statistics.
 - **The heatmap opens on your usual area.** This is the area with the most activities, for all sports. Before, it showed all the tracks, so one activity far away made the others very small.
   - **Show all tracks** is a new button that shows them all. Select it again to go back to the usual area.
   - The heatmap now opens with the last 12 months, and not with this year. In January, this year has almost no activities. **12 Months** is a new button beside the other periods.
@@ -74,6 +75,8 @@
   - **See what changed** in the notice now opens the list of repairs, and not the top of the page. The number goes when you open the page.
 
 ### Fixed
+- **No more errors in Home Assistant when a challenge ends.** After the end of each challenge, **Developer tools → Statistics** showed errors for statistics without an entity. New challenges do not leave statistics.
+  - A challenge that Headwind sent to Home Assistant before this update keeps its statistics, and can still give these errors when it ends. Use **Settings → Home Assistant → Old statistics** to delete them, also for challenges that already ended.
 - **Your activities no longer collect copies from Apple Health.** If a different app, such as Strava, saves a workout in Apple Health again, the workout gets a new id. Headwind then set aside one more copy of your recording each time. This applies to all sports.
   - Headwind now knows that it is the same workout. If you deleted the activity, it stays deleted.
   - A workout without a route does not become a second recording of an activity that has a track. Headwind keeps it if it has the only heart rate.

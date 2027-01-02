@@ -9,7 +9,8 @@ read), so what has been said already is kept here, in GoalNews:
                              [riderId, ...]}, so a target set or changed since is a first look: the places follow another rule.
   ('trail_ahead', <Challenge.id>)  {riderId: metres}: the same for a trail challenge, kept by services/trail.note_news.
   ('ha', <uid>)              a Home Assistant entity published for a goal or a challenge (services/mqtt._progress_sensors), so one whose
-                             goal or challenge has gone is taken down, even after a restart.
+                             goal or challenge has gone is taken down, even after a restart. 1, or mqtt.NO_STATISTICS for one that
+                             Home Assistant keeps no long-term statistics for.
   ('ha_gone', <entity id>)   {"uid": its uid, "at": when}: one taken down because its goal or challenge has gone, whose long-term statistics
                              may still be in Home Assistant (services/ha_statistics).
 

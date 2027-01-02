@@ -1,9 +1,10 @@
 """The long-term statistics that goals and challenges leave in Home Assistant.
 
 Each goal and each challenge has sensors of its own (services/mqtt._progress_sensors). When it goes, so do they, but Home Assistant keeps the
-long-term statistics it recorded for them, and lists each under Developer tools > Statistics as one with no entity ('no_state'). MQTT can't
-delete statistics and neither can Home Assistant's REST API: only its websocket API can, with an administrator's token. The address and token
-are the ones that health readings come in with (services/homeassistant).
+long-term statistics it recorded for them, and lists each under Developer tools > Statistics as one with no entity ('no_state'). A
+challenge's sensors are now published so that it records none (mqtt.NO_STATISTICS): this is for goals, and for challenges from before that.
+MQTT can't delete statistics and neither can Home Assistant's REST API: only its websocket API can, with an administrator's token. The
+address and token are the ones that health readings come in with (services/homeassistant).
 
 leftovers() finds them, for Settings > Home Assistant to list, and clear() deletes the ones picked. clear_gone() does it without being asked,
 from the heartbeat, when Settings.haClearStats is on. Deleted statistics can't be brought back, so:
