@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -147,7 +148,7 @@ private fun NoEffortsReason(why: SegmentPage.NoEfforts, onOpen: (Int) -> Unit) {
         Text(why.rule, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         why.reasons.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
         why.reverseId?.let { other ->
-            TextButton(onClick = { onOpen(other) }, Modifier.testTag("segment-reverse")) { Text("Open the segment in the other direction") }
+            TextButton(onClick = { onOpen(other) }, Modifier.testTag("segment-reverse"), contentPadding = PaddingValues(0.dp)) { Text("Open the segment in the other direction") }
         }
         why.onWeb?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
