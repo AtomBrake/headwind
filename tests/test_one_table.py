@@ -2,6 +2,7 @@
 compares walks and runs too (a Garmin run and its Strava copy were both kept while they lived in different tables). Throwaway DB."""
 import re
 import sqlite3
+from pathlib import Path
 
 import pytest
 from flask import Flask
@@ -10,6 +11,7 @@ import database
 from services import duplicates, workouts
 from services.sports import RIDE_SQL
 from services import streams as _streams
+from version import __version__
 
 WORKOUTS = f'SELECT id FROM Activity WHERE NOT {RIDE_SQL} ORDER BY id'
 
@@ -47,6 +49,14 @@ def as_old_install(db):
     db.commit()
 
 
+def kept_copy(db):
+    """The one copy that stays: the database before the first step of this update, and not the later .pre-0.7.0 of the same update."""
+    path = Path(db.execute('PRAGMA database_list').fetchone()[2])
+    copies = list(path.parent.glob(path.name + '.pre-*'))
+    assert [c.name for c in copies] == [f'{path.name}.pre-{__version__}']
+    return str(copies[0])
+
+
 def test_an_old_install_moves_its_workouts_in_and_its_twins_are_set_aside(app):
     db = database.get_db()
     as_old_install(db)
@@ -59,7 +69,7 @@ def test_an_old_install_moves_its_workouts_in_and_its_twins_are_set_aside(app):
 
     database.migrate_db()
     assert not db.execute("SELECT name FROM sqlite_master WHERE name LIKE 'Workout%'").fetchall()          # no table, view or backup of it left
-    copy = database.get_db().execute('PRAGMA database_list').fetchone()[2] + '.pre-0.7.0'
+    copy = kept_copy(db)
     old = sqlite3.connect(copy)
     assert old.execute("SELECT type FROM sqlite_master WHERE name='Workout'").fetchone()[0] == 'table'   # the whole database, as 0.6 left it
     assert old.execute('SELECT COUNT(*) FROM Workout').fetchone()[0] == 2 and old.execute('SELECT COUNT(*) FROM Activity').fetchone()[0] == 2
@@ -84,7 +94,7 @@ def test_the_same_id_in_both_tables_keeps_the_activity_row(app):
     db.commit()
     database.migrate_db()
     assert db.execute("SELECT distance FROM Activity WHERE id='garmin_3'").fetchone()[0] == 1500.0
-    old = sqlite3.connect(db.execute('PRAGMA database_list').fetchone()[2] + '.pre-0.7.0')
+    old = sqlite3.connect(kept_copy(db))
     assert old.execute("SELECT distance FROM Workout WHERE id='garmin_3'").fetchone()[0] == 1400.0     # the other copy is in the database as it was
     old.close()
 

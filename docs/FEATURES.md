@@ -877,7 +877,7 @@ With **On this server**, no points of your tracks leave the server. Thus Headwin
 - **Delete it** makes **Check** download one square, examine all activities in it, and then delete it. Thus only a small number of squares use space at the same time.
 - **Keep those of my latest 10 activities** does the same, but keeps the squares of your latest activities. The number is 10, or a number that you select. Thus Headwind can examine a new activity in the same area without a download.
 
-A download never leaves the disk with free space of less than two times the size of the database (a minimum of 1 GB). The card shows the kept squares, their size, the free space and the progress of a download. It has buttons to get missing squares and to delete them.
+A download never leaves the disk with free space of less than two times the size of the database (a minimum of 1 GB). The card shows the kept squares, their size, the free space and the progress of a download. It has buttons to get missing squares and to delete them. If there is no room for one more square, the notices bar tells you how much space you must make free. It shows before a download fails.
 
 **What Headwind flags.** It compares climbs and descents, not heights. Thus a barometer with an error of some metres is not a problem. **This climb looks wrong** shows at the top of the page of the activity and in **To review** in these conditions:
 
@@ -1060,6 +1060,7 @@ Only activities of the same type as the route count: any ride for a ride, and wa
 
 - Headwind does this automatically if **Settings → Maps and climbs → Check climbs against the map** is on. It uses the source that you selected there.
 - If the setting is off, press **Calculate the climb** on the page of the route or in the planner. The page first tells you what Headwind sends, and to whom. You can also do this for routes that you saved before.
+- If Headwind cannot get the heights, the page tells you why, and what you can do.
 - If a file has heights for only some points, Headwind keeps them and adds only the others.
 - Straight lines that you draw in the planner also get heights when you save the route.
 
@@ -1433,6 +1434,7 @@ The News page keeps the last 90 days, with the newest first. The dashboard has a
 One line below the page title shows what waits for you. It can show:
 
 - A Garmin sync that failed three times in sequence.
+- A disk that is too full for more terrain, if you selected **On this server** for the climb checks.
 - A friend who asks to link, suggests a change to your challenge, or invites you to theirs.
 - Activities to check.
 - Gear that is due, or gear from Strava or Garmin to match with yours.
@@ -1441,7 +1443,7 @@ One line below the page title shows what waits for you. It can show:
 - A newer Headwind.
 - Repairs that were made at the start.
 
-The line shows the most urgent notice, with a link to it. **+3 more** opens the others. **Not now** hides a notice until there are more items than when you selected it. For a sync that fails, it hides the notice for one day. The dashboard lists all notices in full, also those that you hid.
+The line shows the most urgent notice, with a link to it. **+3 more** opens the others. **Not now** hides a notice until there are more items than when you selected it. For a sync that fails or a disk that is too full, it hides the notice for one day. The dashboard lists all notices in full, also those that you hid.
 
 ### Appearance
 - **Light, dark or auto.** At first, Headwind follows the setting of each device. Charts and maps change with the page.

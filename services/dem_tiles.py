@@ -54,6 +54,10 @@ class TileError(RuntimeError):
     """A square could not be downloaded or read."""
 
 
+class NoReply(TileError):
+    """The host didn't send the square: no connection, an error status, or only a part of it."""
+
+
 class NoRoom(TileError):
     """A download would leave the disk with less free than room_needed()."""
 
@@ -221,12 +225,18 @@ def room_needed():
     return max(SPARE_MIN, 2 * db_size)
 
 
+def room_short(nbytes=SQUARE_MAX):
+    """(how many more bytes must be free before nbytes can be written, 0 when there's room; what is free; what must stay free)."""
+    free, spare = free_bytes(), room_needed()
+    return max(0, spare + nbytes - free), free, spare
+
+
 def check_room(nbytes=SQUARE_MAX):
     """Raise NoRoom unless writing nbytes would leave room_needed() free."""
-    free, spare = free_bytes(), room_needed()
-    if free - nbytes < spare:
+    short, free, spare = room_short(nbytes)
+    if short:
         raise NoRoom(f'Not enough free space on the disk for another terrain square: {free / 2**30:.1f} GB is free, and Headwind always keeps '
-                     f'{spare / 2**30:.1f} GB for the database')
+                     f'{spare / 2**30:.1f} GB for the database. Make at least {math.ceil(short / 2**20)} MB more free')
 
 
 def clear():
@@ -248,7 +258,7 @@ def clear():
 
 _download_locks = {}
 _lock = threading.Lock()
-_failed = {}                     # key -> when its download last failed: not tried again for RETRY_S, so a host that's down costs one wait
+_failed = {}                     # key -> (when its download last failed, the class of the error): not tried again for RETRY_S, so a host that's down costs one wait
 RETRY_S = 600
 
 
@@ -263,16 +273,19 @@ def download(key, timeout=60):
     with _key_lock(key):
         if have(key):
             return 'here'
-        failed_at = _failed.get(key)
-        if failed_at and time.monotonic() - failed_at < RETRY_S:
-            raise TileError(f'Downloading terrain square {key} failed a short time ago. Headwind will try again later')
+        failed_at, kind = _failed.get(key, (None, None))
+        if failed_at is not None and time.monotonic() - failed_at < RETRY_S:
+            raise kind(f'Downloading terrain square {key} failed a short time ago. Headwind will try again later')
         try:
             return _download(key, timeout)
         except NoRoom:                                                   # not the host's fault: tried again as soon as there's room
             raise
-        except TileError:
-            _failed[key] = time.monotonic()
+        except TileError as exc:
+            _failed[key] = (time.monotonic(), type(exc))
             raise
+        except OSError as exc:                                           # the folder can't be made or written to
+            _failed[key] = (time.monotonic(), TileError)
+            raise TileError(f'Saving terrain square {key} failed: {exc}') from exc
 
 
 def _download(key, timeout):
@@ -303,7 +316,7 @@ def _download(key, timeout):
                         os.remove(p)
                 return 'sea'
             if r.status_code not in (200, 206):
-                raise TileError(f'The terrain server returned status {r.status_code} for {key}')
+                raise NoReply(f'The terrain server returned status {r.status_code} for {key}')
             if r.status_code == 200:                    # a fresh start: no range, or the file changed since the .part
                 start = 0
                 total = int(r.headers.get('Content-Length') or 0) or None
@@ -318,11 +331,11 @@ def _download(key, timeout):
                 for chunk in r.iter_content(1 << 20):
                     f.write(chunk)
             last_modified = r.headers.get('Last-Modified')
-    except (requests.RequestException, OSError) as exc:               # OSError: the disk is full, say
-        raise TileError(f'Downloading terrain square {key} failed: {exc}') from exc
+    except requests.RequestException as exc:
+        raise NoReply(f'Downloading terrain square {key} failed: {exc}') from exc
     got = os.path.getsize(part)
     if total and got != total:
-        raise TileError(f'Terrain square {key} stopped at {got:,} of {total:,} bytes. The next try continues from there')
+        raise NoReply(f'Terrain square {key} stopped at {got:,} of {total:,} bytes. The next try continues from there')
     try:
         with open(part, 'rb') as f:
             _Tile.parse(f)

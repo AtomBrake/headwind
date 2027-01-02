@@ -60,6 +60,8 @@ Use **Settings → Backup and export → Restore**, or the setup wizard on a new
 
 **Copies from before an upgrade or a restore** (`bike.db.pre-0.7.0`, `bike.db.pre-<version>`, `bike.db.pre-restore`) stay adjacent to the database. At each start, Headwind encrypts the saved keys and passwords in them, as it does in the database. Thus, if you restore a copy on the same server, you keep them. If you use a copy to go back to an older Headwind, you must enter them again.
 
+Each copy is as large as the database. Thus Headwind keeps only the newest copy from before an upgrade, and deletes the older ones when an upgrade is complete. To keep an older copy, move it to a different folder. Headwind does not delete `bike.db.pre-restore`. The next restore replaces it.
+
 ## Update Headwind
 
 1. Make a backup first, because Headwind is a beta.
@@ -69,7 +71,7 @@ At start-up, Headwind updates the tables of the database before the pages open. 
 
 Headwind checks for a new release one time each day. If there is one, each page shows a notice at the top, with a link to the changes. To check immediately, use **Check for update** under **Settings → Updates**.
 
-**To go back to an older version**, you need a backup from before the upgrade. You can also use the `bike.db.pre-<version>` copy, which Headwind keeps before a change that an older version cannot read. An older Headwind does not open a database that a newer one changed.
+**To go back to an older version**, you need a backup from before the upgrade. You can also use the `bike.db.pre-<version>` copy, which Headwind keeps before a change that an older version cannot read. Only the newest copy stays. An older Headwind does not open a database that a newer one changed.
 
 **If your older compose file used the placeholder login `changeme`**, Headwind no longer accepts it. It generates a random login. Read the login from `docker logs`.
 

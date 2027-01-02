@@ -5,7 +5,7 @@ import re
 import pytest
 
 import database
-from services import checks, features, notices, streams, tasks, tracks, update_check
+from services import checks, dem_tiles, features, notices, streams, tasks, tracks, update_check
 from services.checks import merged_gear
 from tests.test_request_cost import FRAME, app, client, statements  # noqa: F401  (fixtures)
 
@@ -77,6 +77,8 @@ def every(app, monkeypatch, tmp_path):  # noqa: F811
     _sql(app, "INSERT INTO GarminGearItem (uuid, riderId, name, kind) VALUES ('a', 1, 'Tarmac', 'bike')")
     _sql(app, "INSERT INTO GarminGearUse (activityId, uuid, seenAt) VALUES ('garmin_1', 'a', 'x')")
     monkeypatch.setattr('version.__version__', '1.0.0-beta.5')
+    _sql(app, "UPDATE Settings SET terrainSource='glo30' WHERE id=1")
+    monkeypatch.setattr(dem_tiles, 'free_bytes', lambda: 0)
     with app.app_context():
         db = database.get_db()
         db.execute("INSERT INTO Rider (id, name, isDefault) VALUES (2, 'Kim', 0)")
@@ -89,7 +91,7 @@ def every(app, monkeypatch, tmp_path):  # noqa: F811
                                'newer': True, 'detail': None, 'error': None})
 
 
-EVERY = ['updating', 'garmin_sync', 'link', 'suggestion', 'invitation', 'news', 'check:uplift', 'same_friend', 'gear', 'strava_gear', 'garmin_gear', 'garmin_again', 'leftover', 'import_again',
+EVERY = ['updating', 'garmin_sync', 'terrain_room', 'link', 'suggestion', 'invitation', 'news', 'check:uplift', 'same_friend', 'gear', 'strava_gear', 'garmin_gear', 'garmin_again', 'leftover', 'import_again',
          'update', 'startup']
 READ = ('ActivityCheck', 'NoticeDismissed', 'FROM News', 'ConnectRequest', 'ChallengeSuggestion', 'FROM Challenge ', 'GearDue', 'FROM Part', 'StravaBike', 'GarminGearItem',
         'FROM ActivityTrack')
@@ -368,6 +370,22 @@ def test_the_garmin_sync_failing(client, app, monkeypatch, tmp_path, statements)
     assert _bar(client) == ['check:uplift'] and _dismissed(app) == {}              # one that worked: the next run of failures is news again
 
 
+def test_no_room_for_another_terrain_square(client, app, monkeypatch):  # noqa: F811
+    free = [0]
+    monkeypatch.setattr(dem_tiles, 'room_needed', lambda: 4 << 30)
+    monkeypatch.setattr(dem_tiles, 'free_bytes', lambda: free[0])
+    assert _bar(client) == []                               # Open-Meteo is the source, which needs no room
+    _sql(app, "UPDATE Settings SET terrainSource='glo30' WHERE id=1")
+    free[0] = (4 << 30) + dem_tiles.SQUARE_MAX - (7 << 20)
+    assert _bar(client) == ['terrain_room'] and 'Make at least 7 MB more free' in _text(client)
+    assert _bar(client, '/settings/maps') == []             # the card there says it
+    assert 'not sufficient for one more square' in client.get('/settings/maps').get_data(as_text=True)
+    _not_now(client, 'terrain_room', 1)
+    assert _bar(client) == [] and _list(client) == [('terrain_room', True)]
+    free[0] += 7 << 20
+    assert _list(client) == [] and _dismissed(app) == {}
+
+
 def test_a_source_that_fails_is_left_out(client, app, monkeypatch):  # noqa: F811
     monkeypatch.setattr(notices, 'SOURCES', dict(notices.SOURCES))
     _add(app, 1)
@@ -421,7 +439,7 @@ def test_not_on_the_login_page_and_not_now_only_goes_to_this_server(client, app)
 
 def test_the_demo_has_no_update_or_repair_notice(client, every, monkeypatch):  # noqa: F811
     monkeypatch.setenv('HEADWIND_DEMO', '1')
-    assert _bar(client) == [k for k in EVERY if k not in ('updating', 'update', 'startup')]
+    assert _bar(client) == [k for k in EVERY if k not in ('updating', 'terrain_room', 'update', 'startup')]
 
 
 def test_the_database_step():

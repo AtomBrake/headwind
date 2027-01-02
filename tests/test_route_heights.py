@@ -123,11 +123,38 @@ def test_a_lookup_that_fails_says_so_and_can_be_tried_again(app, client, meteo, 
     rid = add(client, trk(ele=False))['id']
     jobs.run_queued(app)
     h = route(client, rid)['heights']
-    assert h['state'] == 'failed' and h['error'] == route_heights.FAILED
+    assert h['state'] == 'failed' and h['error'] == route_heights.NO_METEO
     monkeypatch.setattr(elevation.requests, 'get', works)
     client.post(f'/planner/routes/{rid}/heights')
     jobs.run_queued(app)
     assert route(client, rid)['heights'] is None
+
+
+@pytest.mark.parametrize('kind, says', [('full', 'Make at least'), ('down', 'Make sure that the server can connect to copernicus'),
+                                        ('folder', 'could not save or read the terrain')])
+def test_the_page_says_why_the_terrain_did_not_come(app, client, meteo, monkeypatch, tmp_path, kind, says):
+    permit(app)
+    with app.app_context():
+        get_db().execute("UPDATE Settings SET terrainSource='glo30'")
+        get_db().commit()
+    dem_tiles._failed.clear()
+
+    def down(*a, **kw):
+        raise dem_tiles.requests.ConnectionError('https://secret.example/?key=1')
+    monkeypatch.setattr(dem_tiles.requests, 'get', down)
+    if kind == 'full':
+        monkeypatch.setattr(dem_tiles, 'free_bytes', lambda: dem_tiles.room_needed() + 10 * 2**20)
+    if kind == 'folder':
+        (tmp_path / 'dem').write_text('a file where the folder goes', encoding='utf-8')
+    rid = add(client, trk(ele=False))['id']
+    for _ in range(2):                                      # the second is refused for some minutes, and has the same cause
+        client.post(f'/planner/routes/{rid}/heights')
+        jobs.run_queued(app)
+        h = route(client, rid)['heights']
+        assert h['state'] == 'failed' and says in h['error'] and 'secret' not in h['error'] and str(tmp_path) not in h['error']
+    if kind == 'full':
+        assert h['error'].endswith('Make at least 40 MB more free')
+    dem_tiles._failed.clear()
 
 
 def test_the_same_file_again_is_the_route_that_has_heights_now(app, client, meteo):
