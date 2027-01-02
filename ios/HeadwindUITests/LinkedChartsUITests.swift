@@ -16,23 +16,23 @@ final class LinkedChartsUITests: XCTestCase {
 
     func testAPointShowsOnAllChartsAndOnTheMap() throws {
         let app = try openActivity("HW_SEGMENT_ACTIVITY")
-        let charts = app.descendants(matching: .any).matching(identifier: "activity-chart")
-        bringIntoView(charts.element(boundBy: 0), in: app)
-        XCTAssertGreaterThan(charts.count, 1, "The activity needs a minimum of two charts")
-        drag(charts.element(boundBy: 0), to: 0.6)
         let readings = app.descendants(matching: .any).matching(identifier: "chart-reading")
-        for i in 0..<charts.count {
+        bringIntoView(readings.element(boundBy: 0), in: app)
+        XCTAssertGreaterThan(readings.count, 1, "The activity needs a minimum of two charts")
+        drag(try chart(below: readings.element(boundBy: 0), in: app), to: 0.6)
+        for i in 0..<readings.count {
             XCTAssertTrue(readings.element(boundBy: i).label.contains("at "), "Chart \(i) does not show the point: \(readings.element(boundBy: i).label)")
         }
         snapshot(app, "1-charts")
         let before = readings.element(boundBy: 0).label
-        drag(charts.element(boundBy: 1), to: 0.25)
+        bringIntoView(readings.element(boundBy: 1), in: app)
+        drag(try chart(below: readings.element(boundBy: 1), in: app), to: 0.25)
         XCTAssertNotEqual(readings.element(boundBy: 0).label, before, "The first chart did not follow the second")
         snapshot(app, "2-from-the-second-chart")
 
-        let y = charts.element(boundBy: 0).frame.midY
+        let y = readings.element(boundBy: 0).frame.midY
         app.swipeUp()                                           // starts on a chart or near one
-        XCTAssertNotEqual(charts.element(boundBy: 0).frame.midY, y, "The page did not scroll")
+        XCTAssertNotEqual(readings.element(boundBy: 0).frame.midY, y, "The page did not scroll")
         for _ in 0..<5 { app.swipeDown() }
         XCTAssertTrue(app.descendants(matching: .any)["chart-point"].firstMatch.waitForExistence(timeout: 5), "No point on the map")
         snapshot(app, "3-map")
@@ -52,6 +52,13 @@ final class LinkedChartsUITests: XCTestCase {
         for _ in 0..<4 { app.swipeDown() }
         XCTAssertTrue(app.descendants(matching: .any)["chart-point"].firstMatch.waitForExistence(timeout: 5), "No point on the map")
         snapshot(app, "5-comparison-map")
+    }
+
+    /// The chart of a reading. Swift Charts gives two elements with the identifier for each chart, so a chart has no fixed index.
+    private func chart(below reading: XCUIElement, in app: XCUIApplication) throws -> XCUIElement {
+        let y = reading.frame.minY
+        let charts = app.descendants(matching: .any).matching(identifier: "activity-chart").allElementsBoundByIndex
+        return try XCTUnwrap(charts.first { $0.frame.minY > y }, "No chart below the reading")
     }
 
     private func drag(_ chart: XCUIElement, to x: CGFloat) {
