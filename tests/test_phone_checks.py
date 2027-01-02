@@ -57,7 +57,7 @@ def test_a_spike_is_shown_and_stays_in_the_thinned_chart(phone, spiked):
     place = f['show'][0]
     assert place['from_d'] == 4 and place['line'][0][0] == pytest.approx(51.5 + 3 * 1.25e-5, abs=1e-6)
     speeds = d['series']['speed']
-    assert {'d': 4, 'v': 40.0} in speeds and len(speeds) < 200                 # every 4th reading, which leaves out the 4th
+    assert {'d': 4, 'v': 40.0, 'i': 3} in speeds and len(speeds) < 200                 # every 4th reading, which leaves out the 4th
     assert [p['d'] for p in speeds] == sorted(p['d'] for p in speeds)
 
 

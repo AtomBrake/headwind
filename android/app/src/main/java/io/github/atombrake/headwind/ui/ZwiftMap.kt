@@ -97,17 +97,18 @@ internal class ZwiftWorldBox(val sw: Mercator, val ne: Mercator) {
 
 /**
  * A virtual ride on the map of its Zwift world only, as on the web and the iPhone: there is no real place around it. It opens at the track.
- * Two fingers zoom and move it, and one finger moves it after a zoom. A double tap goes back to the track. [over] puts pins on it.
+ * Two fingers zoom and move it, and one finger moves it after a zoom. A double tap goes back to the track. [spot]: the point
+ * that the charts show. [over] puts pins on it.
  */
 @Composable
 internal fun ZwiftActivityMap(
-    detail: ActivityDetail, session: Session, picked: List<List<Double>> = emptyList(),
+    detail: ActivityDetail, session: Session, picked: List<List<Double>> = emptyList(), spot: () -> List<Double>? = { null },
     over: @Composable BoxWithConstraintsScope.(ZwiftView) -> Unit = {},
 ) {
     val world = detail.zwiftWorld ?: return
     val box = remember(world) { ZwiftWorldBox.of(world.bounds) }
     if (box == null) {
-        ActivityMap(detail.track.orEmpty(), Accent, picked = picked)
+        ActivityMap(detail.track.orEmpty(), Accent, picked = picked, spot = spot)
         return
     }
     val bitmap by produceState<Bitmap?>(null, world.url) {
@@ -174,6 +175,10 @@ internal fun ZwiftActivityMap(
                 line(part, picksOut, 5.dp.toPx())
                 drawCircle(Color.White, 7.dp.toPx(), view.screen(it))
                 drawCircle(picksOut, 5.dp.toPx(), view.screen(it))
+            }
+            spot()?.let { view.screen(Mercator.of(it[0], it[1])) }?.let {
+                drawCircle(Color.White, 7.dp.toPx(), it)
+                drawCircle(POINT, 5.dp.toPx(), it)
             }
         }
         over(view)

@@ -33,6 +33,10 @@
   - It also has the segments with no efforts. Their screen tells you why they have none.
   - The map of all segments stays on the web. To make, export and import segments, use the web page.
   - The apps use the new `GET /api/v1/segments` (API 43). **Update the server before the apps.**
+- **The iPhone and Android apps show the same point on all the charts of an activity,** as the web does. Drag along a chart. Each chart then shows its value at that point, and a dot on the map shows the location. This is for all sports.
+  - The point stays when you lift your finger, so you can scroll to the other charts and the map.
+  - The comparison with a friend has this too. The map shows where each of you was at that moment.
+  - `GET /api/v1/activities/<id>` has the new fields `i` (in each point of `series`) and `track_i` (API 42). **Update the server before the apps.** With an older server, the map of an activity does not show the dot.
 - **Sign-in with a code.** After your password, Headwind can also ask for a code from an authenticator app. Turn it on under **Settings → Address and login**. You also get 10 recovery codes.
 - **A list of the browsers that are signed in**, on the same page. You can sign out one browser, or all the others.
 - **A daily limit on paid AI requests**, under **Settings → AI**. The initial value is 300 requests, and 0 means no limit. It does not apply to Ollama.
@@ -83,6 +87,7 @@
   - **See what changed** in the notice now opens the list of repairs, and not the top of the page. The number goes when you open the page.
 
 ### Fixed
+- **In the Android app, the charts of an activity without a distance no longer show kilometres or miles below them.** An example is a strength workout with heart rate.
 - **No more errors in Home Assistant when a challenge ends.** After the end of each challenge, **Developer tools → Statistics** showed errors for statistics without an entity. New challenges do not leave statistics.
   - A challenge that Headwind sent to Home Assistant before this update keeps its statistics, and can still give these errors when it ends. Use **Settings → Home Assistant → Old statistics** to delete them, also for challenges that already ended.
 - **Your activities no longer collect copies from Apple Health.** If a different app, such as Strava, saves a workout in Apple Health again, the workout gets a new id. Headwind then set aside one more copy of your recording each time. This applies to all sports.

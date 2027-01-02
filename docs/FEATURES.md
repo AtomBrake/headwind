@@ -24,7 +24,7 @@ The dashboard shows:
 The page of an activity shows:
 
 - **A map.** You can select its type (satellite, grey, topographic, cycling). There are switches for direction arrows, distance markers and wind arrows.
-- **Charts** of elevation and heart rate, speed or pace, power, and cadence. When you point at a chart, or tap it on a phone, all the charts show their values at that point, and the map marks the location. When you point at the track on the map, the charts do the same. An activity without a map has this for its charts too.
+- **Charts** of elevation and heart rate, speed or pace, power, and cadence. When you point at a chart, or tap it on a phone, all the charts show their values at that point, and the map marks the location. When you point at the track on the map, the charts do the same. An activity without a map has this for its charts too. In the iPhone and Android apps, drag along a chart to do this. The point stays when you lift your finger, so you can scroll to the other charts and the map.
 - **The weather at the start:** the temperature, and the speed and direction of the wind. Headwind calculates from the direction of your route if the wind was a headwind, a tailwind or a crosswind.
 - **A comparison of efforts.**
 
@@ -1325,7 +1325,7 @@ Indoor activities and typed activities do not count.
   - The time together, and the distance, speed or pace and heart rate of each person in that time.
   - The two tracks, with the parts together in bold.
   - Charts of the two against the time of day, with shading where you were apart. When you point at one chart, the two charts and the map show that moment.
-- The phone apps show the persons on the activity screen, and have the same map and comparison.
+- The phone apps show the persons on the activity screen, and have the same map and comparison. Drag along a chart of the comparison to see that moment on the two charts and on the map.
 
 ### Challenges with friends
 A challenge is a race between set dates. It has its own page, and goes to the friends that you invite. These are the types:

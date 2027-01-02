@@ -13,6 +13,7 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | Activities filtered by gear, and by the person who did them with you | ✓ | ✓ |
 | Activities filtered by Zwift world, and the Zwift route of an activity | ✓ | ✓ |
 | The page of an activity: map, stats, charts, segments, photos and videos (add, delete, reorder, caption), delete | ✓ | ✓ |
+| The same point on all the charts of an activity and on its map (server API 42), and on the comparison with a friend | ✓ | ✓ |
 | Commute on an activity, and Same route: your other times on the route | ✓ | ✓ |
 | The page of a segment: your efforts, the leaderboard, a chart, the map, and the time that you were paused | ✓ | ✓ |
 | A list of the segments of one sport, and why a segment has no efforts (server API 43) | ✓ | ✓ |

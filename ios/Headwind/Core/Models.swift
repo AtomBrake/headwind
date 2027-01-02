@@ -813,6 +813,8 @@ struct ActivityDetail: Decodable {
     /// It has a recording to cut the start or the end off (CropView, api 25); nil from an older server, which has no such endpoint.
     var canCrop: Bool?
     var track: [[Double]]?
+    /// Where each point of the track is in the recording, as Point.i (api 42); nil from an older server.
+    var trackI: [Double]?
     /// The Zwift world a virtual ride's track is in (services/zwift), to draw it over that world's map; nil for a real ride.
     var zwiftWorld: ZwiftWorld?
     /// The route of Zwift it was on (api 35); nil when the server can't tell.
@@ -840,6 +842,12 @@ struct ActivityDetail: Decodable {
     func analysis(coachOn: Bool) -> String? {
         guard coachOn, own != false, let text = kudos?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
         return text
+    }
+
+    /// Where on the map a place in the recording is, as [lat, lng]; nil with no track, and from an older server.
+    func spot(_ place: Double) -> [Double]? {
+        guard let track, let trackI, trackI.count == track.count else { return nil }
+        return ChartPlace.nearest(trackI, to: place).map { track[$0] }
     }
 
     /// Another athlete's activity done together with this one.
@@ -911,10 +919,15 @@ struct ActivityDetail: Decodable {
         var watts: [Point]?
     }
 
-    struct Point: Decodable, Identifiable {
+    struct Point: Decodable, Identifiable, Equatable {
+        /// Metres along, or the place in the recording if it has no distance.
         var d: Double
         var v: Double
+        /// The place in the recording (api 42); nil from an older server.
+        var i: Double?
         var id: Double { d }
+        /// What the charts of one activity have in common: two points with the same place are the same moment.
+        var place: Double { i ?? d }
     }
 
     /// In milliseconds since 1970, with a few minutes on each side.
@@ -1298,6 +1311,12 @@ struct Together: Decodable {
 
     var sharedS: Double { stretches.reduce(0) { $0 + $1.secs } }
 
+    /// Where a person was at second s, as [lat, lng]; nil when they did not record within a minute of it.
+    func spot(_ person: Person, at s: Double) -> [Double]? {
+        guard let k = ChartPlace.nearest(person.trackS, to: s), abs(person.trackS[k] - s) <= 60, k < person.track.count else { return nil }
+        return person.track[k]
+    }
+
     func together(_ s: Double) -> Bool { stretches.contains { s >= $0.fromS && s <= $0.toS } }
 
     /// The times in the charts' range when they were apart: before, between and after the stretches.
@@ -1317,4 +1336,29 @@ struct Together: Decodable {
         let c = ((Int(clockS + s.rounded()) % 86400) + 86400) % 86400
         return String(format: "%02d:%02d", c / 3600, (c % 3600) / 60)
     }
+}
+
+/// The same point on all the charts of a page and on its map, as on the web (static/js/chart_link.js).
+enum ChartPlace {
+    /// The index of the value nearest to `at` in a list that never falls; nil for an empty one.
+    static func nearest(_ values: [Double], to at: Double) -> Int? {
+        guard !values.isEmpty else { return nil }
+        var low = 0, high = values.count
+        while low < high {
+            let middle = (low + high) / 2
+            if values[middle] < at { low = middle + 1 } else { high = middle }
+        }
+        if low == 0 { return 0 }
+        return low == values.count || at - values[low - 1] <= values[low] - at ? low - 1 : low
+    }
+
+    /// The point of a chart at a place in the recording. Nil where the chart has none near: past its ends, or while its sensor gave no value.
+    static func on(_ points: [ActivityDetail.Point], _ place: Double) -> ActivityDetail.Point? {
+        guard let k = nearest(points.map(\.place), to: place), let first = points.first, let last = points.last else { return nil }
+        let step = (last.place - first.place) / Double(max(points.count - 1, 1))
+        return abs(points[k].place - place) <= 2 * step ? points[k] : nil
+    }
+
+    /// False for a recording with no distance, whose points have only their place.
+    static func hasDistance(_ points: [ActivityDetail.Point]) -> Bool { points.contains { $0.i == nil || $0.i != $0.d } }
 }

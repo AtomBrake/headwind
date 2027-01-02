@@ -25,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,11 +41,13 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.atombrake.headwind.core.ActivityDetail
 import io.github.atombrake.headwind.core.ActivityPath
 import io.github.atombrake.headwind.core.AppError
+import io.github.atombrake.headwind.core.ChartPlace
 import io.github.atombrake.headwind.core.Together
 import io.github.atombrake.headwind.core.Units
 import kotlinx.coroutines.launch
@@ -145,7 +148,9 @@ fun TogetherScreen(activityId: String, other: ActivityDetail.DoneWith, onBack: (
                     TogetherRow("Avg heart rate", t.people.map { p -> p.avgHr?.let { "${Units.whole(it)} bpm" } })
                     TogetherRow("Max heart rate", t.people.map { p -> p.maxHr?.let { "${Units.whole(it)} bpm" } })
                 }
-                TogetherMap(t, colours)
+                // The second that a finger on a chart showed last: on the two charts and on the map
+                val point = remember(t) { mutableStateOf<Double?>(null) }
+                TogetherMap(t, colours, point)
                 val metric = units.metric
                 val title = when (t.style) {
                     "pace" -> "Pace · ${if (metric) "/km" else "/mi"}"
@@ -153,10 +158,11 @@ fun TogetherScreen(activityId: String, other: ActivityDetail.DoneWith, onBack: (
                     else -> "Speed · ${if (metric) "km/h" else "mph"}"
                 }
                 CardContent(title) {
-                    TogetherChart(t, colours, t.people.map { p -> p.speed.map { v -> rate(v, t.style, metric) } }, pace = t.style == "pace" || t.style == "swim")
+                    TogetherChart(t, colours, t.people.map { p -> p.speed.map { v -> rate(v, t.style, metric) } }, point, pace = t.style == "pace" || t.style == "swim",
+                        decimals = 1, hint = true)
                 }
                 CardContent("Heart rate · bpm") {
-                    if (t.people.any { it.hr != null }) TogetherChart(t, colours, t.people.map { it.hr ?: emptyList() }, pace = false)
+                    if (t.people.any { it.hr != null }) TogetherChart(t, colours, t.people.map { it.hr ?: emptyList() }, point, pace = false)
                     else Text("No heart rate data in the two recordings.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -180,9 +186,11 @@ internal fun rate(mps: Double?, style: String?, metric: Boolean): Double? = when
     else -> mps * (if (metric) 3.6 else 2.236936)
 }
 
-/** Both tracks, each faint all the way and bold where they were together; the second as beads over the first. */
+/** Both tracks, each faint all the way and bold where they were together; the second as beads over the first. A dot shows where each was at the
+ * second that the charts show. */
 @Composable
-private fun TogetherMap(t: Together, colours: List<Color>) {
+private fun TogetherMap(t: Together, colours: List<Color>, point: MutableState<Double?>) {
+    val dots = remember { PointDots() }
     AndroidView(
         modifier = Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(16.dp)).testTag("together-map"),
         factory = { ctx ->
@@ -221,15 +229,17 @@ private fun TogetherMap(t: Together, colours: List<Color>) {
                 if (fit.isNotEmpty()) fitTo(fit)
             }
         },
+        update = { map -> dots.show(map, t.people.mapIndexed { i, p -> point.value?.let { t.spot(p, it) } to colours[i] }) },
         onRelease = { it.onDetach() },
     )
     MapCredit()
 }
 
 /** One value of both along the way against the time of day, a line each in their colour, broken where they weren't recording, the times
- * apart shaded. Pace reads faster at the top and stops a little past the slowest 5 %, as on the web. */
+ * apart shaded. Pace reads faster at the top and stops a little past the slowest 5 %, as on the web. A finger on it sets [point], and the two
+ * charts show the values of both then. [decimals]: of those values. [hint]: say so before the first touch. */
 @Composable
-private fun TogetherChart(t: Together, colours: List<Color>, values: List<List<Double?>>, pace: Boolean) {
+private fun TogetherChart(t: Together, colours: List<Color>, values: List<List<Double?>>, point: MutableState<Double?>, pace: Boolean, decimals: Int = 0, hint: Boolean = false) {
     val all = values.flatten().filterNotNull().sorted()
     if (all.isEmpty() || t.grid.size < 2) {
         Text("Nothing recorded.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -242,20 +252,30 @@ private fun TogetherChart(t: Together, colours: List<Color>, values: List<List<D
     val x1 = t.grid.last()
     val shade = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f)
     fun label(v: Double) = if (pace) "%d:%02d".format(v.toInt() / 60, v.toInt() % 60) else Units.whole(v)
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    val k = point.value?.let { ChartPlace.nearest(t.grid, it) }
+    val faint = MaterialTheme.colorScheme.onSurfaceVariant
+    fun reading(v: Double) = if (pace) label(v) else Units.upTo(v, decimals)
+    Row(Modifier.testTag("chart-reading"), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         t.people.forEachIndexed { i, p ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(colours[i]))
-                Text(" ${p.rider ?: "?"}", style = MaterialTheme.typography.labelSmall)
+                Text(" ${p.rider ?: "?"}", Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+                if (k != null) Text(" " + (values[i].getOrNull(k)?.let(::reading) ?: "–"), style = MaterialTheme.typography.labelMedium)
             }
         }
     }
+    Text(k?.let { "at ${t.clock(t.grid[it])}" + if (t.together(t.grid[it])) "" else " (apart)" } ?: if (hint) "Drag along a chart to read a point." else "",
+        Modifier.testTag("chart-moment"), style = MaterialTheme.typography.labelSmall, color = faint)
+    val edges = remember { ChartEdges() }
     Row(Modifier.fillMaxWidth()) {
         Column(Modifier.height(150.dp).padding(end = 6.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Text(label(if (pace) lo else hi), style = MaterialTheme.typography.labelSmall)
             Text(label(if (pace) hi else lo), style = MaterialTheme.typography.labelSmall)
         }
-        Canvas(Modifier.weight(1f).height(150.dp)) {
+        Canvas(Modifier.weight(1f).height(150.dp).testTag("together-chart").readsAlong(t, edges) { f ->
+            point.value = ChartPlace.nearest(t.grid, x0 + f * (x1 - x0))?.let(t.grid::get)
+        }) {
+            edges.width = size.width
             fun x(s: Double) = ((s - x0) / (x1 - x0) * size.width).toFloat()
             fun y(v: Double): Float {
                 val f = ((v.coerceIn(lo, hi) - lo) / span).toFloat()
@@ -276,6 +296,10 @@ private fun TogetherChart(t: Together, colours: List<Color>, values: List<List<D
                     }
                 }
                 path?.let { drawPath(it, colours[i], style = Stroke(1.5.dp.toPx())) }
+            }
+            k?.let { at ->
+                drawLine(faint, Offset(x(t.grid[at]), 0f), Offset(x(t.grid[at]), size.height), 1.dp.toPx())
+                values.forEachIndexed { i, vs -> vs.getOrNull(at)?.let { drawCircle(colours[i], 4.dp.toPx(), Offset(x(t.grid[at]), y(it))) } }
             }
         }
     }
