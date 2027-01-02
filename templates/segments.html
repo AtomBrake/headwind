@@ -30,6 +30,7 @@
 {% endblock %}
 
 {% block topbar_actions %}
+  {% if any_deleted %}<a class="btn btn-secondary" href="{{ url_for('segments.deleted') }}" title="Deleted segments">Deleted<span class="wide-only"> segments</span></a>{% endif %}
   <a class="btn btn-secondary" href="{{ url_for('segments.file_page') }}" title="Send your segments to a person as a file, or add segments from a file">Export or import</a>
   <button class="btn btn-secondary" id="scanBtn" data-click="scanAll()">Rescan<span class="wide-only"> all activities</span></button>
 {% endblock %}

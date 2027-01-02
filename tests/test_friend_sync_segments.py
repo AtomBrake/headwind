@@ -466,7 +466,7 @@ def test_a_segment_made_again_under_another_id_keeps_its_row_and_efforts(db, tom
     assert db.execute("SELECT id FROM Segment WHERE name='Hill'").fetchone()[0] == here and calls == []
 
 
-def test_a_segment_deleted_here_is_fetched_again(db, tom):
+def test_a_segment_gone_from_here_is_fetched_again(db, tom):        # not by Delete, which notes it: tests/test_segment_deleted_friends.py
     on_tom(tom, add_seg)
     sync(db)
     db.execute('DELETE FROM Segment')

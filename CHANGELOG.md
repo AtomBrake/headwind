@@ -12,6 +12,9 @@
 ### Added
 - **A Strava import asks before it brings back segments that you deleted.** The result of the import has a link to **To review**. That page lists the deleted segments that the export contains. Select the ones that you want. The others stay deleted, and the next import asks you again.
   - Headwind remembers the segments that you delete after this update. It does not know the ones that you deleted before.
+- **A segment that you deleted does not come back at the next sync with a friend.** Before, each sync brought it back if a friend shared it with you. This is for the segments of all sports.
+  - The new page **Deleted segments** lists the segments that you deleted. Open it from the Segments page. **Restore** brings a segment back, and Headwind finds its efforts again.
+  - Headwind does not know the segments that you deleted before this update. If such a segment comes back, delete it again.
 - **The Watch records its altitude in more than one way,** so that you can compare them. On outdoor activities except swims, it records the altitude from its altimeter and the air pressure, beside the altitude from GPS.
   - The page of the activity has a new **Altitude** card. It has a chart, and a table with the climb, the loss, and the lowest and highest point of each one. It also has the height of the ground, if Headwind compared the activity with the map.
   - The climb of the activity does not change: it still uses the altitude from GPS.

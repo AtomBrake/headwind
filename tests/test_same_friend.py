@@ -195,6 +195,8 @@ def test_two_links_are_found_by_the_sync_and_combined(two):
         # a segment only the link that goes had sent, with a time of ours
         d.execute("INSERT INTO Segment (id, name, startLat, startLng, endLat, endLng, friendId, sourceSegId) VALUES (5, 'Hill', 1, 1, 2, 2, ?, 9)", [one])
         d.execute("INSERT INTO SegmentSource (friendId, sourceSegId, segmentId, startLat, startLng, endLat, endLng, family) VALUES (?, 9, 5, 1, 1, 2, 2, 'ride')", [one])
+        # and one that Sam deleted
+        d.execute("INSERT INTO SegmentDeletedSource (friendId, sourceSegId, deletedId, startLat, startLng, endLat, endLng, family) VALUES (?, 8, 1, 3, 3, 4, 4, 'ride')", [one])
         d.commit()
     on(two.sam, set_up)
     assert [f['id'] for f in on(two.sam, same_friend.groups)[0]] == [second, one]                # the one a challenge came by
@@ -207,7 +209,8 @@ def test_two_links_are_found_by_the_sync_and_combined(two):
     assert rows(two.sam, 'SELECT viaFriendId, joined FROM Challenge') == [{'viaFriendId': second, 'joined': 1}]
     assert rows(two.sam, 'SELECT friendId FROM ChallengeMember') == [{'friendId': second}]
     assert rows(two.sam, 'SELECT friendId, sourceSegId FROM Segment') == [{'friendId': second, 'sourceSegId': 9}]
-    assert rows(two.sam, 'SELECT friendId FROM SegmentSource') == rows(two.sam, 'SELECT friendId FROM SharedFood') == [{'friendId': second}]
+    assert rows(two.sam, 'SELECT friendId FROM SegmentSource') == rows(two.sam, 'SELECT friendId FROM SharedFood') \
+        == rows(two.sam, 'SELECT friendId FROM SegmentDeletedSource') == [{'friendId': second}]
     assert len(rows(two.sam, 'SELECT id FROM Rider')) == 2                                       # Sam and one Alice
 
 

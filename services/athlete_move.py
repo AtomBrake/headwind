@@ -6,7 +6,8 @@ database and its files are never changed: the work is done on a copy.
   2. athlete_data.keep_only takes every row that is someone else's: other local athletes, friends' athletes, rows left by athletes deleted
      before. Then what is this Headwind's own goes (_reset):
        segments    SHARED here, but a Headwind of their own has only the athlete's: those they have a time on, drew on one of their
-                   activities, or race in a challenge of theirs. The rest are the other athletes' places, the private ones among them.
+                   activities, or race in a challenge of theirs. The rest are the other athletes' places, the private ones among them;
+                   so are the deleted ones (SegmentDeleted).
        friends     Friend, SharedFood, SegmentSource. The segments friends brought become the new Headwind's own first (segment_sources
                    keep_all), so the athlete's times on them stay; the challenges forget them as removing a friend does.
        links       feed codes (FeedToken and FeedTokenRider), paired phones (DeviceToken), backup scripts' tokens (BackupToken), challenge link requests (ConnectRequest, whose
@@ -151,7 +152,7 @@ def _reset(db, rid):
         segment_sources.forget_friend(db, fid, keep=True)
         challenges.forget_friend(db, fid)
     for table in ('ConnectRequest', 'ChallengeSuggestion', 'ChallengeInvitation', 'FeedTokenRider', 'LivePoint', 'LiveShare', 'LiveReading', 'ContactSend',
-                  'SharedLink'):
+                  'SharedLink', 'SegmentDeleted'):
         _empty(db, table)
     for table in athlete_data.INSTANCE:
         if table not in KEEP_TABLES and table not in ('Job', 'JobEvent'):

@@ -118,8 +118,6 @@ The sequence is: the dev branch and the channels, the new name, then the first s
     - **To review** must show how many wait. After **Check**, an activity with the heights of the ground must have the shape of the ground through the zone on its chart. No activity with an answer must wait again.
     - This was tried on a copy of the data of 30 Nov (localhost:5171, 385 such checks).
 
-- [ ] **A deleted segment of a friend comes back** (found 2027-01-01). The next sync makes it again (`outdated` in `services/segment_sources.py`). An import of the Strava export already asks first (`services/segment_deleted.py`). Use the same table for the sync, and give a way to get the segment back.
-
 - [ ] **Show in the phone apps why a segment has no efforts** (2027-01-01). The web page tells you which activities go along it in the other direction or in a different sport (`services/segment_no_efforts.py`). The apps show only "No efforts yet." (`SegmentView.swift`, `Models.kt`). Add the reason to `GET /api/v1/segments/<id>`.
 
 ### Nutrition
