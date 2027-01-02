@@ -99,8 +99,6 @@ The sequence is: the dev branch and the channels, the new name, then the first s
 
 - [ ] **On a phone, the map buttons cover the filters of the Heatmap.** `#mapOverlay` (`templates/heatmap.html`) is at the top right and is almost as wide as a phone. The zoom and map type buttons are at the top left (`static/js/heatmap.js`), above the filters. They cover "All Time", "30 Days" and the start date, as `docs/screenshots/m-heatmap.jpg` shows. Put the buttons below the filters on a narrow screen, or let the athlete fold the filters.
 
-- [ ] **Make sure on the live server that the Heatmap opens on the tracks** (Tom, 2027-01-01). For Tom, it opened in the Middle East with no tracks in view. The probable cause was the **OS Outdoor (GB)** map. The heatmap now opens on the area with the most activities (`services/usual_area.py`, CHANGELOG, Unreleased). If it does not, look for activities with an incorrect position, and for a virtual activity that has a different sport (`virtual_sql` in `services/sports.py`).
-
 - [ ] **Show the same point on all the charts of an activity in the iPhone and Android apps** (asked 2026-12-26). The web has this (`static/js/chart_link.js`). In the apps, the charts of an activity do not react to touch: `SeriesChart` in `ios/Headwind/Activities/ActivityDetailView.swift`, and `ActivitySeriesChart` in `ActivityDetailScreen.kt` in `android/`.
   - [ ] When you drag on a chart, show the values at that point on all the charts, and a dot on the map. The page must still scroll.
   - [ ] Do the same on the comparison with a friend (`TogetherView.swift`, `TogetherScreen.kt`).
