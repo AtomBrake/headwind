@@ -56,6 +56,13 @@
     #whoKey span { display: inline-flex; align-items: center; gap: 0.35rem; }
     #whoKey i { width: 0.65rem; height: 0.65rem; border-radius: 50%; flex-shrink: 0; }
     #zwiftWorlds { gap: 0.3rem; width: 0; min-width: 100%; }      /* wraps within the panel instead of widening it */
+    /* No space beside the map buttons for the panel: it goes above the map, which gets the rest of the screen */
+    @media (max-width: 900px) {
+      .map-stage { display: flex; flex-direction: column; gap: 0.75rem; min-height: calc(100vh - 130px - var(--notices-h)); }
+      #mapOverlay { position: static; }
+      #heatMap { flex: 1 0 340px; height: auto; }
+      #heatMap.picking .leaflet-top.leaflet-left { visibility: hidden; }      /* they would cover the list of the picked tracks */
+    }
   </style>
 {% endblock %}
 
