@@ -49,3 +49,9 @@ def test_every_class_used_is_defined():
         for names in re.findall(r'class="([^"]*)"', f.read_text(encoding='utf-8')):
             used |= set(re.findall(r'(?<![\w-])(m[tb]?-\d+|text-\d?[a-z]{2})(?![\w-])', names))
     assert used and used <= defined, used - defined
+
+
+def test_a_wide_button_has_its_text_in_the_centre():
+    css = (ROOT / 'static/css/style.css').read_text(encoding='utf-8')
+    rule = re.search(r'^\.btn \{([^}]*)\}', css, re.M).group(1)
+    assert re.search(r'justify-content:\s*center', rule), '.btn is a flex box: without this, a button wider than its text has it at the left'

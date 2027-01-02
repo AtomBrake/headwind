@@ -101,6 +101,7 @@
   - **See what changed** in the notice now opens the list of repairs, and not the top of the page. The number goes when you open the page.
 
 ### Fixed
+- **The text of a wide button is in the centre.** On buttons with the full width, such as **Sign in**, the text was at the left. The same applies to the buttons in the setup, on the segment form of an activity, and on the page that assigns a bike to many rides.
 - **In the iPhone app, the charts of your times on a segment and on the same route show dates.** Before, they showed only hours if the activities were on a few days near each other. The segment chart also no longer starts at 0:00, so that you can see the differences. This is for all sports.
 - **In the Android app, the charts of an activity without a distance no longer show kilometres or miles below them.** An example is a strength workout with heart rate.
 - **No more errors in Home Assistant when a challenge ends.** After the end of each challenge, **Developer tools → Statistics** showed errors for statistics without an entity. New challenges do not leave statistics.
