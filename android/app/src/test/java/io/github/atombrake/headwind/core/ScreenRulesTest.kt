@@ -184,7 +184,7 @@ class ScreenRulesTest {
 
     /** As services/segment_compare.compare writes it. */
     private val compared = """{"segment": {"id": 1, "name": "The Hill", "rate": "speed", "distance_m": 400}, "line": null, "grid_m": [0, 100, 200, 300, 400],
-        "ahead_s": [0, 5, null, -20, -15], "gained": null, "lost": {"from_m": 200, "to_m": 240, "secs": 30}, "summary": "You finished 15 s behind Sam.", "notes": [],
+        "ahead_s": [0, 5, null, -20, -15], "gained": null, "lost": {"from_m": 200, "to_m": 240, "secs": 30, "text": "30 s"}, "summary": "You finished 15 s behind Sam.", "notes": [],
         "efforts": [
           {"id": 5, "activity_id": "a", "label": "You", "own": true, "pr": true, "elapsed_s": 75, "stopped_s": 30, "without_stops_s": 45, "avg_speed_mps": 5, "avg_power_w": 210,
            "stops": [{"secs": 30, "from_s": 20, "at_m": 210, "point": [51.002, -1]}], "secs": [0, 10, 20, 60, 75], "hr": null},
@@ -195,7 +195,9 @@ class ScreenRulesTest {
         val p = decode<SegmentEffortPage>(compared)
         val units = Units("metric")
         assertEquals(listOf(0.0, 5.0, null, -20.0, -15.0), p.aheadS)
-        assertEquals(listOf("You lost the most from 0.20 km to 0.24 km: 0:30."), gainedAndLost(p, units))
+        assertEquals(listOf("You lost the most from 0.20 km to 0.24 km: 30 s."), gainedAndLost(p, units))
+        val older = decode<SegmentEffortPage>(compared.replace(""", "text": "30 s"""", ""))
+        assertEquals(listOf("You lost the most from 0.20 km to 0.24 km: 0:30."), gainedAndLost(older, units))
         assertEquals("At 0.21 km, after 0:20", stopPlace(p.efforts[0].stops.single(), units))
         val figures = effortFigures(p, units).toMap()
         assertEquals(listOf("1:15 PR", "1:00"), figures["Time"])

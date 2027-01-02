@@ -81,7 +81,7 @@ struct SegmentEffortView: View {
 
     private func distance(_ m: Double) -> String { SegmentStats.distance(metres: m, units: session.units) }
     private func stretch(_ s: SegmentEffortPage.Section) -> String {
-        "from \(distance(s.fromM)) to \(distance(s.toM)): \(Units.clock(seconds: s.secs))"
+        "from \(distance(s.fromM)) to \(distance(s.toM)): \(s.text ?? Units.clock(seconds: s.secs))"
     }
 
     private func table(_ p: SegmentEffortPage) -> some View {

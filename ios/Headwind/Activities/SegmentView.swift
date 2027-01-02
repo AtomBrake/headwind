@@ -369,6 +369,8 @@ private struct TimesChart: View {
                     .symbolSize(30)
             }
         }
+        .dateAxis(points.map(\.date))
+        .chartYScale(domain: .automatic(includesZero: false))
         .chartYAxis {
             AxisMarks { value in
                 AxisGridLine()
@@ -423,5 +425,34 @@ enum SegmentDates {
 
     static func short(_ text: String) -> String {
         day(text)?.formatted(.dateTime.day().month(.abbreviated).year(.twoDigits)) ?? String(text.prefix(10))
+    }
+
+    /// The days below a chart: the first, the one halfway and the last, each one time. Left to itself, a chart of a few days shows only hours.
+    static func marks(_ days: [Date]) -> [Date] {
+        guard let first = days.min(), let last = days.max() else { return [] }
+        let between = Calendar.current.dateComponents([.day], from: first, to: last).day ?? 0
+        let halfway = Calendar.current.date(byAdding: .day, value: between / 2, to: first) ?? first
+        return Set([first, halfway, last]).sorted()
+    }
+
+    /// "12 Oct", with the year on a chart of many months.
+    static func mark(_ day: Date, in marks: [Date]) -> String {
+        let long = (marks.last ?? day).timeIntervalSince(marks.first ?? day) > 300 * 86400
+        let style = Date.FormatStyle.dateTime.day().month(.abbreviated)
+        return day.formatted(long ? style.year(.twoDigits) : style)
+    }
+}
+
+extension View {
+    /// Dates below a chart whose x values are days, with room at its sides for the first and the last one.
+    func dateAxis(_ days: [Date]) -> some View {
+        let marks = SegmentDates.marks(days)
+        return chartXScale(range: .plotDimension(padding: 24))
+            .chartXAxis {
+                AxisMarks(values: marks) { value in
+                    AxisGridLine()
+                    AxisValueLabel(anchor: .top) { if let day = value.as(Date.self) { Text(SegmentDates.mark(day, in: marks)) } }
+                }
+            }
     }
 }

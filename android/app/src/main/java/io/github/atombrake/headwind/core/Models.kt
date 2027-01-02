@@ -774,7 +774,11 @@ data class SegmentEffortPage(
     val choices: List<Choice> = emptyList(),
 ) {
     @Serializable data class Info(val id: Int, val name: String, val rate: String? = null)
-    @Serializable data class Section(val fromM: Double, val toM: Double, val secs: Double)
+    @Serializable data class Section(
+        val fromM: Double, val toM: Double, val secs: Double,
+        /** "12 s", as the summary says it; null from a server before it. */
+        val text: String? = null,
+    )
     @Serializable data class Choice(val id: Int, val group: String, val label: String)
     @Serializable data class Stop(val secs: Double, val fromS: Double, val atM: Double? = null, val point: List<Double>? = null)
     @Serializable data class Effort(

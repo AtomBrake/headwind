@@ -49,7 +49,7 @@ struct SegmentTests {
         try JSONDecoder.headwind.decode(SegmentEffortPage.self, from: Data(#"""
         {"segment": {"id": 1, "name": "The Hill", "sport": "ride", "rate": "speed", "distance_m": 400}, "line": [[51, -1], [51.001, -1], [51.002, -1], [51.003, -1], [51.004, -1]],
          "grid_m": [0, 100, 200, 300, 400], "ahead_s": [0, 5, null, -20, -15], "gained": null,
-         "lost": {"from_m": 200, "to_m": 240, "secs": 30, "i0": 2, "i1": 3}, "summary": "You finished 15 s behind Sam.", "notes": ["A note."],
+         "lost": {"from_m": 200, "to_m": 240, "secs": 30, "text": "30 s", "i0": 2, "i1": 3}, "summary": "You finished 15 s behind Sam.", "notes": ["A note."],
          "efforts": [
           {"id": 5, "activity_id": "a", "label": "You", "own": true, "elapsed_s": 75, "stopped_s": 30, "without_stops_s": 45, "avg_power_w": 210, "hr": null, "power": null,
            "stops": [{"secs": 30, "from_s": 20, "at_m": 210, "point": [51.002, -1]}], "secs": [0, 10, 20, 60, 75], "speed": [10, 10, 2, 2, 10]},
@@ -61,9 +61,16 @@ struct SegmentTests {
 
     @Test func anEffortBesideAnother() throws {
         let p = try compared()
-        #expect(p.aheadS == [0, 5, nil, -20, -15] && p.gained == nil && p.lost?.secs == 30)
+        #expect(p.aheadS == [0, 5, nil, -20, -15] && p.gained == nil && p.lost?.secs == 30 && p.lost?.text == "30 s")
         #expect(p.efforts[0].stops.first?.atM == 210 && p.efforts[0].withoutStopsS == 45 && p.efforts[0].avgPowerW == 210)
         #expect(p.groups == ["PRs", "Your other efforts"] && p.place(at: 260) == 3)
+    }
+
+    @Test func aChartOfAFewDaysShowsTheirDates() throws {
+        func days(_ texts: String...) -> [Date] { texts.compactMap(SegmentDates.day) }
+        #expect(SegmentDates.marks(days("2026-11-02", "2026-11-01")) == days("2026-11-01", "2026-11-02"))
+        #expect(SegmentDates.marks(days("2026-11-01", "2026-11-02", "2026-11-11")) == days("2026-11-01", "2026-11-06", "2026-11-11"))
+        #expect(SegmentDates.marks(days("2026-11-01", "2026-11-01")).count == 1 && SegmentDates.marks([]).isEmpty)
     }
 
     @Test func whereTheOtherAthleteWasAtThatMoment() throws {
