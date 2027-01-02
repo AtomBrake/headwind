@@ -794,7 +794,11 @@ data class SegmentPage(
     val classes: Map<String, Int>? = null,
     val stats: Stats? = null,
     val efforts: List<Effort> = emptyList(),
+    /** Why it has none (api 41): activities go along it in the other direction or in a different sport. Null if none do. */
+    val noEfforts: NoEfforts? = null,
 ) {
+    /** What an effort is, the reasons, the segment in the other direction if there is one, and what you can do on the web (null for a friend's). */
+    @Serializable data class NoEfforts(val rule: String, val reasons: List<String> = emptyList(), val reverseId: Int? = null, val onWeb: String? = null)
     @Serializable data class Stats(val total: Int? = null, val avgS: Double? = null, val avgSpeedMps: Double? = null)
     @Serializable data class Effort(
         val id: Int, val activityId: String, val activityName: String? = null, val sport: String? = null, val date: String? = null,

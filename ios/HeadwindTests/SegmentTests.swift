@@ -20,6 +20,15 @@ struct SegmentTests {
         #expect(e.allSatisfy { $0.pausedText == nil })
     }
 
+    @Test func whyASegmentHasNoEfforts() throws {
+        func page(_ more: String) throws -> SegmentPage {
+            try JSONDecoder.headwind.decode(SegmentPage.self, from: Data(#"{"id": 1, "name": "Lane", "sport": "foot", "efforts": []\#(more)}"#.utf8))
+        }
+        let why = try #require(try page(#", "no_efforts": {"rule": "A rule.", "reasons": ["3 rides.", "1 swim."], "reverse_id": 7, "on_web": null}"#).noEfforts)
+        #expect(why.rule == "A rule." && why.reasons == ["3 rides.", "1 swim."] && why.reverseId == 7 && why.onWeb == nil)
+        #expect(try page(#", "no_efforts": null"#).noEfforts == nil && page("").noEfforts == nil)        // null, and an older server
+    }
+
     /// One effort beside another (GET /api/v1/segments/<id>/efforts/<effort>), as services/segment_compare.compare writes it.
     private func compared() throws -> SegmentEffortPage {
         try JSONDecoder.headwind.decode(SegmentEffortPage.self, from: Data(#"""

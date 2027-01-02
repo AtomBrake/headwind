@@ -57,7 +57,7 @@ struct SegmentView: View {
                         }
                         if p.efforts.isEmpty {
                             Card(title: nil) {
-                                Text(emptyText(p)).foregroundStyle(.secondary)
+                                if let why = p.noEfforts { NoEffortsReason(why: why) } else { Text(emptyText(p)).foregroundStyle(.secondary) }
                             }
                         }
                         if p.leaderboard.count > 1 {
@@ -148,6 +148,28 @@ struct SegmentView: View {
         } catch {
             self.error = error
         }
+    }
+}
+
+/// Why a segment has no efforts, as its web page says it, with the segment in the other direction if there is one.
+private struct NoEffortsReason: View {
+    var why: SegmentPage.NoEfforts
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("No efforts yet.").font(.headline)
+            Text(why.rule).foregroundStyle(.secondary)
+            ForEach(why.reasons, id: \.self) { Text($0) }
+            if let other = why.reverseId {
+                NavigationLink("Open the segment in the other direction") { SegmentView(id: other, name: "Segment") }
+                    .accessibilityIdentifier("segment-reverse")
+            }
+            if let web = why.onWeb { Text(web).font(.footnote).foregroundStyle(.secondary) }
+        }
+        .font(.subheadline)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("no-efforts-reason")
     }
 }
 

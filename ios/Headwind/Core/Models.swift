@@ -570,6 +570,18 @@ struct SegmentPage: Decodable {
     var classes: [String: Int]?
     var stats: Stats?
     var efforts: [Effort]
+    /// Why it has none (api 41): activities go along it in the other direction or in a different sport. Nil if none do.
+    var noEfforts: NoEfforts?
+
+    struct NoEfforts: Decodable {
+        /// What counts as an effort on this segment.
+        var rule: String
+        var reasons: [String]
+        /// The segment in the other direction, if there is one.
+        var reverseId: Int?
+        /// What you can do about it on the web; nil for a segment of a friend.
+        var onWeb: String?
+    }
 
     struct Stats: Decodable {
         var total: Int

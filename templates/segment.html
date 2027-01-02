@@ -345,11 +345,11 @@
 </div>
 {% else %}
 <div class="card" style="text-align:center; padding:2rem; color:var(--text-muted);">
-  {% if matching %}No efforts found yet.{% elif only %}No {{ 'e-bike' if only == 'ebike' else 'bike' }} efforts on this segment yet.{% elif why_none and (why_none.other_way or why_none.other_sports) %}
+  {% if matching %}No efforts found yet.{% elif only %}No {{ 'e-bike' if only == 'ebike' else 'bike' }} efforts on this segment yet.{% elif why_none %}
   <!-- Activities do go along it, but not as its efforts (services/segment_no_efforts.py) -->
-  <p style="margin:0 0 0.8rem;"><b>No efforts yet.</b> An effort goes from the start to the finish, in the sport of the segment ({{ family_label }}).</p>
+  <p style="margin:0 0 0.8rem;"><b>No efforts yet.</b> {{ why_none.rule }}</p>
   {% if why_none.other_way %}
-  <p style="margin:0 0 0.5rem;">{{ why_none.other_way }} went along it from the finish to the start.</p>
+  <p style="margin:0 0 0.5rem;">{{ why_none.other_way }}</p>
   {% if why_none.reverse_id %}
   <p style="margin:0 0 1rem;"><a href="{{ url_for('segments.detail', sid=why_none.reverse_id) }}">Open the segment in the other direction</a></p>
   {% elif mine %}
@@ -359,7 +359,7 @@
   {% endif %}
   {% endif %}
   {% for f, text in why_none.other_sports %}
-  <p style="margin:0 0 0.5rem;">{{ text }} went along it from the start to the finish.</p>
+  <p style="margin:0 0 0.5rem;">{{ text }}</p>
   {% if mine %}
   <form method="POST" action="{{ url_for('segments.set_sport', sid=seg.id) }}" style="margin:0 0 1rem;">
     <input type="hidden" name="sport" value="{{ f }}">

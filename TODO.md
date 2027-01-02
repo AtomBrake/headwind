@@ -120,8 +120,6 @@ The sequence is: the dev branch and the channels, the new name, then the first s
 
 - [ ] **A deleted segment of a friend comes back** (found 2027-01-01). The next sync makes it again (`outdated` in `services/segment_sources.py`). An import of the Strava export already asks first (`services/segment_deleted.py`). Use the same table for the sync, and give a way to get the segment back.
 
-- [ ] **Show in the phone apps why a segment has no efforts** (2027-01-01). The web page tells you which activities go along it in the other direction or in a different sport (`services/segment_no_efforts.py`). The apps show only "No efforts yet." (`SegmentView.swift`, `Models.kt`). Add the reason to `GET /api/v1/segments/<id>`.
-
 ### Nutrition
 
 - [ ] **Log anything you eat or drink from a photo and a description** (asked 2026-11-22). This is built on the web (CHANGELOG, Unreleased):

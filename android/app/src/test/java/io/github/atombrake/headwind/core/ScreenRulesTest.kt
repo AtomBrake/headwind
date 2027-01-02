@@ -143,6 +143,14 @@ class ScreenRulesTest {
         assertEquals(listOf(null, "0:20 paused", null, null), decode<SegmentPage>(segment).efforts.map { it.paused })
     }
 
+    @Test fun whyASegmentHasNoEfforts() {
+        fun why(more: String) = decode<SegmentPage>("""{"id": 1, "name": "Lane"$more}""").noEfforts
+        assertEquals(SegmentPage.NoEfforts("A rule.", listOf("3 rides.", "1 swim."), 7, null),
+            why(""", "no_efforts": {"rule": "A rule.", "reasons": ["3 rides.", "1 swim."], "reverse_id": 7, "on_web": null}"""))
+        assertEquals(null, why(""", "no_efforts": null"""))
+        assertEquals(null, why(""))                                     // a server before api 41
+    }
+
     @Test fun theNotesOfASegmentSayWhoseItIs() {
         fun notes(more: String) = decode<SegmentPage>("""{"id": 1, "name": "x", $more}""").notes
         assertEquals(emptyList<String>(), notes(""""mine": true"""))

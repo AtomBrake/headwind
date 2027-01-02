@@ -83,6 +83,8 @@
 - **A segment with no efforts now tells you why.** An effort goes from the start to the finish, in the sport of the segment. Thus a segment up a hill stayed empty if you only ran down it, and nothing told you the reason.
   - The page of the segment now shows how many activities go along it in the other direction, and how many in a different sport.
   - One button makes a segment in the other direction. A different button changes the sport.
+  - The iPhone and Android apps show the same reason on the screen of the segment. They open the segment in the other direction if there is one. To make that segment or to change the sport, use the web page.
+  - `GET /api/v1/segments/<id>` has the new field `no_efforts` (API 41).
   - The result of a Strava import tells you how many of the new segments have no efforts.
 - **A short segment from a Strava export matches the activity from which it was made.** If its start or finish was more than 30 m from your track, no activity matched it. Headwind now puts the two ends on your track. To correct a segment that you imported before, delete it and import the export again.
 - **An edited GPX route follows roads and paths.** After **Edit as a copy**, a waypoint that you moved or added in the line stayed on straight lines. Now the part that you change follows roads and paths, for the sport of the route. All other parts keep the line and the heights of the file.
