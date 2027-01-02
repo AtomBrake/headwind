@@ -125,6 +125,7 @@ one section for each upgrade.
 3. Run the tests as CI does: `PYTHONWARNDEFAULTENCODING=1 python -m pytest tests -q -n auto` (not with `-p no:warnings`).
 4. Make sure that the README and the pages in `docs/` describe the changes in this release. Include each line of `## [Unreleased]` that a user would see. Each new page or feature needs a picture.
    - Add a shot to `SHOTS` in `scripts/screenshots.py`, and put the picture in `docs/SCREENSHOTS.md` and in the page that describes the feature. If the demo has no data for it, add the data to `scripts/screenshot_data.py`.
+   - Pictures of the phone apps are in `docs/screenshots-apps/`. `scripts/screenshots.py` does not take them: they come from the UI tests, with generated data. Take a new one if the screen changed.
    - Run `demo/brouter.sh start`, because the route planner needs it. Then take all the pictures: `python3 scripts/screenshots.py --build <a demo build that passed its audit> --python <a Python with requirements.txt>`. Use only generated data.
    - Look at each picture. If one is wrong, correct the cause and take it again with `--only <name>`.
    - Run `python3 scripts/screenshots.py --checked`. It writes in `docs/screenshots/checked.json` which pages the pictures show. Commit this file with the pictures.

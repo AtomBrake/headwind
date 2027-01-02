@@ -92,6 +92,8 @@ If a segment has no efforts, its page tells you if activities go along it in the
 
 In the iPhone and Android apps, **Segments** is at the top of the **Activities** list. It lists the segments of one sport. You can sort the list, and find a segment by its name.
 
+<img src="screenshots-apps/segments.jpg" alt="Segments in the iPhone app: the list, and a segment that shows why it has no efforts" width="600">
+
 If you import your Strava export again, Headwind does not bring back the segments that you deleted. **To review** lists them, and you select the ones that you want back.
 
 The segments and efforts of linked friends show on the same leaderboard.
