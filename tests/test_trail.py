@@ -697,6 +697,14 @@ def test_the_pages(client):
     with app.app_context():
         c = get_db().execute("SELECT id, startDate, endDate, sports FROM Challenge").fetchone()
     assert (c['startDate'], c['endDate'], c['sports']) == (None, None, None)
+    from services import privacy_zones
+    held = 'This trail goes into one of your privacy zones.'
+    assert held not in client.get(f"/challenges/{c['id']}").get_data(as_text=True)
+    with app.app_context():
+        zone = privacy_zones.add(get_db(), 1, 'Home', *at(2000))
+    assert held in client.get(f"/challenges/{c['id']}").get_data(as_text=True)
+    with app.app_context():
+        privacy_zones.remove(get_db(), 1, zone['id'])
 
     page = client.get(f'/challenges/{c["id"]}').get_data(as_text=True)
     data = page_data(page, 'trailData')
@@ -771,3 +779,28 @@ def test_finishing_on_the_same_day_shares_the_place(pair):
         people = [(1, 'Tom', None, True), (7, 'Alex', None, False)]
         return [(o['name'], o['finished'], o['place']) for o in trail.progress(d, c, people, date(2026, 11, 20))['riders']]
     assert on(tom, places) == [('Alex', '2026-03-11', 1), ('Tom', '2026-03-11', 1)]
+
+
+def test_a_zone_made_after_the_trail_holds_it_back_from_friends_not_in_it_yet(pair):
+    tom, alex = pair
+    from services import privacy_zones
+
+    def sent():
+        r = tom.test_client().get('/api/feed?manifest=1', headers={'X-Feed-Token': 'for-alex'}).get_data(as_text=True)
+        return [x for x in map(json.loads, r.splitlines()) if x['type'] == 'challenge']
+    start(tom, tokens=[])
+    c, token_id = cid(tom), on(tom, lambda d: challenges.invitable(d)[0]['id'])
+    form = MultiDict({'metric': 'trail', 'every': '1', 'tokens': str(token_id)})
+    zone = on(tom, lambda d: privacy_zones.add(d, 1, 'Home', *at(2025), radius=200))        # between two of its points
+    assert on(tom, lambda d: challenges.edit_challenge(d, c, 1, form)) == 'This trail goes into one of your privacy zones, thus you cannot invite more friends to it.'
+    on(tom, lambda d: privacy_zones.remove(d, 1, zone['id']))
+    assert on(tom, lambda d: challenges.edit_challenge(d, c, 1, form)) is None and len(sent()) == 1
+    on(tom, lambda d: privacy_zones.add(d, 1, 'Home', *at(2025), radius=200))
+    assert sent() == [] and on(tom, lambda d: trail.in_a_zone(d, 1, c))
+
+    def joined(d):
+        d.execute('INSERT INTO ChallengeMember (challengeId, friendId, ref, tokenId) VALUES (?, 1, ?, ?)', [c, 'a' * 16, token_id])
+        d.commit()
+    on(tom, joined)
+    assert len(sent()) == 1, 'a friend in it has the line, and would be out of it without one'
+    assert on(tom, lambda d: challenges.edit_challenge(d, c, 1, form)) is None, 'the others can still be changed'

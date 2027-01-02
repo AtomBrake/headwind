@@ -53,6 +53,7 @@
   {{ c.title }} · {{ challenge_dates(c) }}{% if c.creator and not c.mine %} · started by {{ c.creator }}{% endif %}
   {%- if c.invited %} · sent to {{ c.invited | join(', ') }}{% endif %} · {{ challenge_chip(c) }}
 </div>
+{% if held %}<div class="flash">This trail goes into one of your privacy zones. Headwind does not send it to a friend who is not in the challenge yet. Friends who are in it already have the trail.</div>{% endif %}
 {% if c.busy %}<div class="flash">Headwind still calculates the parts that are already done, from the activities here. This page shows each part when it is ready.</div>{% endif %}
 {% if me and me.note %}<div class="card" style="margin-bottom:1rem;"><strong>🎉 {{ me.note }}</strong></div>{% endif %}
 

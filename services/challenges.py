@@ -194,6 +194,8 @@ def read_form(db, rider_id, form, row=None, suggest=False):
     if row is not None:
         old = {r[0] for r in db.execute('SELECT tokenId FROM ChallengeInvite WHERE challengeId=?', [row['id']])}
         tokens |= (old - can) | (old & joined_tokens(db, row['id']))
+        if metric == TRAIL and tokens - old and trail.in_a_zone(db, rider_id, row['id']):
+            return 'This trail goes into one of your privacy zones, thus you cannot invite more friends to it.'
     if can and not tokens and metric != TRAIL and not suggest:
         return 'Select at least one friend to invite.'
     first, last = _date(form.get('startDate')), _date(form.get('endDate'))
@@ -498,7 +500,8 @@ def feed_lines(db, rider, token_id, zones=None):
     """The 'challenge' lines for a rider's feed, as read with one friend's token: the challenges this rider started and invited that friend to,
     and the ones they joined from a friend. `own` says whether this rider started it, and `friendsInvite`, on those, whether the ones in it may
     invite friends. `invite` is on one joined from a friend, for a friend the rider invited to it (challenge_invites.line_invite). A segment race's line has its class and its segments'
-    shapes (segment_race.line_segments, leaving out any in the rider's privacy zones, `zones`); a race left with none isn't sent."""
+    shapes (segment_race.line_segments, leaving out any in the rider's privacy zones, `zones`); a race left with none isn't sent, and
+    neither is a trail of ours that goes into one, to a friend who isn't in it yet."""
     from services import challenge_invites
     out = []
     for c in db.execute('''SELECT * FROM Challenge c WHERE riderId=? AND joined=1
@@ -526,8 +529,12 @@ def feed_lines(db, rider, token_id, zones=None):
             t = db.execute('SELECT name, distanceM, line FROM ChallengeTrail WHERE challengeId=?', [c['id']]).fetchone()
             if t is None:
                 continue
+            points = json.loads(t['line'])
+            # A zone made after the trail: only a friend who is in it, and so has the line, still gets it (with none, they'd be out of it)
+            if c['mine'] and zones and zones.touches(points) and token_id not in joined_tokens(db, c['id']):
+                continue
             line['sports'] = favourites.parse_set(c['sports'])
-            line['trail'] = {'name': t['name'], 'distanceM': t['distanceM'], 'line': json.loads(t['line'])}
+            line['trail'] = {'name': t['name'], 'distanceM': t['distanceM'], 'line': points}
             line['excluded'] = trail.line_excluded(db, c['id'])
         out.append(line)
     return out

@@ -84,7 +84,10 @@ def build_zip(db, database):
             except Exception as e:                   # a broken table must not stop the rest being collected
                 z.writestr(name, json.dumps({'error': str(e)}))
         for path in logs.files():
-            z.write(path, f'logs/{os.path.basename(path)}')
+            # Again, line by line: a file from before an update can hold what redact() didn't know then
+            with open(path, encoding='utf-8', errors='replace') as src, z.open(f'logs/{os.path.basename(path)}', 'w') as out:
+                for line in src:
+                    out.write(logs.redact(line).encode('utf-8'))
         if not logs.files():
             z.writestr('logs/README.txt', 'No log file: LOG_DIR is off or the log folder could not be created. Copy `docker logs headwind` instead.')
     return buf.getvalue()

@@ -372,7 +372,7 @@ def _without_zones(db, tables, zones):
         ids = set()
         have = {}
         for aid, a, b, c, d, cells in db.execute('SELECT activityId, minLat, maxLat, minLng, maxLng, cells FROM ActivityTrack').fetchall():
-            have[aid] = a is not None and zones.may_cross([a, b, c, d], cells)
+            have[aid] = zones.may_cross([a, b, c, d], cells)       # no box: no GPS, or one point, which can be inside
         for (aid,) in db.execute('SELECT activityId FROM ActivityStream').fetchall() if 'ActivityStream' in tables else []:
             if have.get(aid, True):
                 ids.add(aid)
