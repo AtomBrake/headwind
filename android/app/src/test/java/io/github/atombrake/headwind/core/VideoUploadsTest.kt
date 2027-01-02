@@ -1,6 +1,7 @@
 package io.github.atombrake.headwind.core
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -132,6 +133,32 @@ class VideoUploadsTest {
         time += 31L * 24 * 3600 * 1000
         assertTrue(uploads().videos.isEmpty())                                  // and not for ever
         assertEquals(listOf("index.json"), files.list()!!.toList())
+    }
+
+    @Test fun aNewPairingWhileAVideoIsMadeSmallerKeepsItForItsServer() = runTest {
+        val session = session("https://videos.example.com")
+        val uploads = uploads(session) { _, to ->
+            to.writeText("small")
+            reply(200, """{"ok": true, "api": ${ApiClient.MINIMUM_API}}""")
+            session.pair(Pairing(home, "hw_TestOnlyNotARealToken0123456789abcdefghij"))
+            VideoPlace()
+        }
+        uploads.pick()
+        uploads.send()
+        assertEquals(1, server.requestCount)                                    // the ping of the new pairing
+        assertEquals("https://videos.example.com" to WaitingVideo.State.Waiting, uploads.videos.single().let { it.server to it.state })
+    }
+
+    @Test fun aNewPairingWhileAVideoIsCopiedKeepsItForItsServer() = runTest {
+        val session = session("https://videos.example.com")
+        val uploads = uploads(session)
+        reply(200, """{"ok": true, "api": ${ApiClient.MINIMUM_API}}""")
+        uploads.add("activities/7") { file ->
+            file.writeText("video")
+            runBlocking { session.pair(Pairing(home, "hw_TestOnlyNotARealToken0123456789abcdefghij")) }
+        }
+        assertEquals("https://videos.example.com", uploads.videos.single().server)
+        assertFalse(uploads.waits)
     }
 
     @Test fun aVideoOfARecordingIsHandedOverAfterItsUpload() = runTest {

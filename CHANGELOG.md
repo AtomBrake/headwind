@@ -72,6 +72,7 @@
 - **A paused friend code gets nothing about you**, also not your name.
 - **Caches between two Headwinds do not keep the photos of foods.**
 - **The diagnostics file hides links and keys in older log files too.**
+- **A photo, a video or a food entry goes only to the Headwind that it was made for**, also if you connect the phone to a different Headwind during an upload. What is left waits on the phone for its own Headwind. This needs the new iPhone and Android apps.
 - **The copy for troubleshooting leaves out more places**: photos, cropped tracks, and the segments and trails of challenges.
 - **Large or unusual files cannot stop Headwind.** This applies to GPX files, videos, Strava exports and backups.
 - **The log is safer.** A long address cannot slow down Headwind, and cannot write a false line in the log.

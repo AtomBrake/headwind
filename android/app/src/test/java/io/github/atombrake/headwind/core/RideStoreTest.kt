@@ -1,9 +1,14 @@
 package io.github.atombrake.headwind.core
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -18,6 +23,8 @@ import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** The recordings on the phone and their upload: UploadRoutingTests, RideServerTests and the photo cases of the iPhone. */
 class RideStoreTest {
@@ -170,6 +177,50 @@ class RideStoreTest {
         assertTrue(names[0].removeSuffix(".jpg") in photo.body!!.utf8())
         assertEquals(3, server.requestCount)
         assertTrue(store.rides.single().photos.isEmpty() && !store.photoFile(ride, names[1]).exists())
+    }
+
+    /** The user pairs the phone with a different server while the first photo goes up: an activity with the same id there is another one. */
+    @Test fun afterANewPairingTheOtherPhotosAndTheVideoWait() = runTest {
+        val session = session()
+        var handedOver = 0
+        val store = RideStore(folder.root.resolve("my recordings"), session, { home }, takeVideo = { _, _, _ -> handedOver++; true })
+        val ride = store.ride()
+        store.addPhoto(byteArrayOf(1), ride)
+        store.addPhoto(byteArrayOf(2), ride)
+        store.addVideo(ride) { it.writeText("video") }
+        val names = store.rides.single().photos
+        val paired = CountDownLatch(1)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val photo = request.url.encodedPath.endsWith("/photos")
+                if (photo) paired.await(10, TimeUnit.SECONDS)
+                return MockResponse.Builder().code(201).body(if (photo) """{"ok":true}""" else """{"status":"created","id":"7"}""").build()
+            }
+        }
+        val next = MockWebServer()
+        next.start()
+        try {
+            val upload = launch { store.uploadPending() }
+            withContext(Dispatchers.IO) { repeat(2) { server.takeRequest() } }            // the recording, and the first photo
+            next.enqueue(MockResponse.Builder().code(200).body("""{"ok":true,"api":${ApiClient.MINIMUM_API}}""").build())
+            session.pair(Pairing(next.url("/").toString().trimEnd('/'), token))
+            paired.countDown()
+            upload.join()
+            assertEquals(1, next.requestCount)                       // its ping
+            assertEquals(2, server.requestCount)
+            assertEquals(names.drop(1), store.rides.single().photos)
+            assertTrue(names.drop(1).all { store.photoFile(ride, it).exists() } && handedOver == 0)
+            store.uploadPending()
+            assertEquals(1, next.requestCount)
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) = MockResponse.Builder().code(200).body("""{"ok":true,"api":${ApiClient.MINIMUM_API}}""").build()
+            }
+            session.pair(Pairing(home, token))                       // and back again
+            store.uploadPending()
+            assertTrue(store.rides.single().photos.isEmpty() && handedOver == 1)
+        } finally {
+            next.close()
+        }
     }
 
     @Test fun aBikeAfterTheUploadGoesToTheServerFirst() = runTest {

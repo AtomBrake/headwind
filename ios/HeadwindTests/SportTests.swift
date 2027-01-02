@@ -448,6 +448,104 @@ struct WatchRecordingTests {
     }
 }
 
+/// The user pairs the phone with a different server while a photo goes up: an activity with the same id there is another one.
+@MainActor
+@Suite(.serialized)
+struct NewPairingTests {
+    private let token = "hw_TestOnlyNotARealToken0123456789abcdefghij"
+    private let home = URL(string: "https://home.photos.test")!
+    private let next = URL(string: "https://next.photos.test")!
+
+    init() {
+        _ = URLProtocol.registerClass(SlowPhotoServer.self)
+        SlowPhotoServer.reset()
+    }
+
+    private func until(_ done: () -> Bool) async throws {
+        for _ in 0..<1000 where !done() { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(done())
+    }
+
+    @Test func theOtherPhotosWaitForTheirServer() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "store-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = RideStore(directory: dir), unpaired = Session(store: MemoryPairingStore(), defaults: tempDefaults())
+        let session = Session(store: MemoryPairingStore(Pairing(server: home, token: token)), defaults: tempDefaults())
+        store.serverForNewRides = { [home] in home }
+        let ride = try store.addSession(summary: .session(start: start, elapsed: 1200, sport: .strength), source: .phone)
+        for byte in [UInt8(1), 2] { try await store.addPhoto(Data([byte]), to: ride, using: unpaired) }
+        let names = try #require(store.rides.first?.pendingPhotos)
+
+        let upload = Task { await store.uploadPending(using: session) }
+        try await until { SlowPhotoServer.asked.contains { $0.hasSuffix("/photos") } }
+        try await session.pair(with: Pairing(server: next, token: token))
+        SlowPhotoServer.release()
+        await upload.value
+        #expect(SlowPhotoServer.asked.filter { $0.hasSuffix("/photos") } == ["home.photos.test/api/v1/activities/7/photos"])
+        #expect(store.rides.first?.pendingPhotos == [names[1]])
+        #expect(FileManager.default.fileExists(atPath: store.pendingPhotoURL(names[1], of: ride).path(percentEncoded: false)))
+
+        try await session.pair(with: Pairing(server: home, token: token))              // and back again
+        await store.uploadPending(using: session)
+        #expect(store.rides.first?.pendingPhotos?.isEmpty == true)
+        #expect(!SlowPhotoServer.asked.contains { $0.hasPrefix("next.") && !$0.hasSuffix("/ping") })
+    }
+
+    @Test func whatIsForOneServerGoesToNoOther() async throws {
+        let session = Session(store: MemoryPairingStore(Pairing(server: home, token: token)), defaults: tempDefaults())
+        await #expect(throws: AppError.self) {
+            try await session.call(on: next) { client async throws(AppError) in try await client.get("ping", as: PingInfo.self) }
+        }
+        #expect(SlowPhotoServer.asked.isEmpty)
+    }
+
+    @Test func aLateRefusalFromTheServerBeforeKeepsTheNewPairing() async throws {
+        let session = Session(store: MemoryPairingStore(Pairing(server: home, token: token)), defaults: tempDefaults())
+        let new = Pairing(server: next, token: token)
+        await #expect(throws: AppError.self) {
+            try await session.call { _ async throws(AppError) -> Bool in
+                try await session.pair(with: new)
+                throw AppError.unauthorised
+            }
+        }
+        #expect(session.pairing == new && !session.wasRevoked)
+    }
+}
+
+/// Answers for the made-up hosts only. A photo's reply waits for `release`.
+private final class SlowPhotoServer: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) private static var requests: [String] = []
+    nonisolated(unsafe) private static var released = false
+    private static let lock = NSLock()
+
+    static func reset() { lock.withLock { (requests, released) = ([], false) } }
+    static func release() { lock.withLock { released = true } }
+    static var asked: [String] { lock.withLock { requests } }
+
+    override class func canInit(with request: URLRequest) -> Bool { request.url?.host()?.hasSuffix(".photos.test") == true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        let url = request.url!, path = url.path()
+        Self.lock.withLock { Self.requests.append((url.host() ?? "") + path) }
+        guard path.hasSuffix("/photos") else {
+            return reply(path.hasSuffix("/ping") ? #"{"ok": true, "api": \#(APIClient.minimumAPI)}"# : #"{"status": "created", "id": 7}"#)
+        }
+        DispatchQueue.global().async {
+            for _ in 0..<1000 where !Self.lock.withLock({ Self.released }) { usleep(10_000) }
+            self.reply(#"{"ok": true}"#)
+        }
+    }
+
+    private func reply(_ body: String) {
+        let head = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: head, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
 @MainActor
 struct RideServerTests {
     let home = URL(string: "https://bike.example.com")!

@@ -69,6 +69,8 @@ private struct PhotoUpload: Identifiable {
     var jpeg: Data?
     var preview: UIImage?
     var state: State = .preparing
+    /// The one that has the activity: the photo goes to no other.
+    var server: URL?
     /// The server's client_id, the same on every try, so a retry after a dropped reply isn't added twice.
     var clientID: String
 }
@@ -330,8 +332,9 @@ struct PhotosCard: View {
     private func add(_ items: [PhotosPickerItem]) {
         let picked = items.filter(\.isVideo)
         reading.formUnion(picked.compactMap(\.itemIdentifier))
-        if !picked.isEmpty { Task { for item in picked { await addVideo(item) } } }
-        let added = items.filter { !$0.isVideo }.map { PhotoUpload(item: $0, clientID: $0.itemIdentifier ?? UUID().uuidString) }
+        let server = session.pairing?.server
+        if !picked.isEmpty { Task { for item in picked { await addVideo(item, on: server) } } }
+        let added = items.filter { !$0.isVideo }.map { PhotoUpload(item: $0, server: server, clientID: $0.itemIdentifier ?? UUID().uuidString) }
         uploads += added
         Task {
             for upload in added { await prepare(upload.id) }
@@ -340,7 +343,8 @@ struct PhotosCard: View {
 
     /// What was selected of those the app offered.
     private func add(_ these: [SuggestedPhoto]) {
-        let added = these.filter { !$0.isVideo }.map { PhotoUpload(suggested: $0, clientID: $0.id) }
+        let server = session.pairing?.server
+        let added = these.filter { !$0.isVideo }.map { PhotoUpload(suggested: $0, server: server, clientID: $0.id) }
         uploads += added
         Task {
             for upload in added { await prepare(upload.id) }
@@ -351,7 +355,7 @@ struct PhotosCard: View {
             for video in picked {
                 if let file = await PhotoSuggestions.video(of: video) {
                     do throws(AppError) {
-                        try videoUploads.add(file, to: activity, place: video.place)
+                        try videoUploads.add(file, to: activity, on: server, place: video.place)
                     } catch {
                         self.error = error
                     }
@@ -363,7 +367,7 @@ struct PhotosCard: View {
         }
     }
 
-    private func addVideo(_ item: PhotosPickerItem) async {
+    private func addVideo(_ item: PhotosPickerItem, on server: URL?) async {
         defer { if let id = item.itemIdentifier { reading.remove(id) } }
         guard let video = try? await item.loadTransferable(type: PickedVideo.self) else {
             error = VideoPrep.unreadable
@@ -371,7 +375,7 @@ struct PhotosCard: View {
         }
         do throws(AppError) {
             // With its time from the library, it isn't offered while it is made smaller
-            try videoUploads.add(video.file, to: activity, place: onPhone.first { $0.id == item.itemIdentifier }?.place ?? VideoPlace())
+            try videoUploads.add(video.file, to: activity, on: server, place: onPhone.first { $0.id == item.itemIdentifier }?.place ?? VideoPlace())
         } catch {
             self.error = error
         }
@@ -382,7 +386,7 @@ struct PhotosCard: View {
             error = .validationError(message: "Headwind could not read that picture.")
             return
         }
-        uploads.append(PhotoUpload(jpeg: jpeg, preview: UIImage(data: jpeg), state: .waiting, clientID: UUID().uuidString))
+        uploads.append(PhotoUpload(jpeg: jpeg, preview: UIImage(data: jpeg), state: .waiting, server: session.pairing?.server, clientID: UUID().uuidString))
         Task { await pump() }
     }
 
@@ -415,7 +419,7 @@ struct PhotosCard: View {
             let id = uploads[i].id, fields = (uploads[i].suggested?.place.fields ?? [:]).merging(["client_id": uploads[i].clientID]) { $1 }
             uploads[i].state = .sending
             do throws(AppError) {
-                let reply = try await session.call { client async throws(AppError) in
+                let reply = try await session.call(on: uploads[i].server) { client async throws(AppError) in
                     try await client.upload(path, query: PhotoList.withVideos, file: jpeg, filename: "photo.jpg", mimeType: "image/jpeg", fields: fields,
                                             as: PhotoList.self)
                 }

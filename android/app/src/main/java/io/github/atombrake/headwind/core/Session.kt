@@ -115,14 +115,20 @@ class Session(
     suspend inline fun <reified T> load(path: String, query: Map<String, String> = emptyMap()): T =
         call { it.get(path, query, serializer<T>()) }
 
-    suspend fun <T> call(request: suspend (ApiClient) -> T): T {
-        val p = pairing ?: throw AppError.NotPaired
+    /**
+     * With [server], the request goes only if the phone is still paired with that one: for what was made for one server, such as a recording. The
+     * pairing can change while earlier requests are on their way.
+     */
+    suspend fun <T> call(server: String? = null, request: suspend (ApiClient) -> T): T {
+        val p = pairing?.takeIf { server == null || it.isSameServer(server) } ?: throw AppError.NotPaired
         try {
             return request(clientFor(p))
         } catch (e: AppError.Unauthorised) {
             AppLog.sync.error("The server refused this phone's token (HTTP 401)")
-            unpair()
-            wasRevoked = true
+            if (pairing == p) {                             // and not paired with another one meanwhile
+                unpair()
+                wasRevoked = true
+            }
             throw e
         }
     }

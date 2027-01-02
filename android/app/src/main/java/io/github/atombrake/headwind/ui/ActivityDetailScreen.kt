@@ -209,14 +209,15 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
     var onPhone by remember(item.id) { mutableStateOf(emptyList<SuggestedPhoto>()) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { picked ->
         if (picked.isNotEmpty()) performAction {
+            val server = session.pairing?.server                 // it has this activity: what is left goes to no other
             for (uri in picked) {
                 if (VideoPrep.isVideo(context, uri)) {
                     // Goes up in the background (VideoWork). With its time from the library, it isn't offered while it is made smaller
-                    videos.add(path, VideoPlace(taken = PhotoSuggestions.picked("$uri", onPhone)?.taken), VideoPrep.copy(context, uri))
+                    videos.add(path, VideoPlace(taken = PhotoSuggestions.picked("$uri", onPhone)?.taken), server, VideoPrep.copy(context, uri))
                     continue
                 }
                 val jpeg = PhotoPrep.jpeg(context, uri, keepPlace = true)
-                val reply = session.call { client ->
+                val reply = session.call(server) { client ->
                     client.upload<PhotosReply>("$path/photos?videos=1", jpeg, "photo.jpg", mapOf("client_id" to UUID.randomUUID().toString()))
                 }
                 detail = detail?.copy(photos = reply.photos)
@@ -239,13 +240,14 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
     }
 
     fun addSuggested(these: List<SuggestedPhoto>) = performAction {
+        val server = session.pairing?.server
         for (photo in these) {
             if (photo.isVideo) {
-                videos.add(path, VideoPlace(taken = photo.taken), VideoPrep.copy(context, photo.uri.toUri()))
+                videos.add(path, VideoPlace(taken = photo.taken), server, VideoPrep.copy(context, photo.uri.toUri()))
                 continue
             }
             val jpeg = PhotoPrep.jpeg(context, photo.uri.toUri(), keepPlace = false)          // its time goes beside it, and gives its place
-            val reply = session.call { client ->
+            val reply = session.call(server) { client ->
                 client.upload<PhotosReply>("$path/photos?videos=1", jpeg, "photo.jpg", mapOf("client_id" to UUID.randomUUID().toString(), "taken" to photo.taken))
             }
             detail = detail?.copy(photos = reply.photos)

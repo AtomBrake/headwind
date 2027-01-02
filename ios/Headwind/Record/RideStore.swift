@@ -210,14 +210,14 @@ final class RideStore {
 
     /// Each waiting photo of an uploaded ride, one request each, in the ride's order: the list is read again for each, so one removed or moved
     /// meanwhile is followed. One that fails stays for the next pass (with the rest behind it, keeping the order); one the server refuses is dropped.
-    /// Only to the server the ride went to: another server's activity with the same id is someone else's.
+    /// Only to the server the ride went to: another server's activity with the same id is someone else's. The user can pair the phone with another
+    /// one between two photos, so this is looked at before each, and the rest waits.
     private func uploadPhotos(of ride: SavedRide, using session: Session) async {
-        guard let serverId = ride.serverId, ride.belongs(to: session.pairing?.server),
-              sendingPhoto[ride.id] == nil else { return }   // the running pass picks up what's added
+        guard let serverId = ride.serverId, sendingPhoto[ride.id] == nil else { return }   // the running pass picks up what's added
         defer { sendingPhoto[ride.id] = nil }
         let folder = photoFolder(ride.id)
-        while let name = rides.first(where: { $0.id == ride.id })?.pendingPhotos?.first {
-            guard !Task.isCancelled else { return }
+        while let latest = rides.first(where: { $0.id == ride.id }), let name = latest.pendingPhotos?.first {
+            guard !Task.isCancelled, latest.belongs(to: session.pairing?.server) else { return }
             sendingPhoto[ride.id] = name
             let file = folder.appending(path: name)
             if Self.isVideo(name) {
@@ -241,7 +241,7 @@ final class RideStore {
                 continue
             }
             do throws(AppError) {
-                _ = try await session.call { client async throws(AppError) in
+                _ = try await session.call(on: latest.server) { client async throws(AppError) in
                     try await client.upload(ActivityPath.of(serverId) + "/photos", file: data, filename: name, mimeType: "image/jpeg",
                                             fields: ["client_id": String(name.dropLast(4))], as: Ignored.self)
                 }
@@ -346,7 +346,7 @@ final class RideStore {
         update(ride.id) { $0.status = .uploading; $0.message = nil }
         AppLog.upload.info("Uploading \(ride.logged), \(count: (gpx?.count ?? 0) / 1024) KB of GPX")
         do throws(AppError) {
-            let reply = try await session.call { [gpx] client async throws(AppError) in
+            let reply = try await session.call(on: ride.server) { [gpx] client async throws(AppError) in
                 try await Uploader.upload(summary: ride.summary, id: ride.id, name: ride.name, gpx: gpx, with: client)
             }
             update(ride.id) {
@@ -399,7 +399,7 @@ final class RideStore {
             guard let serverId = ride.serverId else {
                 throw .validationError(message: "Headwind did not tell the app which activity this recording is. Change its \(what) on the page of the activity.")
             }
-            _ = try await session.call { client async throws(AppError) in
+            _ = try await session.call(on: ride.server) { client async throws(AppError) in
                 try await client.post(ActivityPath.of(serverId) + path, json: body, as: Ignored.self)
             }
         case .uploading:

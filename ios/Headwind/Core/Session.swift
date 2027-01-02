@@ -128,14 +128,18 @@ final class Session {
         try await call { client async throws(AppError) in try await client.get(path, query: query, as: type) }
     }
 
-    func call<T: Sendable>(_ request: (APIClient) async throws(AppError) -> T) async throws(AppError) -> T {
-        guard let pairing else { throw .notPaired }
+    /// With `server`, the request goes only if the phone is still paired with that one: for what was made for one server, such as a recording.
+    /// The pairing can change while earlier requests are on their way.
+    func call<T: Sendable>(on server: URL? = nil, _ request: (APIClient) async throws(AppError) -> T) async throws(AppError) -> T {
+        guard let pairing, server.map(pairing.server.isSameServer) ?? true else { throw .notPaired }
         do {
             return try await request(APIClient(pairing: pairing))
         } catch .unauthorised {
             AppLog.sync.error("The server refused this phone's token (HTTP 401)")
-            unpair()
-            wasRevoked = true
+            if self.pairing == pairing {                    // and not paired with another one meanwhile
+                unpair()
+                wasRevoked = true
+            }
             throw .unauthorised
         }
     }

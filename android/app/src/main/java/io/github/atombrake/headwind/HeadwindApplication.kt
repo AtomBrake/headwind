@@ -101,7 +101,7 @@ class HeadwindApplication : Application() {
         widgets = WidgetFigures(filesDir.resolve("widgets"), session)
         diary = FoodDiary(
             filesDir.resolve("food"), scope, canSend = { session.info?.canLogFood == true }, canPickDay = { session.info?.hasWholeDiary == true },
-        ) { call -> session.call { it.send(call) } }
+        ) { call -> session.call(call.server) { it.send(call) } }
         videos = VideoUploads(filesDir.resolve("videos"), session, onWaiting = { VideoWork.start(this) }) { from, to -> VideoPrep.prepare(this, from, to) }
         suggestions = PhotoSuggestions(getSharedPreferences("photo-suggestions", Context.MODE_PRIVATE)) { PhotoLibrary.access(this) }
         rides = RideStore(
