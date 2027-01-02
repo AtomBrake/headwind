@@ -63,7 +63,7 @@ data class SavedRide(
     val waits: Boolean get() = status == Status.Pending || status == Status.Failed
 
     /** Never while the phone is unpaired; one with no server of its own goes to the next. */
-    fun belongsTo(address: String?): Boolean = address != null && server?.equals(address, ignoreCase = true) != false
+    fun belongsTo(address: String?): Boolean = address != null && (server == null || isSameServer(server, address))
 }
 
 object StoredId : KSerializer<UUID> {
@@ -206,13 +206,18 @@ class RideStore(
 
     private fun photoFolder(id: UUID) = File(File(folder, "Photos"), "$id")
 
-    /** One request each, in sequence. The list is read again for each, because the user can change it meanwhile. */
+    /**
+     * One request each, in sequence. The recording is read again for each, because the user can change its photos meanwhile, and can pair the phone
+     * with a different server: an activity with the same id there is another one, so the rest waits.
+     */
     private suspend fun uploadPhotos(ride: SavedRide) {
         val activity = ride.serverId ?: return
-        if (!ride.belongsTo(session.pairing?.server) || ride.id in sendingPhoto) return
+        if (ride.id in sendingPhoto) return
         try {
             while (true) {
-                val name = find(ride.id)?.photos?.firstOrNull() ?: return
+                val latest = find(ride.id) ?: return
+                val name = latest.photos.firstOrNull() ?: return
+                if (!latest.belongsTo(session.pairing?.server)) return
                 sendingPhoto[ride.id] = name
                 val file = photoFile(ride, name)
                 if (isVideo(name)) {
@@ -226,7 +231,7 @@ class RideStore(
                 val jpeg = try { file.readBytes() } catch (_: IOException) { null }
                 if (jpeg == null) AppLog.upload.error("A photo of {}: its file is missing", id(ride.id))
                 else try {
-                    session.call { it.upload<JsonElement>("activities/$activity/photos", jpeg, name, mapOf("client_id" to name.removeSuffix(".jpg"))) }
+                    session.call(latest.server) { it.upload<JsonElement>("activities/$activity/photos", jpeg, name, mapOf("client_id" to name.removeSuffix(".jpg"))) }
                     AppLog.upload.info("A photo of {} uploaded", id(ride.id))
                 } catch (e: AppError) {
                     // One that the server refuses, or whose activity is gone, is dropped. With no connection the others wait too.
@@ -284,7 +289,7 @@ class RideStore(
         update(id) { it.copy(status = SavedRide.Status.Uploading, message = null) }
         AppLog.upload.info("Uploading {}, {} KB of GPX", logged(ride), count((gpx?.size ?: 0) / 1024))
         try {
-            val reply = session.call { client ->
+            val reply = session.call(ride.server) { client ->
                 if (gpx != null) client.upload<UploadReply>("activities", gpx, "${ride.name}.gpx", Uploader.fields(ride), "application/gpx+xml", UPLOAD_S)
                 else client.post<UploadReply>("activities", Uploader.session(ride))
             }
@@ -340,12 +345,12 @@ class RideStore(
         }
         val activity = ride.serverId
             ?: throw AppError.Validation("Headwind did not tell the app which activity this recording is. Change its $what on the page of the activity.")
-        session.call { it.post<JsonElement>("activities/$activity/$what", buildJsonObject { put(key, gear) }) }
+        session.call(ride.server) { it.post<JsonElement>("activities/$activity/$what", buildJsonObject { put(key, gear) }) }
     }
 
     /** The same server at a new address: its recordings go there. */
     fun serverMoved(from: String, to: String) {
-        rides = rides.map { if (it.server.equals(from, ignoreCase = true)) it.copy(server = to) else it }
+        rides = rides.map { if (isSameServer(it.server, from)) it.copy(server = to) else it }
         saveQuietly()
     }
 

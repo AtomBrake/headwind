@@ -11,6 +11,7 @@ device's laps and a pool swim's lengths (Activity.laps, services/parser.fit_laps
 - pace_series(): pace along the activity for the chart, for runs and walks that have no speed stream (most don't).
 - chart_axes(), axes(), pauses(): what the charts can be drawn against (distance, time), where each chart point is on each, and the stops
   the device paused over, which the charts show as a gap against time.
+- track_places(): where the track's points are in the streams, for the apps to show a chart's point on the map.
 - pool(): a pool swim's lengths, grouped into sets at each rest.
 - ski_runs(): each descent of at least SKI_MIN_DROP_M, and the climbs between them (the lifts).
 - tour_legs(): a ski tour's climbs and descents, in order, each of at least TOUR_MIN_M."""
@@ -51,6 +52,27 @@ def view(sport):
 
 def _data(streams, key):
     return ((streams or {}).get(key) or {}).get('data') or []
+
+
+def track_places(coords, streams):
+    """The place in the streams of each point of coords, the track on the map: its own place for the latlng stream's. For a track from the summary
+    polyline, which has no streams of its own, the place as far along as the point is, by distance where there is one (static/js/activity.js,
+    chartToCoord)."""
+    if _data(streams, 'latlng') or not coords:
+        return list(range(len(coords)))
+    from services.segments import _haversine
+    far = [0.0]
+    for a, b in zip(coords, coords[1:]):
+        far.append(far[-1] + _haversine(a[0], a[1], b[0], b[1]))
+    n = max((len(_data(streams, k)) for k in ('distance', 'time', 'altitude', 'velocity_smooth', 'heartrate', 'watts')), default=0)
+    if not n or not far[-1]:
+        return [0] * len(coords)
+    dist = []
+    for d in _data(streams, 'distance'):                      # a gap keeps the distance before it, so that the list never falls
+        dist.append(max(d or 0, dist[-1] if dist else 0))
+    if dist and dist[-1] > 0:
+        return [min(bisect_left(dist, f / far[-1] * dist[-1]), len(dist) - 1) for f in far]
+    return [round(f / far[-1] * (n - 1)) for f in far]
 
 
 def _up_down(alt, time):

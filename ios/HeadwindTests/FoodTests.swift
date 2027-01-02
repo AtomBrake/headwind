@@ -394,6 +394,24 @@ struct FoodDiaryTests {
         #expect(server.names == ["Soup"])
     }
 
+    /// The pairing changes first, and the diary hears of it after: what it sends meanwhile names its own server, and waits.
+    @Test func anEntryNamesItsServerAndWaitsWhenThePhoneHasLeftIt() async throws {
+        var paired = Self.home
+        let d = FoodDiary(directory: folder, now: { Self.noon() }, calendar: Self.utc, transport: { call async throws(AppError) in
+            guard call.server == paired else { throw .notPaired }
+            return try server.answer(call)
+        })
+        d.use(Self.home)
+        await d.refresh()
+        paired = try #require(URL(string: "https://other.example.com"))
+        d.log(body("Soup"))
+        await d.refresh()
+        #expect(server.names.isEmpty && d.waitingCount == 1)
+        paired = Self.home
+        await d.refresh()
+        #expect(server.names == ["Soup"])
+    }
+
     @Test func aServersNewAddressTakesItsEntriesAlong() async throws {
         let d = await opened()
         server.down = true

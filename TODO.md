@@ -97,22 +97,12 @@ The sequence is: the dev branch and the channels, the new name, then the first s
 
 ### Activities and stats
 
-- [ ] **On a phone, the map buttons cover the filters of the Heatmap.** `#mapOverlay` (`templates/heatmap.html`) is at the top right and is almost as wide as a phone. The zoom and map type buttons are at the top left (`static/js/heatmap.js`), above the filters. They cover "All Time", "30 Days" and the start date, as `docs/screenshots/m-heatmap.jpg` shows. Put the buttons below the filters on a narrow screen, or let the athlete fold the filters.
-
-- [ ] **Show the same point on all the charts of an activity in the iPhone and Android apps** (asked 2026-12-26). The web has this (`static/js/chart_link.js`). In the apps, the charts of an activity do not react to touch: `SeriesChart` in `ios/Headwind/Activities/ActivityDetailView.swift`, and `ActivitySeriesChart` in `ActivityDetailScreen.kt` in `android/`.
-  - [ ] When you drag on a chart, show the values at that point on all the charts, and a dot on the map. The page must still scroll.
-  - [ ] Do the same on the comparison with a friend (`TogetherView.swift`, `TogetherScreen.kt`).
-
 - [ ] **Check recorded elevation against the ground, and offer the calculated one.** This is built: refer to **Check climbs against the map** in the changelog (`services/elevation.py`, `tests/test_elevation.py`). For the phone apps, refer to **Climbs to check in the iPhone and Android apps** (the `findings` of the API, `tests/test_phone_findings.py`). It uses Open-Meteo: Copernicus GLO-90, a point each 90 m, 100 for each request, and a maximum of 500 requests each UTC day for the checks. The GPX export of the planner and the Garmin courses are not in that limit. What is left:
   - [ ] Optional: a GLO-90 selection, for a smaller download of the terrain on this server (`services/dem_tiles.py`). Its squares have approximately a ninth of the size (`copernicus-dem-90m`, `Copernicus_DSM_COG_30_...`), and gave the same results. A download of a region before a trip is not necessary (decided 2026-12-22).
   - [ ] **Try the privacy-zone re-check on the live server.**
     - The correction is in **Climb checks from terrain kept on this server** in the changelog. Headwind uses the squares to do the Open-Meteo checks without zone points again, and keeps the answers (`ZONES_LEFT_OUT_SQL`, `_keep_answer`).
     - **To review** must show how many wait. After **Check**, an activity with the heights of the ground must have the shape of the ground through the zone on its chart. No activity with an answer must wait again.
     - This was tried on a copy of the data of 30 Nov (localhost:5171, 385 such checks).
-
-- [ ] **A deleted segment of a friend comes back** (found 2027-01-01). The next sync makes it again (`outdated` in `services/segment_sources.py`). An import of the Strava export already asks first (`services/segment_deleted.py`). Use the same table for the sync, and give a way to get the segment back.
-
-- [ ] **Show in the phone apps why a segment has no efforts** (2027-01-01). The web page tells you which activities go along it in the other direction or in a different sport (`services/segment_no_efforts.py`). The apps show only "No efforts yet." (`SegmentView.swift`, `Models.kt`). Add the reason to `GET /api/v1/segments/<id>`.
 
 ### Nutrition
 

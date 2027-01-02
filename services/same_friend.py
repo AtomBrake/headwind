@@ -154,7 +154,7 @@ def _hand_over(db, old, new):
     """What names one friend names the other from now on. Both are the same Headwind, so its own ids (a segment's there, an invitation's) stay
     right. Their activities, and who is in which challenge, the kept link has of its own. Does not commit."""
     # OR IGNORE where the two can have the same one already: remove_friend then drops the second
-    for table, col in (('SegmentSource', 'friendId'), ('Segment', 'friendId'), ('ChallengeSegment', 'sourceFriendId'), ('Challenge', 'viaFriendId'),
+    for table, col in (('SegmentSource', 'friendId'), ('SegmentDeletedSource', 'friendId'), ('Segment', 'friendId'), ('ChallengeSegment', 'sourceFriendId'), ('Challenge', 'viaFriendId'),
                        ('ChallengeInvitation', 'friendId'), ('ChallengeSuggestion', 'friendId'), ('ConnectRequest', 'viaFriendId'),
                        ('ConnectRequest', 'friendId'), ('FeedToken', 'friendId')):
         db.execute(f'UPDATE OR IGNORE {table} SET {col}=? WHERE {col}=?', [new, old])

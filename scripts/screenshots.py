@@ -459,7 +459,7 @@ def _(pg, k):
 @shot('phones-pairing')
 def _(pg, k):
     pg.go('/settings/phones')
-    pg.click('button:has-text("Create token")', 1200)
+    pg.click('button:has-text("Show pairing code")', 1200)
 
 
 # Training. The scripts of these pages are in strict files, so a shot fills in and sends the forms as an athlete does

@@ -1,11 +1,16 @@
 package io.github.atombrake.headwind.core
 
 import android.content.SharedPreferences
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -39,6 +44,51 @@ class SessionTest {
         assertEquals("Bearer $token", request.headers["Authorization"])
     }
 
+    private val code = "hwp_TestOnlyNotARealCode0123456789abcdefghij"
+    private val codeLink get() = "headwind://pair?u=${java.net.URLEncoder.encode(candidate.server, "UTF-8")}&c=$code"
+    private fun sent() = ApiClient.json.decodeFromString<Map<String, String>>(server.takeRequest().body!!.utf8())
+
+    @Test fun aCodeWaitsUntilTheOwnerAllowsThePhone() = runTest {
+        val store = MemoryPairingStore()
+        val session = Session(store, null, phoneName = "Phone of Sam")
+        reply(202, """{"state": "waiting", "number": "0421"}""")
+        reply(503, "busy")                                              // asked again with the same claim
+        server.enqueue(MockResponse.Builder().code(200).body("""{"state": "allowed", "token": "$token"}""").build())
+        reply(200, """{"ok": true, "api": 5}""")
+        session.pair(codeLink)
+        val first = server.takeRequest()
+        assertEquals("/api/pair", first.url.encodedPath)
+        assertNull(first.headers["Authorization"])
+        val asked = ApiClient.json.decodeFromString<Map<String, String>>(first.body!!.utf8())
+        assertEquals(code to "Phone of Sam", asked["code"] to asked["name"])
+        assertTrue(Regex("[A-Za-z0-9_-]{43}").matches(asked.getValue("claim")))
+        assertEquals(listOf(asked, asked), listOf(sent(), sent()))
+        assertEquals(Pairing(candidate.server, token), store.load())
+        assertNull(session.pairingNumber)
+    }
+
+    @Test fun aPhoneThatIsNotAllowedSaysWhyAndKeepsItsPairing() = runTest {
+        val session = Session(MemoryPairingStore(candidate), null)
+        reply(202, """{"state": "waiting", "number": "0421"}""")
+        reply(403, """{"error": "Your Headwind did not allow this phone.", "denied": true}""")
+        val e = runCatching { session.pair(codeLink) }.exceptionOrNull()
+        assertEquals("Your Headwind did not allow this phone.", e?.message)
+        assertEquals(candidate, session.pairing)
+        assertNull(session.pairingNumber)
+    }
+
+    @Test fun theUserCanStopWaiting() = runTest {
+        val store = MemoryPairingStore()
+        val session = Session(store, null)
+        repeat(2) { reply(202, """{"state": "waiting", "number": "0421"}""") }
+        val pairing = async { runCatching { session.pair(codeLink) }.exceptionOrNull() }
+        while (session.pairingNumber == null) withContext(Dispatchers.Default) { delay(5) }
+        session.stopPairing()
+        assertNull(session.pairingNumber)
+        assertEquals(AppError.pairingStopped.message, pairing.await()?.message)
+        assertNull(store.load())
+    }
+
     @Test fun refusesAServerTooOld() = runTest {
         val store = MemoryPairingStore()
         val session = Session(store, null)
@@ -57,6 +107,24 @@ class SessionTest {
         assertNull(session.pairing)
         assertNull(store.load())
         assertTrue(session.wasRevoked)
+    }
+
+    @Test fun whatIsForOneServerGoesToNoOther() = runTest {
+        val session = Session(MemoryPairingStore(candidate), null)
+        assertEquals(AppError.NotPaired, runCatching { session.call("https://other.example.com") { it.get<PingInfo>("ping") } }.exceptionOrNull())
+        assertEquals(0, server.requestCount)
+        reply(200, """{"ok": true}""")
+        assertEquals(true, session.call(candidate.server) { it.get<PingInfo>("ping") }.ok)
+    }
+
+    @Test fun aLateRefusalFromTheServerBeforeKeepsTheNewPairing() = runTest {
+        val session = Session(MemoryPairingStore(candidate), null)
+        val next = Pairing(candidate.server, token.replace("TestOnly", "TestNext"))
+        reply(200, """{"ok": true, "api": ${ApiClient.MINIMUM_API}}""")
+        val e = runCatching { session.call<Unit> { session.pair(next); throw AppError.Unauthorised } }.exceptionOrNull()
+        assertEquals(AppError.Unauthorised, e)
+        assertEquals(next, session.pairing)
+        assertFalse(session.wasRevoked)
     }
 
     @Test fun sendsTheListsQuery() = runTest {

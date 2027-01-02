@@ -75,7 +75,7 @@ A linked friend gets the activities and segments that you select to share, and t
 
 Headwind does not send data from inside a zone to these places:
 
-- **The Headwinds of friends.** Headwind removes the positions, heart rate, power and other data that you recorded in the zone. The start point becomes the first point outside the zone. Headwind does not share a segment that starts or ends in a zone. For photos, see below.
+- **The Headwinds of friends.** Headwind removes the positions, heart rate, power and other data that you recorded in the zone. The start point becomes the first point outside the zone. Headwind does not share a segment that starts or ends in a zone. It does not send a trail challenge that goes into a zone to a friend who is not in it yet. For photos, see below.
 - **A live tracking link**: its track, your position, and the route that it follows.
 - **A link that you share** to a route or an activity: its line, heights, distance and climb, and its GPX file. This includes links that you sent before you made the zone.
 - **A file of your segments.** Headwind leaves out each segment that goes into a zone at any point. To include such a segment, select **Include** under the list.
@@ -137,6 +137,7 @@ This section describes how Headwind protects your data now. [Security design](SE
 - **The server ends a sign-in** when you sign out, 30 days after the last use, and 90 days after the sign-in. A copy of the cookie then has no effect. A new username or password ends all the other sessions.
 - **Settings shows the browsers that are signed in**, and you can sign out each one.
 - **Headwind asks for your password again** before it pairs a phone, makes a backup token, puts the secrets key in a backup, or changes the sign-in with a code. It does not ask again for 10 minutes.
+- **A phone gets access only after you allow it.** The QR code on the Phones page contains a code that works for one phone, for 5 minutes. The app and the page show the same number, so you know that it is your phone. A photo of the code gives no access. A token for an older app is different: any person who sees it can use it until you revoke the phone.
 - **Scripts of a page cannot read the login cookie.** After a sign-in through HTTPS, the browser sends the cookie only through HTTPS. With `SESSION_COOKIE_SECURE=true`, sign-in through plain HTTP is not possible ([Configuration](CONFIGURATION.md)).
 - **Browsers keep no copy of your pages** in their cache.
 - **The log shows sign-ins, refused sign-ins, and the tokens that you make or revoke** (**Settings → Status and logs**). It never contains a password, a code or a token.

@@ -12,8 +12,8 @@ quietly: one that a phone made, when that phone is revoked (phone_revoked), and 
 here, or nobody). The owner can share their own with it (resume) or revoke it. FeedTokenRider, which held the choice, is no longer read or
 written; it stays for an older Headwind after a downgrade.
 
-A friend is given a share code: our address and an invite in one string, to paste, or as a headwind://friend link in a QR code for their
-phone app to open. The invite works once, for 15 minutes, and their Headwind exchanges it for the token (services/friend_codes.py). A code can
+A friend is given a share code: our address and an invite in one string, to paste, or as a QR code for their
+phone app or the web to scan. The invite works once, for 15 minutes, and their Headwind exchanges it for the token (services/friend_codes.py). A code can
 also hold the token itself, as an older Headwind makes them and as challenges pass them between Headwinds: that one is as secret as the token.
 
 A token can be pending (services/connect.py): made for someone asked to link through a challenge, its code sent on through the friend who
@@ -39,7 +39,6 @@ from services import vault
 PREFIX = 'hwf_'
 CODE_PREFIX = 'hwfc_'
 INVITE_PREFIX = 'hwfi_'
-LINK_PREFIX = 'headwind://friend?c='
 LEGACY_NAME = 'Shared token (everyone, from before per-friend tokens)'
 
 def _hash(token):
@@ -230,7 +229,9 @@ def _code(url, key, value):
 
 
 def share_link(code):
-    return LINK_PREFIX + code
+    """What the QR code for a friend holds: the code alone. In a headwind://friend link, as before, a camera would hand it to whatever app on the
+    friend's phone opens those links; the Headwind apps and the web scan the code itself (read_code still takes the link)."""
+    return code
 
 
 def parse_share_code(text):

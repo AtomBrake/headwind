@@ -6,12 +6,16 @@
 
 ### TL;DR
 - **After this update, sign in again one time in each browser.** The phone apps stay connected. Make a backup before the update.
+- **To pair a new phone, you now allow it on the Phones page.** This needs the new phone apps.
 - **Security: many improvements** after a check of Headwind against the OWASP ASVS standard. Please update soon if your Headwind is on the internet.
 - **New: the Watch records its altimeter beside the altitude from GPS,** and the page of the activity compares them. **Update the server before the apps.**
 
 ### Added
 - **A Strava import asks before it brings back segments that you deleted.** The result of the import has a link to **To review**. That page lists the deleted segments that the export contains. Select the ones that you want. The others stay deleted, and the next import asks you again.
   - Headwind remembers the segments that you delete after this update. It does not know the ones that you deleted before.
+- **A segment that you deleted does not come back at the next sync with a friend.** Before, each sync brought it back if a friend shared it with you. This is for the segments of all sports.
+  - The new page **Deleted segments** lists the segments that you deleted. Open it from the Segments page. **Restore** brings a segment back, and Headwind finds its efforts again.
+  - Headwind does not know the segments that you deleted before this update. If such a segment comes back, delete it again.
 - **The Watch records its altitude in more than one way,** so that you can compare them. On outdoor activities except swims, it records the altitude from its altimeter and the air pressure, beside the altitude from GPS.
   - The page of the activity has a new **Altitude** card. It has a chart, and a table with the climb, the loss, and the lowest and highest point of each one. It also has the height of the ground, if Headwind compared the activity with the map.
   - The climb of the activity does not change: it still uses the altitude from GPS.
@@ -25,6 +29,15 @@
   - Speed or pace, heart rate and power of the two efforts are on the same charts.
   - If a friend hides a part of their track, the charts have a gap there.
   - The apps use the new `GET /api/v1/segments/<id>/efforts/<effort>` (API 40). **Update the server before the apps.** With an older server, a tap on an effort opens its activity, as before.
+- **A list of your segments in the iPhone and Android apps.** Select **Segments** at the top of the **Activities** list. Before, an app opened a segment only from an activity that has an effort on it.
+  - The list shows your efforts, your best time and the fastest athlete. Select the sport and the sequence, or find a segment by its name. Ride segments have All / Bike / E-bike.
+  - It also has the segments with no efforts. Their screen tells you why they have none.
+  - The map of all segments stays on the web. To make, export and import segments, use the web page.
+  - The apps use the new `GET /api/v1/segments` (API 43). **Update the server before the apps.**
+- **The iPhone and Android apps show the same point on all the charts of an activity,** as the web does. Drag along a chart. Each chart then shows its value at that point, and a dot on the map shows the location. This is for all sports.
+  - The point stays when you lift your finger, so you can scroll to the other charts and the map.
+  - The comparison with a friend has this too. The map shows where each of you was at that moment.
+  - `GET /api/v1/activities/<id>` has the new fields `i` (in each point of `series`) and `track_i` (API 42). **Update the server before the apps.** With an older server, the map of an activity does not show the dot.
 - **Sign-in with a code.** After your password, Headwind can also ask for a code from an authenticator app. Turn it on under **Settings → Address and login**. You also get 10 recovery codes.
 - **A list of the browsers that are signed in**, on the same page. You can sign out one browser, or all the others.
 - **A daily limit on paid AI requests**, under **Settings → AI**. The initial value is 300 requests, and 0 means no limit. It does not apply to Ollama.
@@ -53,6 +66,19 @@
 - **Headwind removes code that is not its own from a backup**, and deletes only files in its own folders.
 - **If you revoke a phone, the friend codes that you made on it stop.** Codes that nobody used end. The others pause until you select **Share again** on the Friends page. Database step 84 adds `FeedToken.deviceId` and `FeedToken.pausedBy`. An older Headwind ignores them.
 - **A link for a friend only fills in the code in the phone apps.** The app connects when you select **Connect**.
+- **Privacy zones apply in more cases**, for all sports:
+  - Photos of an activity that is fully in a zone never go to friends, also if the photo has no time and no place.
+  - If you make a zone on the trail of a trail challenge, Headwind does not send that trail to more friends. The page of the challenge tells you this.
+  - A recording with only one GPS point in a zone goes to friends, and into the copy for troubleshooting, without that point.
+- **A paused friend code gets nothing about you**, also not your name.
+- **Caches between two Headwinds do not keep the photos of foods.**
+- **The diagnostics file hides links and keys in older log files too.**
+- **A new phone gets access only after you allow it.** The QR code on **Settings → Phones** now works for one phone, for 5 minutes. The app shows a number, and the page asks you to allow the phone with that number. A photo of the code gives no access.
+  - The camera app of the phone can still open the code. Phones that are paired stay paired.
+  - **This needs the new iPhone and Android apps.** For an older version of the app, the page can still make a token: open **The app is an older version**.
+  - Database step 86 adds `PairCode`. An older Headwind ignores it.
+- **The QR code for a friend contains only the code**, and no link that a different app could open. Your friend scans it with the Headwind app or on their Friends page, and not with the camera app of the phone.
+- **A photo, a video or a food entry goes only to the Headwind that it was made for**, also if you connect the phone to a different Headwind during an upload. What is left waits on the phone for its own Headwind. This needs the new iPhone and Android apps.
 - **The copy for troubleshooting leaves out more places**: photos, cropped tracks, and the segments and trails of challenges.
 - **Large or unusual files cannot stop Headwind.** This applies to GPX files, videos, Strava exports and backups.
 - **The log is safer.** A long address cannot slow down Headwind, and cannot write a false line in the log.
@@ -75,6 +101,7 @@
   - **See what changed** in the notice now opens the list of repairs, and not the top of the page. The number goes when you open the page.
 
 ### Fixed
+- **In the Android app, the charts of an activity without a distance no longer show kilometres or miles below them.** An example is a strength workout with heart rate.
 - **No more errors in Home Assistant when a challenge ends.** After the end of each challenge, **Developer tools → Statistics** showed errors for statistics without an entity. New challenges do not leave statistics.
   - A challenge that Headwind sent to Home Assistant before this update keeps its statistics, and can still give these errors when it ends. Use **Settings → Home Assistant → Old statistics** to delete them, also for challenges that already ended.
 - **Your activities no longer collect copies from Apple Health.** If a different app, such as Strava, saves a workout in Apple Health again, the workout gets a new id. Headwind then set aside one more copy of your recording each time. This applies to all sports.
@@ -86,6 +113,8 @@
 - **A segment with no efforts now tells you why.** An effort goes from the start to the finish, in the sport of the segment. Thus a segment up a hill stayed empty if you only ran down it, and nothing told you the reason.
   - The page of the segment now shows how many activities go along it in the other direction, and how many in a different sport.
   - One button makes a segment in the other direction. A different button changes the sport.
+  - The iPhone and Android apps show the same reason on the screen of the segment. They open the segment in the other direction if there is one. To make that segment or to change the sport, use the web page.
+  - `GET /api/v1/segments/<id>` has the new field `no_efforts` (API 41).
   - The result of a Strava import tells you how many of the new segments have no efforts.
 - **A short segment from a Strava export matches the activity from which it was made.** If its start or finish was more than 30 m from your track, no activity matched it. Headwind now puts the two ends on your track. To correct a segment that you imported before, delete it and import the export again.
 - **An edited GPX route follows roads and paths.** After **Edit as a copy**, a waypoint that you moved or added in the line stayed on straight lines. Now the part that you change follows roads and paths, for the sport of the route. All other parts keep the line and the heights of the file.
@@ -104,6 +133,7 @@
 - **The heatmap opens on your activities if you use the Ordnance Survey map.** That map shows only Great Britain and cannot zoom out. With one activity in a different country, the heatmap opened between the two places, with no tracks in view. The heatmap now opens on the grey map, and you can still select the Ordnance Survey map there.
 - **The heatmap always shows a place that you know.** With no activities in the selected dates, the map was empty. It now shows your usual area.
 - **The heatmap no longer stays on the Ordnance Survey map for a place that this map cannot show.** It then changes to the grey map. Your selection stays for the other maps.
+- **On a phone, you can use all the filters and all the map buttons of the heatmap.** The filters covered the zoom buttons and the list of map types. The filters are now above the map, and the map uses the remaining space. The tracks are thus also no longer behind the filters. The same applies to a tablet or a window that is 900 pixels wide or less.
 - **A map no longer covers an open menu.** On the page of a segment, the map hid the last items of the **⋯** menu, such as **Delete**. The correction applies to all the pages with a map.
 - **No more "Off route" for a full ride on a loop.** If you came to the end of a loop before its start, the app thought that you were almost at the finish. It then said "Off route" for the rest of the activity. Headwind now starts at the start of the loop, and it finds you again after a wrong match. This is for all sports, on the iPhone, the Watch and Android, and on the live link. **Update the server and the apps.**
 - **Headwind no longer asks for an OpenAI key when no AI is set up.** You can also use Claude or a local Ollama, but the message named only OpenAI. It now tells you to set up an AI provider in **Settings → AI**. If you selected Claude, it asks for a Claude API key.

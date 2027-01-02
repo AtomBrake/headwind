@@ -193,3 +193,20 @@ def test_a_route_that_keeps_a_line_into_a_zone_has_none_of_it():
     wps = [{'lat': 52.02, 'lng': -1.05}, {'lat': 52.02, 'lng': -0.95, 'line': [[52.02, -1.05, 5], [52.0, -1.0, 5], [52.02, -0.95, 5]]}]
     track, got = troubleshooting_copy._cut_route({'track': None, 'waypoints': json.dumps(wps)}, zones)
     assert 'line' not in got and not any(zones.inside(w['lat'], w['lng']) for w in json.loads(got))
+
+
+def test_a_track_of_one_point_in_a_zone_loses_it(db):
+    path, zones = db
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    stream_store.register(conn)
+    stream_store.save(conn, 'home', _streams([list(HOME)]))
+    conn.execute("UPDATE ActivityTrack SET minLat=NULL, maxLat=NULL, minLng=NULL, maxLng=NULL, cells=NULL WHERE activityId='home'")
+    conn.execute("INSERT OR IGNORE INTO ActivityTrack (activityId) VALUES ('home')")
+    conn.commit()
+    conn.close()
+    _strip(path)
+    conn = sqlite3.connect(path)
+    got = json.loads(stream_store.unpack(conn.execute("SELECT data FROM ActivityStream WHERE activityId='home'").fetchone()[0]))
+    conn.close()
+    assert got['latlng']['data'] == [] and got['heartrate']['data'] == []

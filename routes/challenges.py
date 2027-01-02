@@ -291,7 +291,7 @@ def _trail_view(db, active_rider, rid, c):
     map_data = {'id': c['id'], 'line': path['line'], 'cum': path['cum'], 'ele': path['ele'],
                 'riders': [{'id': o['rider_id'], 'name': o['name'], 'me': o['me'], 'runs': o['runs'], 'colour': o['colour'], 'covers': o['covers']}
                            for o in path['riders']]} if path else None
-    return render_template('challenge_trail.html', active_rider=active_rider, rid=rid, c=c, path=path, me=me, map_data=map_data,
+    return render_template('challenge_trail.html', held=c['mine'] and trail.in_a_zone(db, rid, c['id']), active_rider=active_rider, rid=rid, c=c, path=path, me=me, map_data=map_data,
                            link_requests=[r for r in connect.waiting(db) if r['challengeId'] == c['id']], outside=_outside(),
                            suggested=suggestions.waiting(db, rid, c['id']),
                            error=request.args.get('error'), notice=request.args.get('notice'))

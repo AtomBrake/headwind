@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -57,15 +58,16 @@ private const val SHORT_LIST = 10
  * ([SegmentEffortScreen]; its activity with a server before api 40). The time that an athlete stood still in an effort shows below its time (api 26). It is only shown here: the web renames, hides and deletes it.
  */
 @Composable
-fun SegmentScreen(id: Int, name: String, onBack: () -> Unit) {
+fun SegmentScreen(id: Int, name: String, only: String = "", onBack: () -> Unit) {
     val session = LocalSession.current
     var page by remember(id) { mutableStateOf<SegmentPage?>(null) }
     var error by remember(id) { mutableStateOf<AppError?>(null) }
     /** "" for each effort, or "bike" or "ebike": sent as ?only=. */
-    var only by remember(id) { mutableStateOf("") }
+    var only by remember(id) { mutableStateOf(only) }
     var allMine by remember(id) { mutableStateOf(false) }
     var opened by remember(id) { mutableStateOf<ActivityItem?>(null) }
     var effort by remember(id) { mutableStateOf<Int?>(null) }
+    var reverse by remember(id) { mutableStateOf<Int?>(null) }
     val scroll = rememberScrollState()
 
     opened?.let { item ->
@@ -75,6 +77,10 @@ fun SegmentScreen(id: Int, name: String, onBack: () -> Unit) {
 
     effort?.let {
         SegmentEffortScreen(id, it, page?.name ?: name, onBack = { effort = null })
+        return
+    }
+    reverse?.let {
+        SegmentScreen(it, "Segment", onBack = { reverse = null })
         return
     }
     fun open(e: SegmentPage.Effort) {
@@ -114,7 +120,9 @@ fun SegmentScreen(id: Int, name: String, onBack: () -> Unit) {
             p.notes.forEach { note -> CardContent("") { Text(note, style = MaterialTheme.typography.bodyMedium) } }
             CardContent(p.sportLabel?.let { "$it segment" } ?: "Segment") { StatGrid(segmentFigures(p, session.units, MaterialTheme.colorScheme.primary, LocalStatus.current), 3) }
             if (p.own.size > 1) CardContent("Your times") { TimesChart(p.own) }
-            if (p.efforts.isEmpty()) CardContent("") { Text(p.emptyText, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (p.efforts.isEmpty()) CardContent("") {
+                p.noEfforts?.let { why -> NoEffortsReason(why) { reverse = it } } ?: Text(p.emptyText, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (p.leaderboard.size > 1) CardContent("Leaderboard") {
                 EffortRows(p.leaderboard, p.rate, session.units, showWho = true) { open(it) }
             }
@@ -129,6 +137,20 @@ fun SegmentScreen(id: Int, name: String, onBack: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** Why a segment has no efforts, as its web page says it, with the segment in the other direction if there is one. */
+@Composable
+private fun NoEffortsReason(why: SegmentPage.NoEfforts, onOpen: (Int) -> Unit) {
+    Column(Modifier.testTag("no-efforts-reason"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("No efforts yet.", style = MaterialTheme.typography.titleSmall)
+        Text(why.rule, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        why.reasons.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        why.reverseId?.let { other ->
+            TextButton(onClick = { onOpen(other) }, Modifier.testTag("segment-reverse"), contentPadding = PaddingValues(0.dp)) { Text("Open the segment in the other direction") }
+        }
+        why.onWeb?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 

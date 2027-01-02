@@ -145,7 +145,7 @@ class ApiClient(val pairing: Pairing, private val http: OkHttpClient = shared) {
         }?.build() ?: throw AppError.missingServer
         return Request.Builder()
             .url(url)
-            .header("Authorization", "Bearer ${pairing.token}")
+            .apply { if (pairing.token.isNotEmpty()) header("Authorization", "Bearer ${pairing.token}") }        // none yet while it pairs
             .header("Accept", "application/json")
             .build()
     }

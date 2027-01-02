@@ -65,7 +65,7 @@ ALLOWED_WRITES = {
 # refused even for GET: third-party proxies, whole-database download, public peer/token endpoints, bulk or outbound work
 DENIED_ENDPOINTS = {
     'ai_page.bulk_analyse', 'friends.feed', 'friends.food_image', 'friends.avatar', 'friends.foods_feed', 'friends.riders_list', 'garmin.sync_activities', 'heatmap.tile_proxy',
-    'friends.connect_relay', 'friends.connect_answer', 'friends.challenge_suggestion', 'friends.nudged', 'friends.friend_code', 'friends.out_now',
+    'friends.connect_relay', 'friends.connect_answer', 'friends.challenge_suggestion', 'friends.nudged', 'friends.friend_code', 'phones.pair', 'friends.out_now',
     'friends.out_now_friends',
     'friends.feed_photo', 'activities.friend_photo', 'api_v1.friend_photo',
     'nutrition.image_search', 'nutrition.stock_image', 'settings.backup_export', 'settings.backup_download', 'settings.activities_export', 'settings.activities_export_download', 'settings.activities_export_status', 'settings.originals_setting', 'settings.originals_delete', 'activities.export_original', 'riders.move_download', 'riders.move_status', 'route_builder.export_saved', 'route_builder.plan_route', 'route_builder.segment_list', 'route_builder.route_segments', 'route_builder.map_get', 'route_builder.map_state', 'route_builder.change_route', 'import_rides.api_upload_ride',
@@ -83,7 +83,7 @@ SAFE_READS = {
     'activities.bulk_options', 'activities.chart_detail', 'activities.detail', 'activities.export_gpx', 'activities.export_tcx', 'activities.photo', 'activities.view_duplicate', 'activities.compare_together', 'activities.crop_page',
     'ai_page.count', 'ai_page.index',
     'api_v1.activity_detail', 'api_v1.activity_list', 'api_v1.activity_together', 'api_v1.health_summary', 'api_v1.live', 'api_v1.overview', 'api_v1.perform',
-    'api_v1.goals_list', 'api_v1.notices_list', 'api_v1.photo_file', 'api_v1.ping', 'api_v1.segment_detail', 'api_v1.segment_effort', 'api_v1.today', 'api_v1.weight', 'api_v1.zwift_map',
+    'api_v1.goals_list', 'api_v1.notices_list', 'api_v1.photo_file', 'api_v1.ping', 'api_v1.segment_list', 'api_v1.segment_detail', 'api_v1.segment_effort', 'api_v1.today', 'api_v1.weight', 'api_v1.zwift_map',
     'api_v1.training', 'api_v1.exercise_list',      # the Training tab: what the web's Training page shows
     'api_v1.route_list', 'api_v1.route_detail',     # the demo's own saved routes, as its Routes page shows them
     'api_v1.activity_matched',                      # an activity's Same route card, as its web page has it
@@ -112,12 +112,12 @@ SAFE_READS = {
     'nutrition.lookup', 'nutrition.recent_foods', 'nutrition.search_food', 'nutrition.steps_list', 'nutrition.steps_page', 'nutrition.week_index', 'nutrition.week_log',
     'nutrition.weight_backfill_page', 'nutrition.weight_graph_data', 'nutrition.weight_graph_page',
     'old_rides.moved',
-    'phones.index', 'phones.old_address',
+    'phones.index', 'phones.old_address', 'phones.pairing_state',
     'riders.detail', 'riders.index', 'riders.old_address',
     'roughness.data', 'roughness.index',
     'route_builder.get_route', 'route_builder.heights_state', 'route_builder.index', 'route_builder.list_routes', 'route_builder.route_waypoints',
     'saved_routes.activities', 'saved_routes.done', 'saved_routes.garmin_status', 'saved_routes.index', 'saved_routes.lines', 'saved_routes.route', 'saved_routes.segments',
-    'segments.detail', 'segments.effort', 'segments.index', 'segments.lines',
+    'segments.deleted', 'segments.detail', 'segments.effort', 'segments.index', 'segments.lines',
     'segments.file_page', 'segments.export_file',    # the demo's own segments (importing a file is a write, so off)
     'settings.index', 'settings.page',
     'zwift.index', 'zwift.route', 'zwift.segment', 'zwift.segments',

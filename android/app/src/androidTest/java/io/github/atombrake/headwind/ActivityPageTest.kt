@@ -7,6 +7,9 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -19,6 +22,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.swipe
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.atombrake.headwind.core.ActivityDetail
 import io.github.atombrake.headwind.core.ActivityPage
@@ -61,6 +65,20 @@ class ActivityPageTest : LiveServerTest() {
         compose.onAllNodesWithTag("segment-row").onFirst().assertExists()
         back()
         waitForTag("activities")
+    }
+
+    /** hw_segments: a ride with a minimum of two charts. */
+    @Test fun aPointShowsOnAllCharts() {
+        open(activityFrom("hw_segments"))
+        waitForTag("activity-chart").performScrollTo()
+        val charts = compose.onAllNodesWithTag("activity-chart").fetchSemanticsNodes().size
+        assertTrue("The activity needs a minimum of two charts", charts > 1)
+        compose.onAllNodesWithTag("activity-chart").onFirst().performTouchInput { swipe(centerLeft, center, 300) }
+        compose.waitForIdle()
+        fun readings(text: String) = compose.onAllNodes(hasText(text, substring = true) and hasAnyAncestor(hasTestTag("chart-reading"))).fetchSemanticsNodes().size
+        val shown = readings("at ")
+        assertTrue("The point is not on two charts", shown > 1)
+        assertEquals("A chart does not show the point", charts, shown + readings("–"))          // –: no reading there
     }
 
     @Test fun commuteGoesToTheServer() {
@@ -186,6 +204,9 @@ class ActivityPageTest : LiveServerTest() {
         waitForTag("with-compare").performScrollTo().performClick()
         waitForText("Side by side", seconds = 30)
         compose.onNodeWithTag("together-map").performScrollTo()
+        compose.onAllNodesWithTag("together-chart").onFirst().performScrollTo().performTouchInput { swipe(centerLeft, center, 300) }
+        assertEquals("A chart does not show the moment", compose.onAllNodesWithTag("together-chart").fetchSemanticsNodes().size,
+            compose.onAllNodes(hasText("at ", substring = true) and hasTestTag("chart-moment")).fetchSemanticsNodes().size)
         back()
         waitForTag("activity-page")
     }

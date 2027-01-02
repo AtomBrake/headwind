@@ -372,7 +372,7 @@ def _without_zones(db, tables, zones):
         ids = set()
         have = {}
         for aid, a, b, c, d, cells in db.execute('SELECT activityId, minLat, maxLat, minLng, maxLng, cells FROM ActivityTrack').fetchall():
-            have[aid] = a is not None and zones.may_cross([a, b, c, d], cells)
+            have[aid] = zones.may_cross([a, b, c, d], cells)       # no box: no GPS, or one point, which can be inside
         for (aid,) in db.execute('SELECT activityId FROM ActivityStream').fetchall() if 'ActivityStream' in tables else []:
             if have.get(aid, True):
                 ids.add(aid)
@@ -479,7 +479,7 @@ def strip(db, no_gps=False, no_streams=False):
     # friends; the recording from before a crop, and the segments of an import that wait for a choice and the deleted ones, which are lines on the map
     for t in ('SignInFail', 'WebSession', 'UsedCode', 'LiveReading', 'LivePoint', 'LiveShare', 'Contact', 'ContactSend', 'PrivacyZone', 'ChallengePerson', 'ConnectRequest',
               'ChallengeSuggestion', 'ChallengeInvitation', 'SharedLink', 'News', 'JobEvent', 'Job', 'ActivityCrop', 'SegmentChoice',
-              'SegmentDeleted'):
+              'SegmentDeleted', 'SegmentDeletedSource', 'PairCode'):
         if t in tables:
             db.execute(f'DELETE FROM {t}')
     _blank(db, 'ActivityPhoto', ('lat', 'lng'))         # the photos are not in the copy

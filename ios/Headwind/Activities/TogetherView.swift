@@ -32,6 +32,8 @@ struct TogetherView: View {
     @Environment(Session.self) private var session
     @State private var data: Together?
     @State private var error: AppError?
+    /// The second that a finger on a chart showed last: on the two charts and on the map.
+    @State private var point = ChartPoint()
 
     var body: some View {
         Loaded(value: data, error: error, retry: load) { t in
@@ -45,14 +47,16 @@ struct TogetherView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     Card(title: nil) { table(t) }
-                    TogetherMap(data: t)
+                    TogetherMap(data: t, point: point)
                         .frame(height: 260)
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     CardColumns {
-                        Card(title: rateTitle(t)) { TogetherChart(data: t, values: { p in p.speed.map { rate($0, t.style) } }, pace: t.style != "speed") }
+                        Card(title: rateTitle(t)) {
+                            TogetherChart(data: t, values: { p in p.speed.map { rate($0, t.style) } }, pace: t.style != "speed", point: point, decimals: 1, hint: true)
+                        }
                         Card(title: "Heart rate · bpm") {
                             if t.people.contains(where: { $0.hr != nil }) {
-                                TogetherChart(data: t, values: { p in p.hr ?? [] }, pace: false)
+                                TogetherChart(data: t, values: { p in p.hr ?? [] }, pace: false, point: point)
                             } else {
                                 Text("No heart rate data in the two recordings.").font(.subheadline).foregroundStyle(.secondary)
                             }
@@ -142,10 +146,20 @@ struct TogetherView: View {
 }
 
 /// Both tracks, each faint all the way and bold where they were together; the second as beads over the first, which shows through.
+/// A dot shows where each was at the second that the charts show.
 private struct TogetherMap: View {
     var data: Together
+    var point: ChartPoint
+
+    private var dots: [(at: CLLocationCoordinate2D, colour: Color)] {
+        guard let s = point.at else { return [] }
+        return data.people.compactMap { p in
+            Self.coordinates([data.spot(p, at: s) ?? []]).first.map { ($0, PersonColour.color(p.colour)) }
+        }
+    }
 
     var body: some View {
+        let dots = dots
         Map(initialPosition: .automatic, interactionModes: [.pan, .zoom]) {
             ForEach(Array(data.people.enumerated()), id: \.offset) { i, p in
                 let colour = PersonColour.color(p.colour)
@@ -156,6 +170,9 @@ private struct TogetherMap: View {
                         .stroke(colour, style: i == 0 ? StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round)
                                                     : StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round, dash: [1, 9]))
                 }
+            }
+            ForEach(Array(dots.enumerated()), id: \.offset) { _, dot in
+                Annotation("", coordinate: dot.at, anchor: .center) { PointDot(colour: dot.colour) }.annotationTitles(.hidden)
             }
         }
         .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
@@ -182,11 +199,19 @@ private struct TogetherMap: View {
 }
 
 /// One value of both along the way against the time of day, a line each in their colour, broken where they weren't recording; the times
-/// apart shaded. Pace reads faster at the top, and stops a little past the slowest 5 %, as on the web.
+/// apart shaded. Pace reads faster at the top, and stops a little past the slowest 5 %, as on the web. A finger on it sets the point, and the
+/// two charts show the values of both then.
 private struct TogetherChart: View {
     var data: Together
     var values: (Together.Person) -> [Double?]
     var pace: Bool
+    var point: ChartPoint
+    /// Of the values at the point.
+    var decimals = 0
+    /// Say what a finger does, before the first touch.
+    var hint = false
+    /// The second under the finger; nil after it leaves. The point stays, so that you can scroll to the other chart and the map.
+    @State private var finger: Double?
 
     private struct Point: Identifiable {
         var id: String { "\(run)-\(s)" }
@@ -214,16 +239,23 @@ private struct TogetherChart: View {
     }
 
     var body: some View {
-        let pts = points, top = cap
+        let pts = points, top = cap, place = point.at.flatMap { ChartPlace.nearest(data.grid, to: $0) }
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 12) {
                 ForEach(data.people) { p in
                     HStack(spacing: 4) {
                         Circle().fill(PersonColour.color(p.colour)).frame(width: 8, height: 8)
-                        Text(p.rider ?? "?").font(.caption2).foregroundStyle(.secondary)
+                        Text(p.rider ?? "?").foregroundStyle(.secondary).lineLimit(1)
+                        if let place { Text(value(p, place)).monospacedDigit() }
                     }
                 }
             }
+            .font(.caption2)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("chart-reading")
+            Text(place.map { "at \(data.clock(data.grid[$0]))" + (data.together(data.grid[$0]) ? "" : " (apart)") } ?? (hint ? "Drag along a chart to read a point." : " "))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
             Chart {
                 ForEach(Array(data.apart.enumerated()), id: \.offset) { _, r in
                     RectangleMark(xStart: .value("From", r.0), xEnd: .value("To", r.1))
@@ -234,7 +266,16 @@ private struct TogetherChart: View {
                         .foregroundStyle(p.colour)
                         .lineStyle(StrokeStyle(lineWidth: 1.5))
                 }
+                if let place {
+                    RuleMark(x: .value("Time", data.grid[place])).foregroundStyle(Color.secondary.opacity(0.6))
+                    ForEach(data.people) { p in
+                        if let v = at(p, place) {
+                            PointMark(x: .value("Time", data.grid[place]), y: .value("Value", top.map { min(v, $0) } ?? v)).foregroundStyle(PersonColour.color(p.colour))
+                        }
+                    }
+                }
             }
+            .chartXSelection(value: point.reads($finger) { s in ChartPlace.nearest(data.grid, to: s).map { data.grid[$0] } })
             .chartXScale(domain: (data.grid.first ?? 0)...(data.grid.last ?? 1))
             .chartYScale(domain: .automatic(includesZero: !pace, reversed: pace))
             .chartXAxis {
@@ -252,6 +293,17 @@ private struct TogetherChart: View {
                 }
             }
             .frame(height: 160)
+            .accessibilityIdentifier("together-chart")
         }
+    }
+
+    private func at(_ p: Together.Person, _ place: Int) -> Double? {
+        let all = values(p)
+        return place < all.count ? all[place] : nil
+    }
+
+    private func value(_ p: Together.Person, _ place: Int) -> String {
+        guard let v = at(p, place) else { return "–" }
+        return pace ? Units.clock(seconds: v) : v.formatted(.number.precision(.fractionLength(0...decimals)))
     }
 }

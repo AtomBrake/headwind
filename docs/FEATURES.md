@@ -24,7 +24,7 @@ The dashboard shows:
 The page of an activity shows:
 
 - **A map.** You can select its type (satellite, grey, topographic, cycling). There are switches for direction arrows, distance markers and wind arrows.
-- **Charts** of elevation and heart rate, speed or pace, power, and cadence. When you point at a chart, or tap it on a phone, all the charts show their values at that point, and the map marks the location. When you point at the track on the map, the charts do the same. An activity without a map has this for its charts too.
+- **Charts** of elevation and heart rate, speed or pace, power, and cadence. When you point at a chart, or tap it on a phone, all the charts show their values at that point, and the map marks the location. When you point at the track on the map, the charts do the same. An activity without a map has this for its charts too. In the iPhone and Android apps, drag along a chart to do this. The point stays when you lift your finger, so you can scroll to the other charts and the map.
 - **The weather at the start:** the temperature, and the speed and direction of the wind. Headwind calculates from the direction of your route if the wind was a headwind, a tailwind or a crosswind.
 - **A comparison of efforts.**
 
@@ -66,6 +66,7 @@ The heatmap shows all the places where you did an activity. You can filter it by
 
 - The heatmap opens with the last 12 months, on your usual area. This is the area with the most activities, for all sports. Thus one activity far away does not make your tracks too small to see. Select **Show all tracks** to see them all, and **Show usual area** to go back.
 - If you have no activities in the dates that you select, the map stays on your usual area.
+- On a phone, the filters are above the map. On a wide screen, they are on the map, at the top right.
 - Each track follows your roads to less than 10 m (5 m in the HD export). It keeps the bends and the roundabouts, but a straight road has only a small number of points. Thus the page stays fast with many years of activities.
 - To see which activity a track is, click or tap the track. The pointer changes to a hand above a track. Then you can open the activity.
 - Where tracks are on top of each other, such as a regular commute, you get a list of them all. The newest is first.
@@ -88,9 +89,15 @@ These rules apply to an effort:
 - An effort must follow the line of the segment. A different path between the same start and finish does not count. Examples are a road around a steep path, or the second of two trails down a hill.
 - Each lap counts. If an activity does a segment more than one time, there is one effort for each lap. The activity and the leaderboard show them as lap 1, lap 2, ...
 
-If a segment has no efforts, its page tells you if activities go along it in the other direction, or in a different sport. You can then make a segment in the other direction, or change the sport of the segment.
+If a segment has no efforts, its page tells you if activities go along it in the other direction, or in a different sport. You can then make a segment in the other direction, or change the sport of the segment. The phone apps show the reason too.
+
+In the iPhone and Android apps, **Segments** is at the top of the **Activities** list. It lists the segments of one sport. You can sort the list, and find a segment by its name.
+
+<img src="screenshots-apps/segments.jpg" alt="Segments in the iPhone app: the list, and a segment that shows why it has no efforts" width="600">
 
 If you import your Strava export again, Headwind does not bring back the segments that you deleted. **To review** lists them, and you select the ones that you want back.
+
+A friend's sync does not bring back a segment that you deleted. [Restore a deleted segment](#restore-a-deleted-segment) tells you how to get it back.
 
 The segments and efforts of linked friends show on the same leaderboard.
 
@@ -269,6 +276,7 @@ Headwind divides the trail into pieces of 100 m. A piece is done when one activi
 **Limits and notifications:**
 
 - A route that goes into one of your privacy zones cannot be a trail, because the route goes to friends with the challenge. You cannot change the trail after the start.
+- If you make a privacy zone on the trail later, Headwind does not send the trail to more friends. The page of the challenge tells you this. Friends who are in the challenge already have the trail, and stay in it.
 - You get a notification when a friend gets ahead of you on distance, one time for each occurrence. You do not get one for distance that they did before they joined, or if you fall behind because you left out one of your activities.
 - You get a notification when you close the last gap.
 - When all persons finish, the challenge moves to Finished. It has a note such as "Coast to Coast finished: 14 walks, 11 Mar to 19 Nov 2026".
@@ -943,6 +951,16 @@ Headwind compares the start, the finish, the length and the line to find if two 
 
 If a friend stops sending you a segment, Headwind removes it and its efforts at the next full sync. This occurs when your friend made it private, deleted it, stopped sharing segments with you, or put a privacy zone around it. A segment that you added to your own segments stays. A segment in a race stays only for the race.
 
+### Restore a deleted segment
+A segment that you delete does not come back at the next sync with a friend. This applies to the segments of all sports. It also applies if a different friend sends you the same segment.
+
+To get a segment back, select **Deleted segments** on the Segments page, and then **Restore**. Headwind finds its efforts again.
+
+- The page lists your own deleted segments, and the ones that a friend still shares with you.
+- If your friend changes the name of the segment, or moves its line a little, it stays deleted. If your friend moves it to a different place, it is a new segment, and you get it.
+- A race can use a segment that you deleted. The segment is then here only for the race.
+- Headwind does not know the segments that you deleted before this function came. If such a segment comes back, delete it again.
+
 ### Keep the segments of a friend
 Use **Add to my segments** on a segment of a friend (on its page, or **+ Mine** on the Segments list). To keep all of them, use **Keep all of Sam's segments** in **Edit** on the Friends page. The segment is then yours:
 
@@ -1308,7 +1326,7 @@ Indoor activities and typed activities do not count.
   - The time together, and the distance, speed or pace and heart rate of each person in that time.
   - The two tracks, with the parts together in bold.
   - Charts of the two against the time of day, with shading where you were apart. When you point at one chart, the two charts and the map show that moment.
-- The phone apps show the persons on the activity screen, and have the same map and comparison.
+- The phone apps show the persons on the activity screen, and have the same map and comparison. Drag along a chart of the comparison to see that moment on the two charts and on the map.
 
 ### Challenges with friends
 A challenge is a race between set dates. It has its own page, and goes to the friends that you invite. These are the types:
@@ -1451,11 +1469,15 @@ The app **needs HTTPS** and a server that is new enough. From this release, the 
 To pair the app:
 
 1. Open **Settings → Phones** on the server.
-2. Give the phone a name.
-3. Select **Create token**.
-4. Scan the QR code in the app or with the Camera of the iPhone.
+2. Select **Show pairing code**.
+3. Scan the QR code in the app or with the camera of the phone. You can also paste the link that is below it into the app.
+4. The app shows a number. The page on the server asks about the phone and shows a number too. If the two numbers are the same, select **Allow**. You can also change the name of the phone there.
 
-A token works until you revoke it. The same page shows when each token was last used, and marks those that were not used for 90 days. One button revokes them. A phone counts as used while its Watch is used, and the token of the Watch is revoked with it.
+A code works for one phone, for 5 minutes, and gives no access until you select **Allow**. Phones that are paired already stay paired.
+
+Versions of the app from before these codes cannot read them. For such a version, open **The app is an older version** on the same page and select **Show a token for an older app**. Any person who sees that token or its QR code can use it, so update the app if you can.
+
+The phone then has its own token, which works until you revoke it. The same page shows when each token was last used, and marks those that were not used for 90 days. One button revokes them. A phone counts as used while its Watch is used, and the token of the Watch is revoked with it.
 
 ### Record
 - **Record any sport** on the iPhone or the Watch:

@@ -89,3 +89,48 @@ def test_the_same_as_the_web_page_and_missing_or_switched_off(phone):
         d.commit()
     r = phone.get('/api/v1/segments/1', headers=phone.H)
     assert r.status_code == 403 and r.get_json()['feature_off'] == 'segments'
+
+
+def listed(phone, query=''):
+    r = phone.get('/api/v1/segments' + query, headers=phone.H)
+    assert r.status_code == 200, r.get_data(as_text=True)
+    return r.get_json()
+
+
+def test_the_list_has_the_segments_of_one_sport_with_your_own_efforts(phone):
+    setup(phone)
+    page = listed(phone)
+    assert page['sport'] == 'ride' and page['only'] is None
+    assert [(s['key'], s['label'], s['count']) for s in page['sports']] == [('ride', 'Ride', 2), ('foot', 'On foot', 0)]
+    by = {s['name']: s for s in page['segments']}
+    hill, sprint = by['The Hill'], by["Sam's Sprint"]
+    assert (hill['distance_m'], hill['efforts'], hill['best_s'], hill['pr_date'], hill['held_label']) == (1200, 4, 90, DAY, None)
+    assert hill['fastest'] == ['Tom'] and hill['private'] is False
+    assert (sprint['efforts'], sprint['best_s'], sprint['fastest'], sprint['held_label']) == (0, None, ['Sam'], 'From Sam')
+    bike = {s['name']: s for s in listed(phone, '?only=bike')['segments']}['The Hill']
+    assert (bike['efforts'], bike['best_s'], bike['fastest']) == (3, 130, ['Sam'])
+
+
+def test_the_list_opens_on_a_sport_that_has_segments_and_takes_each_sport(phone):
+    with phone.app_.app_context():
+        d = database.get_db()
+        d.execute("INSERT INTO Segment (id, name, startLat, startLng, endLat, endLng, distanceM, sport) VALUES (3, 'Parkrun', 51.5, -0.1, 51.51, -0.1, 1000, 'foot')")
+        d.execute("INSERT INTO Segment (id, name, startLat, startLng, endLat, endLng, distanceM, sport, challengeOnly) "
+                  "VALUES (4, 'Only in a race', 51.5, -0.1, 51.51, -0.1, 1000, 'swim', 1)")
+        d.commit()
+    page = listed(phone)
+    assert page['sport'] == 'foot' and [s['name'] for s in page['segments']] == ['Parkrun'] and page['segments'][0]['efforts'] == 0
+    assert listed(phone, '?sport=run')['sport'] == 'foot' and listed(phone, '?sport=foot&only=bike')['only'] is None
+    swim = listed(phone, '?sport=swim')
+    assert swim['segments'] == [] and [s['key'] for s in swim['sports']] == ['ride', 'foot', 'swim']
+    assert listed(phone, '?sport=nonsense')['sport'] == 'foot'
+
+
+def test_the_list_needs_the_token_and_the_segments_switch(phone):
+    assert phone.get('/api/v1/segments').status_code == 401
+    with phone.app_.app_context():
+        d = database.get_db()
+        features.save(d, 1, ['segments'])
+        d.commit()
+    r = phone.get('/api/v1/segments', headers=phone.H)
+    assert r.status_code == 403 and r.get_json()['feature_off'] == 'segments'

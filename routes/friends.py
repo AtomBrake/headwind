@@ -108,7 +108,8 @@ def foods_feed():
 
     def generate():
         owner = _owner()
-        yield json.dumps({'type': 'meta', 'name': owner['name'] if owner else 'Unknown'}) + '\n'
+        # No name for a paused code, as in the activities' feed
+        yield json.dumps({'type': 'meta', 'name': None if scope['paused'] else owner['name'] if owner else 'Unknown'}) + '\n'
         n = 0
         for rec in (shared_foods.feed_records(owner['id'] if owner else None) if share else ()):
             n += 1
@@ -133,7 +134,7 @@ def food_image(ref):
     hit = food_cache.local_image('local:' + ref)
     if not hit:
         abort(404)
-    return Response(hit[0], mimetype=hit[1], headers={'Cache-Control': 'public, max-age=86400'})
+    return Response(hit[0], mimetype=hit[1], headers={'Cache-Control': 'no-store'})
 
 
 @bp.route('/api/avatar')
@@ -526,7 +527,7 @@ def _cut_for_friend(d, box, zones):
     from services import tracks
     b = json.loads(box) if box else None
     ll = []
-    if d.get('streams') and (b is None or (b[0] is not None and zones.may_cross(b[:4], b[4]))):
+    if d.get('streams') and (b is None or zones.may_cross(b[:4], b[4])):      # a box that isn't known (one point has none) may be anywhere
         try:
             whole = json.loads(d['streams'])
         except (TypeError, ValueError):

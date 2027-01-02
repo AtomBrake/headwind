@@ -42,9 +42,9 @@ Activities lists all activities of all sports, in pages, with a search. The filt
 Each activity has:
 
 - Its map. A Zwift ride shows on its Zwift world, and its Zwift route is with the figures.
-- Stats, the Commute switch and charts.
+- Stats, the Commute switch and charts. Drag along a chart to see that point on all the charts and on the map (the map needs server API 42). The comparison with a friend has this too.
 - The other times on the same route: the rank, a comparison with the last few, and a chart. Each one opens its activity.
-- Segments, with the time, PR, lap, trend and the times of other persons that day. Tap a segment for its screen: its line, numbers, difficulty, your times through the years, the leaderboard and your efforts. If an athlete stopped during an effort, the paused time is below its time. Each effort opens its own screen: the stops, a second effort to compare it with, the gap between the two along the segment, and speed or pace, heart rate and power (server API 40; with an older server, the effort opens its activity). A ride segment has All / Bike / E-bike.
+- Segments, with the time, PR, lap, trend and the times of other persons that day. Tap a segment for its screen: its line, numbers, difficulty, your times through the years, the leaderboard and your efforts. If an athlete stopped during an effort, the paused time is below its time. Each effort opens its own screen: the stops, a second effort to compare it with, the gap between the two along the segment, and speed or pace, heart rate and power (server API 40; with an older server, the effort opens its activity). A ride segment has All / Bike / E-bike. If a segment has no efforts, its screen tells you why (server API 41).
 - Photos and videos: add, delete, reorder, caption, and pins on the map that you can place by hand.
 - The photos of a friend on their activity, only to look at. The app gets them from their Headwind each time, and never keeps them.
 - What to check: an activity that looks wrong, a climb against the map, an uplift day with its lifts to select, or a sport that is not sure. The map and the charts highlight the location. If the clock was wrong, you can set the date.
@@ -53,9 +53,9 @@ Each activity has:
 - A crop of its start or end: two ends to drag on the map and the chart, with buttons for an exact second. Undo is in its changes.
 - Share (a link to its track that any person can open, or the GPX file) and delete.
 
-There is also a list of all activities with something to check, by kind, and a gallery of all your photos and videos, by month, with filters for the sport, the year, and photos or videos only (`GalleryView`). It needs `api` 31 on the server. The activity of a friend is read-only.
+There is also a list of all activities with something to check, by kind, and a gallery of all your photos and videos, by month, with filters for the sport, the year, and photos or videos only (`GalleryView`). It needs `api` 31 on the server. **Segments** lists all segments of one sport (`SegmentsView`), and needs `api` 43. The activity of a friend is read-only.
 
-Endpoints: `GET /api/v1/activities` (`?rider=`, `?gear=`, `?with=`, `?world=`), `/friends`, `/activities/<id>`, `/photos/<name>`, `/zwift/<slug>.png`, `/activities/<id>/photos…`, `/activities/<id>/commute`, `/activities/<id>/matched`, `/activities/<id>/findings/<kind>/<answer>`, `/activities/<id>/changes/<change>/undo`, `/activities/<id>/crop`, `/activities/<id>/analysis`, `/findings`, `/gallery`, `/segments/<id>`, `/segments/<id>/efforts/<effort>` (`?with=`), `/shares/activity/<id>`
+Endpoints: `GET /api/v1/activities` (`?rider=`, `?gear=`, `?with=`, `?world=`), `/friends`, `/activities/<id>`, `/photos/<name>`, `/zwift/<slug>.png`, `/activities/<id>/photos…`, `/activities/<id>/commute`, `/activities/<id>/matched`, `/activities/<id>/findings/<kind>/<answer>`, `/activities/<id>/changes/<change>/undo`, `/activities/<id>/crop`, `/activities/<id>/analysis`, `/findings`, `/gallery`, `/segments` (`?sport=`, `?only=`), `/segments/<id>`, `/segments/<id>/efforts/<effort>` (`?with=`), `/shares/activity/<id>`
 
 ### Overview
 Overview shows:
@@ -534,15 +534,17 @@ The build number increases by one each time. `bump_version.py --show` shows the 
 
 ## Pairing
 
-On the server, open **Settings → Phones**, give the phone a name and press **Create token**. Then use one of these methods:
+On the server, open **Settings → Phones**, and press **Show pairing code**. Then use one of these methods:
 
 - Tap **Scan QR code** in the app.
 - Point the Camera app of the iPhone at the QR code. The app registers the `headwind://` scheme, thus iOS offers to open it.
 - Paste the `headwind://pair?...` link, which is below the QR code, into *Enter details manually*.
 
+The app then shows a number, and waits. The page on the server shows the phone and the same number: press **Allow** there. The app gets its token only after that (`Session.pair`, `POST /api/pair`). If you open the page on the same iPhone, go back to the app after **Allow**. A link with `t=` in place of `c=` contains the token itself. The server makes it for older apps, and this app still reads it.
+
 A link that you open from outside the app (the Camera app, a web page, a message) never pairs automatically. The app names the server and asks you first. If the link would replace the current pairing, the app names the two servers.
 
-The QR code of a friend has a `headwind://friend?c=hwfc_…` link. If you open it from the Camera app, it goes to *Add a friend* and does not pair. The link only fills in the code: the app connects when you tap **Connect**. If the phone is not paired yet, the link waits until it is.
+The QR code of a friend contains only the code (`hwfc_…`), so scan it in the app. An older Headwind puts it in a `headwind://friend?c=hwfc_…` link. If you open that link from the Camera app, it goes to *Add a friend* and does not pair. The link only fills in the code: the app connects when you tap **Connect**. If the phone is not paired yet, the link waits until it is.
 
 The app keeps the token in the Keychain. If the server revokes the token, the next request gets a 401. The app then goes back to the pairing screen and tells you why.
 
@@ -584,12 +586,14 @@ The UI tests run against a live server. Without one, they skip themselves.
 
 - `RecordRideUITests` simulates GPS, records a ride, and waits until the server accepts it.
 - `LiveShareUITests` starts a run with "Share live location" on. A server with an https outside address gives the share sheet and then **Stop sharing**. A local server refuses. The test then makes sure that the app shows the reason and that the recording continues.
+- `LinkedChartsUITests` needs an activity with two charts and a track, and one that you did with a friend (`TEST_RUNNER_HW_SEGMENT_ACTIVITY`, `TEST_RUNNER_HW_WITH_ACTIVITY`).
 - `ListFiltersUITests` needs a bike with rides, and a friend who did some of them with you (`TEST_RUNNER_HW_FILTER_BIKE`, `TEST_RUNNER_HW_WITH_FRIEND`).
 - `ServerSwitchUITests` pairs with one server and then with a different one (`TEST_RUNNER_HW_SERVER2`, `TEST_RUNNER_HW_TOKEN2`). The servers need different activities, and the first one needs a friend.
 - `FavouriteSportsUITests` needs a server with Rides and Run in its favourite sports, and `TEST_RUNNER_HW_FAVOURITES=1`. It taps the buttons, and makes sure that the list and the sport filter menu follow.
 - `ShareTrackUITests` makes, opens and switches off share links on an activity and a route (`TEST_RUNNER_HW_SHARE=links`). It also has one test for a server without an outside address, and one for a server from before api 20.
 - `ToCheckUITests` and `ClimbCheckUITests` need real activities with something to check. The comment at the top of each file names them.
 - `GalleryUITests` needs a server with photos and at least one video. It changes nothing. The test for taps at the edge of a tile needs `TEST_RUNNER_HW_GALLERY_CAPTIONS=1` (refer to its header).
+- `SegmentListUITests` needs a segment on foot with no efforts, and the same segment in the other direction (`TEST_RUNNER_HW_EMPTY_SEGMENT`). Refer to its header.
 - `PhotoSuggestionsUITests` needs a photo and a video in the library from the time of an activity (`TEST_RUNNER_HW_SUGGEST_ACTIVITY`). Refer to its header.
 - `FoodLoggingUITests` writes to the food diary. Thus it needs `TEST_RUNNER_HW_FOOD=1`, and a test server with recent foods and a saved meal. Its header tells you how to run the offline part.
 - `FoodDiaryUITests` (other days, Copy yd, drinks, My Foods, the photo of a food) needs `TEST_RUNNER_HW_DIARY=1` and food that was logged yesterday. The photo search needs a connection.

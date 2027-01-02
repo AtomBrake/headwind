@@ -336,3 +336,26 @@ def test_more_circles_can_be_hidden_beside_the_zones(tmp_path):
         h = privacy_zones.hider(db, 1, also=[zone(radius=300, shift=0.0, lat=far[0], lng=far[1])])
         assert h and h.inside(*far) and not h.inside(*HOME)
         assert privacy_zones.hider(db, None, also=[zone()]).inside(*HOME)
+
+
+def test_a_track_of_one_point_in_a_zone_goes_without_it(feed):
+    """It has no box, with its summary made or not, and a new zone sends it again."""
+    with feed.app_.app_context():
+        d = database.get_db()
+        d.execute("INSERT INTO Activity (id, name, type, sportType, riderId, startDateLocal, startDate, startLat, startLng, updatedAt) VALUES "
+                  "('dot', 'Dot', 'Walk', 'Walk', 1, '2026-10-01T08:00:00', '2026-10-01T07:00:00Z', ?, ?, '2026-10-02 09:00:00.000')", list(HOME))
+        from services import streams
+        streams.save(d, 'dot', json.dumps({'latlng': {'data': [list(HOME)]}, 'time': {'data': [0]}, 'heartrate': {'data': [99]}}))
+        d.commit()
+    before = {r[0]: r[1] for r in _lines(feed, 'manifest', '?manifest=1')[0]['rides']}['dot']
+    _add_zone(feed)
+    assert {r[0]: r[1] for r in _lines(feed, 'manifest', '?manifest=1')[0]['rides']}['dot'] != before
+    with feed.app_.app_context():
+        from services import tracks
+        d = database.get_db()
+        tracks.fill(d)
+        d.commit()
+        assert tuple(d.execute("SELECT activityId, minLat FROM ActivityTrack WHERE activityId='dot'").fetchone()) == ('dot', None)
+    dot = {r['id']: r for r in _lines(feed, 'ride')}['dot']
+    assert dot['startLat'] is None and str(HOME[0]) not in json.dumps(dot)
+    assert json.loads(dot['streams']) == {'latlng': {'data': []}, 'time': {'data': []}, 'heartrate': {'data': []}}

@@ -46,6 +46,7 @@ sealed class AppError(override val message: String, cause: Throwable? = null) : 
         val badToken = Validation(
             "That token is not correct. A token starts with hw_. Headwind shows it one time, when you create a pairing."
         )
+        val pairingStopped = Validation("You stopped the pairing.")
         val rideTooShort = Validation("There is not enough GPS data to save this ride. Before you start, wait for \"GPS ready\".")
         val sessionTooShort = Validation("This is too short to save. Headwind keeps sessions of one minute or more.")
         val serverTooOld = Validation(

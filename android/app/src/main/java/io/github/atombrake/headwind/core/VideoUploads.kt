@@ -130,10 +130,14 @@ class VideoUploads(
     /** Something can go up now. */
     val waits: Boolean get() = videos.any { here(it) && it.state != WaitingVideo.State.Failed }
 
-    private fun here(video: WaitingVideo) = video.server.equals(session.pairing?.server, ignoreCase = true)
+    private fun here(video: WaitingVideo) = isSameServer(video.server, session.pairing?.server)
 
-    /** Keeps a copy of a picked video, which [write] puts in the file it is given. [place]: where and when it was taken, if that is known already. */
-    suspend fun add(activity: String, place: VideoPlace = VideoPlace(), write: (File) -> Unit) {
+    /**
+     * Keeps a copy of a picked video, which [write] puts in the file it is given. [place]: where and when it was taken, if that is known already.
+     * [on]: the server that has the activity, because the phone can be paired with another one while a file is copied.
+     */
+    suspend fun add(activity: String, place: VideoPlace = VideoPlace(), on: String? = session.pairing?.server, write: (File) -> Unit) {
+        val server = on ?: throw AppError.NotPaired
         val id = UUID.randomUUID()
         val file = original(id)
         try {
@@ -142,20 +146,20 @@ class VideoUploads(
             file.delete()
             throw AppError.Storage(e)
         }
-        keep(id, activity, place)
+        keep(id, activity, server, place)
     }
 
     /** Takes over the file of a video that waited with its recording (RideStore). False when it can't. */
     fun adopt(activity: String, file: File, id: UUID): Boolean {
         if (videos.none { it.id == id }) {
+            val server = session.pairing?.server ?: throw AppError.NotPaired
             if (!file.renameTo(original(id))) return false
-            keep(id, activity)
+            keep(id, activity, server)
         }
         return true
     }
 
-    private fun keep(id: UUID, activity: String, place: VideoPlace = VideoPlace()) {
-        val server = session.pairing?.server ?: run { original(id).delete(); throw AppError.NotPaired }
+    private fun keep(id: UUID, activity: String, server: String, place: VideoPlace = VideoPlace()) {
         videos = videos + WaitingVideo(id, activity, server, place = place, added = now())
         save()
         AppLog.upload.info("Kept video {}, {} KB, to upload", id(id), count((original(id).length() / 1024).toInt()))
@@ -205,9 +209,10 @@ class VideoUploads(
 
     private suspend fun upload(id: UUID): Boolean {
         val video = videos.firstOrNull { it.id == id && it.state == WaitingVideo.State.Waiting } ?: return true        // failed, or removed
+        if (!here(video)) return true                                               // paired with another one while it was made smaller: it waits
         update(id) { it.copy(state = WaitingVideo.State.Sending, message = null) }
         try {
-            val reply = session.call { client ->
+            val reply = session.call(video.server) { client ->
                 client.uploadFile<PhotosReply>("${video.activity}/photos?videos=1", small(id), "video.mp4", mapOf("client_id" to "$id") + video.place.fields, "video/mp4", REPLY_S) {
                     progress[id] = it
                 }
@@ -232,7 +237,7 @@ class VideoUploads(
 
     /** The same server at a new address: its videos go there. */
     fun serverMoved(from: String, to: String) {
-        videos = videos.map { if (it.server.equals(from, ignoreCase = true)) it.copy(server = to) else it }
+        videos = videos.map { if (isSameServer(it.server, from)) it.copy(server = to) else it }
         save()
     }
 

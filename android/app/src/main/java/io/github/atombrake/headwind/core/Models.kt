@@ -49,6 +49,9 @@ data class PingInfo(
     /** GET /api/v1/segments/<id>/efforts/<effort> is there (api 40): an effort opens its own screen, and not its activity. */
     val hasEffortScreen: Boolean get() = (api ?: 0) >= 40 && isOn(Feature.Segments)
 
+    /** GET /api/v1/segments is there (api 43), for the list of segments. */
+    val hasSegmentList: Boolean get() = (api ?: 0) >= 43 && isOn(Feature.Segments)
+
     /** GET /api/v1/routes is there (api 7), for Follow a route. */
     val canFollowRoutes: Boolean get() = (api ?: 0) >= 7 && isOn(Feature.Routes)
 
@@ -408,6 +411,8 @@ data class ActivityDetail(
     /** It has a recording to cut the start or the end off (CropScreen, api 25); null from an older server, which has no such endpoint. */
     val canCrop: Boolean? = null,
     val track: List<List<Double>>? = null,
+    /** Where each point of the track is in the recording, as [Point.i] (api 42); null from an older server. */
+    val trackI: List<Double>? = null,
     val zwiftWorld: ZwiftWorld? = null,
     /** The route of Zwift it was on (api 35); null when the server can't tell. */
     val zwiftRoute: ZwiftRoute? = null,
@@ -429,6 +434,10 @@ data class ActivityDetail(
     /** The analysis to show, as on the web: only on your own activity, with the AI coach on in Settings, and when there is a text. */
     fun analysis(coachOn: Boolean): String? = kudos?.trim()?.takeIf { coachOn && own != false && it.isNotEmpty() }
 
+    /** Where on the map a place in the recording is, as [lat, lng]; null with no track, and from an older server. */
+    fun spot(place: Double): List<Double>? =
+        if (track == null || trackI?.size != track.size) null else ChartPlace.nearest(trackI, place)?.let(track::get)
+
     /** Another athlete's activity done together with this one: text is "Together for 1 h 10 of 2 h 05" when only part of it was; colour and
      * track (api 11) draw theirs over this one's on the map. */
     @Serializable data class DoneWith(
@@ -437,7 +446,11 @@ data class ActivityDetail(
         val colour: String? = null, val track: List<List<Double>>? = null,
     )
     @Serializable data class Weather(val summary: String? = null, val tempC: Double? = null, val windKph: Double? = null, val rainMm: Double? = null)
-    @Serializable data class Point(val d: Double, val v: Double)
+    /** [d]: metres along, or the place in the recording if it has no distance. [i]: the place in the recording (api 42), null from an older server. */
+    @Serializable data class Point(val d: Double, val v: Double, val i: Double? = null) {
+        /** What the charts of one activity have in common: two points with the same place are the same moment. */
+        val place: Double get() = i ?: d
+    }
     @Serializable data class Series(val elevation: List<Point>? = null, val speed: List<Point>? = null, val heartrate: List<Point>? = null, val watts: List<Point>? = null)
     /** In milliseconds since 1970, with a few minutes on each side. */
     @Serializable data class PhotoSpan(val fromMs: Long, val toMs: Long)
@@ -577,6 +590,26 @@ data class GalleryPage(
     }
 }
 
+/** The same point on all the charts of a page and on its map, as on the web (static/js/chart_link.js). */
+object ChartPlace {
+    /** The index of the value nearest to [at] in a list that never falls; null for an empty one. */
+    fun nearest(values: List<Double>, at: Double): Int? {
+        if (values.isEmpty()) return null
+        val next = values.binarySearch(at).let { if (it >= 0) return it else -it - 1 }
+        return if (next == 0) 0 else if (next == values.size || at - values[next - 1] <= values[next] - at) next - 1 else next
+    }
+
+    /** The point of a chart at a place in the recording. Null where the chart has none near: past its ends, or while its sensor gave no value. */
+    fun on(points: List<ActivityDetail.Point>, place: Double): ActivityDetail.Point? {
+        val near = nearest(points.map { it.place }, place)?.let(points::get) ?: return null
+        val step = (points.last().place - points.first().place) / (points.size - 1).coerceAtLeast(1)
+        return near.takeIf { kotlin.math.abs(it.place - place) <= 2 * step }
+    }
+
+    /** False for a recording with no distance, whose points have only their place. */
+    fun hasDistance(points: List<ActivityDetail.Point>): Boolean = points.any { it.i == null || it.i != it.d }
+}
+
 /** The part of a chart to shade for a finding's place, as fractions of its width (the chart's points are evenly spaced). */
 object ChartSpan {
     /** At least 1.5% wide, so that one bad reading is still seen. Null where the chart doesn't reach. */
@@ -652,6 +685,12 @@ data class Together(
     )
 
     val sharedS: Double get() = stretches.sumOf { it.secs }
+
+    /** Where a person was at second [s], as [lat, lng]; null when they did not record within a minute of it. */
+    fun spot(person: Person, s: Double): List<Double>? {
+        val k = ChartPlace.nearest(person.trackS, s)?.takeIf { kotlin.math.abs(person.trackS[it] - s) <= 60 } ?: return null
+        return person.track.getOrNull(k)
+    }
 
     fun together(s: Double): Boolean = stretches.any { s >= it.fromS && s <= it.toS }
 
@@ -764,6 +803,43 @@ data class SegmentEffortPage(
     fun placeAt(metres: Double): Int? = gridM.indices.minByOrNull { kotlin.math.abs(gridM[it] - metres) }
 }
 
+/** GET /api/v1/segments (api 43): the segments of one sport, newest first, as the web's Segments page lists them. */
+@Serializable
+data class SegmentList(
+    /** The family that the list is of: ride, foot, swim, paddle, wind, snow or skate. */
+    val sport: String,
+    val sports: List<SportChoice> = emptyList(),
+    /** "bike" or "ebike", on ride segments; null for every effort. */
+    val only: String? = null,
+    val segments: List<Item> = emptyList(),
+) {
+    @Serializable data class SportChoice(val key: String, val label: String, val icon: String, val count: Int)
+    @Serializable data class Item(
+        val id: Int, val name: String, val distanceM: Double? = null,
+        /** Your own efforts, your best time and the day of your PR. */
+        val efforts: Int = 0, val bestS: Double? = null, val prDate: String? = null,
+        /** Who has the fastest time; more than one if they tie. */
+        val fastest: List<String> = emptyList(),
+        /** "From Sam", "Yours and Sam's"; null for one that is only yours. */
+        val heldLabel: String? = null,
+        val private: Boolean = false,
+    )
+
+    enum class Order(val label: String) { Newest("Newest"), Name("Name"), Most("Most efforts"), Fewest("Fewest efforts"), Longest("Longest") }
+
+    /** The segments with this text in their name, in this order. Equal ones stay newest first. */
+    fun shown(find: String, order: Order): List<Item> {
+        val found = segments.filter { it.name.contains(find.trim(), ignoreCase = true) }
+        return when (order) {
+            Order.Newest -> found
+            Order.Name -> found.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+            Order.Most -> found.sortedByDescending { it.efforts }
+            Order.Fewest -> found.sortedBy { it.efforts }
+            Order.Longest -> found.sortedByDescending { it.distanceM ?: 0.0 }
+        }
+    }
+}
+
 /** GET /api/v1/segments/<id> (api 6): one segment, its line, and the efforts of each athlete, fastest first. */
 @Serializable
 data class SegmentPage(
@@ -794,7 +870,11 @@ data class SegmentPage(
     val classes: Map<String, Int>? = null,
     val stats: Stats? = null,
     val efforts: List<Effort> = emptyList(),
+    /** Why it has none (api 41): activities go along it in the other direction or in a different sport. Null if none do. */
+    val noEfforts: NoEfforts? = null,
 ) {
+    /** What an effort is, the reasons, the segment in the other direction if there is one, and what you can do on the web (null for a friend's). */
+    @Serializable data class NoEfforts(val rule: String, val reasons: List<String> = emptyList(), val reverseId: Int? = null, val onWeb: String? = null)
     @Serializable data class Stats(val total: Int? = null, val avgS: Double? = null, val avgSpeedMps: Double? = null)
     @Serializable data class Effort(
         val id: Int, val activityId: String, val activityName: String? = null, val sport: String? = null, val date: String? = null,

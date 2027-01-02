@@ -49,10 +49,18 @@ _COLS = '''p.id, p.activityId, p.caption, p.lat, p.lng, p.takenAt, t.minLat, t.m
            FROM ActivityPhoto p LEFT JOIN ActivityTrack t ON t.activityId = p.activityId'''
 
 
-def hidden(db, zones, p):
+def _all_inside(db, zones, activity_id, known):
+    """Whether every recorded point of an activity is in a zone. known: a dict of the answers so far, for a feed with many photos."""
+    if activity_id not in known:
+        pts = (photos._track(db, activity_id) or {}).get('pts')
+        known[activity_id] = bool(pts) and all(zones.inside(p[0], p[1]) for p in pts)
+    return known[activity_id]
+
+
+def hidden(db, zones, p, known=None):
     """Whether a photo (_COLS) was taken inside one of the owner's privacy zones, as far as Headwind knows: its place on the map is in one;
     or it has none (taken off the map, say) but the time it was taken puts it in one; or the whole activity was in one. A photo with
-    nothing to say where it was, as from a Strava export, isn't hidden."""
+    nothing to say where it was, as from a Strava export, isn't hidden. known: see _all_inside."""
     if not zones:
         return False
     if p['lat'] is not None and p['lng'] is not None:
@@ -60,7 +68,11 @@ def hidden(db, zones, p):
     box = [p['minLat'], p['maxLat'], p['minLng'], p['maxLng']]
     if None not in box and all(zones.inside(lat, lng) for lat in box[:2] for lng in box[2:]):
         return True
-    if not p['takenAt'] or not zones.may_cross(box, p['cells']):
+    if not zones.may_cross(box, p['cells']):
+        return False
+    if _all_inside(db, zones, p['activityId'], {} if known is None else known):     # a zone is a circle: a track in it can have a box that isn't
+        return True
+    if not p['takenAt']:
         return False
     lat, lng, _ = photos.place(db, p['activityId'], taken=p['takenAt'])
     return lat is not None and zones.inside(lat, lng)
@@ -68,10 +80,10 @@ def hidden(db, zones, p):
 
 def feed_lines(db, zones, where, args):
     """The 'photos' lines for the activities matching where (on Activity: the ones the code can see)."""
-    line = None
+    line, known = None, {}
     for p in db.execute(f"SELECT {_COLS} WHERE p.filename NOT LIKE '%.mp4' AND p.activityId IN (SELECT id FROM Activity WHERE {where}) "
                         'ORDER BY p.activityId, p.position, p.id', args).fetchall():
-        if hidden(db, zones, p):
+        if hidden(db, zones, p, known):
             continue
         if not line or line['activity'] != p['activityId']:
             if line:

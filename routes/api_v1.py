@@ -14,8 +14,9 @@
   GET  /api/v1/goals       the rider's goals, each with its history, and every challenge they have, with its standings (api 4)
   GET  /api/v1/overview    every sport group's totals for the week, month, year and all time, and the last 12 weeks (the app's Overview tab)
   GET  /api/v1/perform     best efforts, biggest climbs and segment PRs
+  GET  /api/v1/segments    the segments of one sport as the Segments page lists them, ?sport= and ?only=bike|ebike (segment_list; api 43)
   GET  /api/v1/segments/<id>   one segment as its web page has it: its line, numbers, difficulty and every shown athlete's efforts, fastest
-                            first, with ?only=bike|ebike on a ride segment (api 6)
+                            first, with ?only=bike|ebike on a ride segment (api 6), and no_efforts, why it has none (api 41)
   GET  /api/v1/segments/<id>/efforts/<effort>   one effort: its stops, and where it was ahead of or behind another one (?with=, else the
                             athlete's PR; services/segment_compare.compare; api 40)
   GET  /api/v1/weight      the weight trend for ?period= W, M, 3M, 6M, Y or ALL (default M), ending on ?end= (default today): the Weight
@@ -28,7 +29,8 @@
                             sent can follow it: the same upload again, now with its file, puts the track on the activity (api 15).
   GET  /api/v1/activities  every activity, newest first and paged, filtered by sport, words, whose, gear and who it was done with
                             (activity_list), the first page with the gear and people to choose from; GET /api/v1/activities/<id> one, with its segment efforts as the web
-                            page's table has them (segments), DELETE deletes it; GET /api/v1/activities/<id>/matched the others on the
+                            page's table has them (segments), and its charts (series: {d, v, i}, d metres along, i the place in the
+                            recording, which track_i has for each point of track: a place on all the charts and the map; api 42), DELETE deletes it; GET /api/v1/activities/<id>/matched the others on the
                             same route (services/matched.compare), as the web page's Same route card (api 8). The detail's findings
                             are what was checked on one of the rider's own activities and wants an answer, or can be undone (never on a
                             friend's: an empty list), each {kind, waiting, can_revert, title, text, answers: [{id, label, confirm}]} and
@@ -210,8 +212,9 @@ def ping():
     # 37: exercises in a workout of /training, each set as its own step, and amount, round, about_secs, halfway and exercise in a step.
     # 38: GET /exercises, with the pictures; and start in /training, the way to make a plan when there is none.
     # 39: running_form in /activities/<id>: stride length, ground contact time and vertical oscillation of a run from the Watch.
-    # 40: GET /segments/<id>/efforts/<effort>.
-    return jsonify({'ok': True, 'api': 40, 'ai': get_chat() is not None,
+    # 40: GET /segments/<id>/efforts/<effort>. 41: no_efforts in /segments/<id>.
+    # 42: i in the series of /activities/<id>, and track_i: the same point on all the charts and on the map. 43: GET /segments.
+    return jsonify({'ok': True, 'api': 43, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -950,6 +953,7 @@ def activity_detail(rid):
             coords = []
     dist = (streams.get('distance') or {}).get('data') or []
     from services import activity_detail as _detail, phone_checks, sports, zwift_routes
+    track = _downsample(list(zip(coords, _detail.track_places(coords, streams))), 700)
     recorded = (streams.get('latlng') or {}).get('data') or []          # not the summary's line, which a link doesn't use
     can_share = not friend and len(recorded) > 1 and not sports.is_virtual(r.get('sportType'))
     can_crop = not friend and len((streams.get('time') or {}).get('data') or []) > 2       # as the web page's menu (activities._can_crop)
@@ -963,7 +967,7 @@ def activity_detail(rid):
         idx = list(range(len(vals)))
         keep = sorted({*_downsample(idx, 150), *(i for i in phone_checks.spike_points(found, key) if i < len(vals))})
         keep = [i for i in keep if vals[i] is not None]             # a gap of the sensor: the apps read numbers only
-        return [{'d': round(dist[i]) if i < len(dist) else i, 'v': round(vals[i], 2)} for i in keep]
+        return [{'d': round(dist[i]) if i < len(dist) else i, 'v': round(vals[i], 2), 'i': i} for i in keep]
 
     def num(k, nd=None):
         v = r.get(k)
@@ -999,7 +1003,8 @@ def activity_detail(rid):
         'weather': {'summary': r.get('weatherSummary'), 'temp_c': num('weatherTempC', 1), 'wind_kph': num('weatherWindKph', 0), 'rain_mm': num('weatherRainMm', 1)},
         'description': r.get('description'), 'notes': r.get('notes'), 'kudos': r.get('aiKudos'),
         'analysing': not friend and auto_analyse.is_pending(r['id'], get_db()),      # a new activity's analysis is on its way (api 25)
-        'track': [[round(c[0], 6), round(c[1], 6)] for c in _downsample(coords, 700)],
+        'track': [[round(c[0], 6), round(c[1], 6)] for c, _ in track],
+        'track_i': [i for _, i in track],       # where each is in the streams, as the i of a point in series: a chart's point on the map (api 42)
         'zwift_world': _zwift_world(r.get('sportType'), coords),
         'zwift_route': zwift_routes.of(get_db(), r['id'], r.get('name'), r.get('sportType')),     # {slug, name, laps, text}, or null (api 35)
         'series': {'elevation': series('altitude'), 'speed': series('velocity_smooth'), 'heartrate': series('heartrate'), 'watts': series('watts')},
@@ -1254,6 +1259,30 @@ def _segments_json(activity, coords):
     } for e in t['seg_efforts']]}
 
 
+@bp.route('/segments')
+def segment_list():
+    """The segments of one family, newest first, as the Segments page lists them (routes/segments.listing): {sport, sports: [{key, label, icon,
+    count}], only, segments: [{id, name, distance_m, efforts, best_s, pr_date, fastest: [names], held_label, private}]}. efforts, best_s and
+    pr_date are this athlete's own. Without ?sport= it is the first family that has a segment. ?only=bike or ebike on ride segments."""
+    from routes import segments as seg_page
+    if not whose.rider():
+        return jsonify({'error': 'no rider'}), 409
+    db = get_db()
+    asked = seg_page.family_asked(request.args.get('sport'))
+    tabs = seg_page.family_tabs(db, asked)
+    sport = asked or next((t['family'] for t in tabs if t['n']), 'ride')
+    only = seg_page.only_asked(sport, request.args.get('only'))
+    segs, fastest, held = seg_page.listing(db, sport, only)
+    return jsonify({
+        'sport': sport, 'sports': [{'key': t['family'], 'label': t['label'], 'icon': t['icon'], 'count': t['n']} for t in tabs], 'only': only,
+        'segments': [{
+            'id': s['id'], 'name': s['name'], 'distance_m': s['distanceM'] and round(s['distanceM']), 'efforts': s['effort_count'],
+            'best_s': s['best_secs'], 'pr_date': s['pr_date'], 'fastest': [k['rider_name'] for k in fastest.get(s['id'], [])],
+            'held_label': held[s['id']]['label'], 'private': bool(s['private']),
+        } for s in segs],
+    })
+
+
 @bp.route('/segments/<int:sid>')
 def segment_detail(sid):
     """One segment for the app's segment screen, from what its web page reads (routes/segments.detail): name, family and how its speed reads,
@@ -1261,9 +1290,10 @@ def segment_detail(sid):
     false for one only a friend sends, which the app shows and leaves unchanged), and every shown athlete's efforts, fastest first, each with
     its activity, whether it's this athlete's (own), its lap and PR, and paused_s (api 26): the seconds the athlete stood still in it, which
     elapsed_s includes, 0 for no stop and null when Headwind does not know. On a ride segment ?only=bike or ebike keeps the pedal or e-bike
-    efforts, as the web's chips do, and classes counts each."""
+    efforts, as the web's chips do, and classes counts each. no_efforts (api 41) is why it has none (services/segment_no_efforts.for_phone), or
+    null when it has some, when Headwind still looks for them, and when no activity goes along it."""
     from routes import segments as seg_page
-    from services import segment_sources, sports
+    from services import segment_no_efforts, segment_sources, sports
     from services.segments import lap_numbers, seg_sport
     rider = whose.rider()
     if not rider:
@@ -1279,6 +1309,7 @@ def segment_detail(sid):
     races = [r[0] for r in db.execute('''SELECT DISTINCT c.name FROM ChallengeSegment cs JOIN Challenge c ON c.id = cs.challengeId
                                          WHERE cs.segmentId=? AND c.dismissed=0 ORDER BY c.endDate DESC''', [sid])]
     speeds = [e['avgSpeedMps'] for e in efforts if e['avgSpeedMps'] is not None]
+    matching = seg_page.scanning(db, sid) is not None
     dist, gain = seg['distanceM'], seg['elevationGainM']
 
     def point(p):
@@ -1292,7 +1323,8 @@ def segment_detail(sid):
         'difficulty': seg_page.segment_difficulty(seg, family)[0],
         'mine': segment_sources.ours(seg), 'held_label': None if seg['challengeOnly'] else held['label'],
         'friends': [f[1] for f in held['friends']], 'private': bool(seg['private']), 'challenge_only': bool(seg['challengeOnly']),
-        'races': races, 'matching': seg_page.scanning(db, sid) is not None,
+        'races': races, 'matching': matching,
+        'no_efforts': segment_no_efforts.for_phone(db, seg) if not efforts and not only and not matching else None,
         'start': point(map_data['start']), 'end': point(map_data['end']),
         'line': [point(p) for p in _downsample(map_data['shape'], 700)] if map_data['shape'] else None,
         'only': only, 'classes': classes if family == 'ride' else None,
@@ -1901,7 +1933,7 @@ def friend_token():
     """A feed token for one friend, as on the Friends page: JSON {name, rides, segments, foods (true when left out), out_now (false when
     left out: whether it's told the owner is out now, with their live link), photos (false when left out: the photos on those activities), since, until ('YYYY-MM-DD' or empty), server_url (the address the phone paired with, which a friend can reach)}. It shares the owner's activities,
     the only athlete a code shares: `riders`, which chose among several before, is ignored. Returns the one-time code once (services/friend_codes.py),
-    with its headwind://friend link for the app to show as a QR code, and when it runs out: expires ('14:32') and expires_in (seconds)."""
+    with link, what the app shows as a QR code (the code itself), and when it runs out: expires ('14:32') and expires_in (seconds)."""
     from routes.friends import new_code
     d = request.get_json(silent=True) or {}
     name = (d.get('name') or '').strip()
