@@ -192,13 +192,14 @@ def _ahead(a, b):
 
 
 def _sections(ahead, grid):
-    """(gained, lost): the stretch of SECTION of the segment where the gap changed most each way, {from_m, to_m, secs, i0, i1}, or None."""
+    """(gained, lost): the stretch of SECTION of the segment where the gap changed most each way, {from_m, to_m, secs, text ('12 s'), i0, i1}, or
+    None."""
     w = max(1, round((len(grid) - 1) * SECTION))
     found = [(ahead[i + w] - ahead[i], i) for i in range(len(grid) - w) if ahead[i] is not None and ahead[i + w] is not None]
 
     def section(best):
         change, i = best
-        return {'from_m': round(grid[i]), 'to_m': round(grid[i + w]), 'secs': round(abs(change)), 'i0': i, 'i1': i + w}
+        return {'from_m': round(grid[i]), 'to_m': round(grid[i + w]), 'secs': round(abs(change)), 'text': _gap(round(abs(change))), 'i0': i, 'i1': i + w}
     top, low = (max(found), min(found)) if found else ((0, 0), (0, 0))
     return section(top) if top[0] >= MIN_CHANGE_S else None, section(low) if low[0] <= -MIN_CHANGE_S else None
 
@@ -217,6 +218,11 @@ def _who(e, me):
 def _clock(s):
     h, m = divmod(int(s), 3600)
     return f'{h}:{m // 60:02d}:{m % 60:02d}' if h else f'{m // 60}:{m % 60:02d}'
+
+
+def _gap(s):
+    """The seconds between two efforts: '12 s', and '1:30' from a minute."""
+    return f'{s} s' if s < 60 else _clock(s)
 
 
 def choices(efforts, effort, me, laps):
@@ -247,7 +253,7 @@ def _usual(efforts, effort):
 def _summary(a, b, me):
     """'You finished 12 s behind your PR of 3 Oct 2026.'"""
     d = a['elapsedSecs'] - b['elapsedSecs']
-    gap = f'{abs(d)} s' if abs(d) < 60 else _clock(abs(d))
+    gap = _gap(abs(d))
     day = _day(b)
     if b['rider_id'] == a['rider_id']:
         other = ('your ' if a['rider_id'] == me else 'their ') + ('PR' if b['isPR'] else 'effort') + f' of {day}'

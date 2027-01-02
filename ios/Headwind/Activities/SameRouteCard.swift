@@ -126,6 +126,7 @@ private struct TimesChart: View {
                     .symbolSize(p.current ? 90 : 30)
             }
         }
+        .dateAxis(points.compactMap { SameRouteDates.day($0.date) })
         .chartYAxisLabel("min")
         .frame(height: 140)
     }

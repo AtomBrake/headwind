@@ -101,6 +101,7 @@
   - **See what changed** in the notice now opens the list of repairs, and not the top of the page. The number goes when you open the page.
 
 ### Fixed
+- **In the iPhone app, the charts of your times on a segment and on the same route show dates.** Before, they showed only hours if the activities were on a few days near each other. The segment chart also no longer starts at 0:00, so that you can see the differences. This is for all sports.
 - **In the Android app, the charts of an activity without a distance no longer show kilometres or miles below them.** An example is a strength workout with heart rate.
 - **No more errors in Home Assistant when a challenge ends.** After the end of each challenge, **Developer tools → Statistics** showed errors for statistics without an entity. New challenges do not leave statistics.
   - A challenge that Headwind sent to Home Assistant before this update keeps its statistics, and can still give these errors when it ends. Use **Settings → Home Assistant → Old statistics** to delete them, also for challenges that already ended.

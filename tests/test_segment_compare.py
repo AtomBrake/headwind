@@ -81,7 +81,7 @@ def test_the_gap_opens_where_the_athlete_stopped(web):
     assert at_m[0] == 0 and at_m[490] == pytest.approx(0, abs=1) and at_m[520] == pytest.approx(-90, abs=1)
     a, b = p['efforts']
     assert at_m[1000] == b['elapsed_s'] - a['elapsed_s']                                # at the finish it is the difference of the two times
-    assert p['gained'] is None and p['lost']['secs'] == 90 and p['lost']['from_m'] <= 500 <= p['lost']['to_m']
+    assert p['gained'] is None and p['lost']['secs'] == 90 and p['lost']['text'] == '1:30' and p['lost']['from_m'] <= 500 <= p['lost']['to_m']
     assert p['summary'] == 'You finished 1:30 behind your effort of 1 Oct 2026.'
 
 
@@ -90,6 +90,7 @@ def test_ahead_in_the_first_half_and_behind_in_the_second(web):
     at_m = dict(zip(p['grid_m'], p['ahead_s']))
     assert at_m[500] == pytest.approx(50, abs=2) and at_m[1000] == pytest.approx(25, abs=2)
     assert p['gained']['secs'] == pytest.approx(10, abs=1) and p['gained']['to_m'] <= 510
+    assert p['gained']['text'] == f"{p['gained']['secs']} s"                          # as the summary says it, and not 0:10
     assert p['lost']['secs'] == pytest.approx(5, abs=1) and p['lost']['from_m'] >= 490
     speed = dict(zip(p['grid_m'], p['efforts'][0]['speed']))
     assert speed[250] == pytest.approx(10, abs=0.3) and speed[750] == pytest.approx(4, abs=0.2)

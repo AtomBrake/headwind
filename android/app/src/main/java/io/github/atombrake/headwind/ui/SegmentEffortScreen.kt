@@ -146,11 +146,11 @@ fun SegmentEffortScreen(segmentId: Int, effortId: Int, name: String, onBack: () 
     }
 }
 
-/** "You gained the most from 0.20 km to 0.40 km: 0:12.", then the same for the time lost. */
+/** "You gained the most from 0.20 km to 0.40 km: 12 s.", then the same for the time lost. */
 internal fun gainedAndLost(p: SegmentEffortPage, units: Units): List<String> {
     val who = p.efforts.firstOrNull()?.let { if (it.own == true) "You" else it.rider ?: "The athlete" } ?: "You"
     fun line(word: String, s: SegmentEffortPage.Section) =
-        "$who $word the most from ${units.segmentDistance(s.fromM)} to ${units.segmentDistance(s.toM)}: ${Units.clock(s.secs)}."
+        "$who $word the most from ${units.segmentDistance(s.fromM)} to ${units.segmentDistance(s.toM)}: ${s.text ?: Units.clock(s.secs)}."
     return listOfNotNull(p.gained?.let { line("gained", it) }, p.lost?.let { line("lost", it) })
 }
 

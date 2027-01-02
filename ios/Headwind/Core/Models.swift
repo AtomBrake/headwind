@@ -711,6 +711,8 @@ struct SegmentEffortPage: Decodable {
         var fromM: Double
         var toM: Double
         var secs: Double
+        /// "12 s", as the summary says it; nil from a server before it.
+        var text: String?
     }
 
     struct Choice: Decodable, Identifiable {

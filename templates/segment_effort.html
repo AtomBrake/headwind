@@ -20,8 +20,8 @@
   {% if p.summary %}<div class="effort-summary">{{ p.summary }}</div>{% endif %}
   {% if p.gained or p.lost %}
   <p class="mt-1 mb-0">
-    {% if p.gained %}{{ 'You' if a.own else a.rider or 'The athlete' }} gained the most {{ section(p.gained) }}: {{ p.gained.secs | fmt_duration }}.{% endif %}
-    {% if p.lost %}{{ 'You' if a.own else a.rider or 'The athlete' }} lost the most {{ section(p.lost) }}: {{ p.lost.secs | fmt_duration }}.{% endif %}
+    {% if p.gained %}{{ 'You' if a.own else a.rider or 'The athlete' }} gained the most {{ section(p.gained) }}: {{ p.gained.text }}.{% endif %}
+    {% if p.lost %}{{ 'You' if a.own else a.rider or 'The athlete' }} lost the most {{ section(p.lost) }}: {{ p.lost.text }}.{% endif %}
   </p>
   {% endif %}
   {% for n in p.notes %}<p class="hint mt-2 mb-0">{{ n }}</p>{% endfor %}
