@@ -20,10 +20,12 @@ final class LinkedChartsUITests: XCTestCase {
         bringIntoView(readings.element(boundBy: 0), in: app)
         XCTAssertGreaterThan(readings.count, 1, "The activity needs a minimum of two charts")
         drag(try chart(below: readings.element(boundBy: 0), in: app), to: 0.6)
-        for i in 0..<readings.count {
-            XCTAssertTrue(readings.element(boundBy: i).label.contains("at "), "Chart \(i) does not show the point: \(readings.element(boundBy: i).label)")
-        }
+        let shown = (0..<readings.count).map { readings.element(boundBy: $0).label }
+        XCTAssertTrue(shown.allSatisfy { $0.contains("at ") || $0 == "–" }, "A chart does not show the point: \(shown)")        // –: no reading there
+        XCTAssertGreaterThan(shown.filter { $0.contains("at ") }.count, 1, "The point is not on two charts: \(shown)")
         snapshot(app, "1-charts")
+        drag(try chart(below: readings.element(boundBy: 0), in: app), to: 0.6, slowly: true)
+        XCTAssertEqual(readings.element(boundBy: 0).label, shown[0], "A quick drag left the point behind the finger")
         let before = readings.element(boundBy: 0).label
         bringIntoView(readings.element(boundBy: 1), in: app)
         drag(try chart(below: readings.element(boundBy: 1), in: app), to: 0.25)
@@ -61,9 +63,10 @@ final class LinkedChartsUITests: XCTestCase {
         return try XCTUnwrap(charts.first { $0.frame.minY > y }, "No chart below the reading")
     }
 
-    private func drag(_ chart: XCUIElement, to x: CGFloat) {
+    private func drag(_ chart: XCUIElement, to x: CGFloat, slowly: Bool = false) {
         chart.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
-            .press(forDuration: 0.3, thenDragTo: chart.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)))
+            .press(forDuration: 0.3, thenDragTo: chart.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)), withVelocity: slowly ? 60 : .default,
+                   thenHoldForDuration: slowly ? 0.5 : 0)
     }
 
     private func openActivity(_ variable: String) throws -> XCUIApplication {

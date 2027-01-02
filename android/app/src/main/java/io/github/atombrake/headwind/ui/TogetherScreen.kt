@@ -265,7 +265,7 @@ private fun TogetherChart(t: Together, colours: List<Color>, values: List<List<D
         }
     }
     Text(k?.let { "at ${t.clock(t.grid[it])}" + if (t.together(t.grid[it])) "" else " (apart)" } ?: if (hint) "Drag along a chart to read a point." else "",
-        style = MaterialTheme.typography.labelSmall, color = faint)
+        Modifier.testTag("chart-moment"), style = MaterialTheme.typography.labelSmall, color = faint)
     val edges = remember { ChartEdges() }
     Row(Modifier.fillMaxWidth()) {
         Column(Modifier.height(150.dp).padding(end = 6.dp), verticalArrangement = Arrangement.SpaceBetween) {

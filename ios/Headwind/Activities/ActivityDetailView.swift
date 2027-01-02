@@ -699,13 +699,10 @@ private struct SeriesChart: View {
                     PointMark(x: .value("Distance", now.d), y: .value("Value", now.v)).foregroundStyle(tint)
                 }
             }
-            .chartXSelection(value: $finger)
+            .chartXSelection(value: point.reads($finger) { x in ChartPlace.nearest(points.map(\.d), to: x).map { points[$0].place } })
             .chartXAxis(.hidden)
             .frame(height: 140)
             .accessibilityIdentifier("activity-chart")
-        }
-        .onChange(of: finger) {
-            if let finger, let k = ChartPlace.nearest(points.map(\.d), to: finger) { point.at = points[k].place }
         }
     }
 }

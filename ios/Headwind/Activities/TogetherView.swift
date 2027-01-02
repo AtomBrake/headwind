@@ -275,7 +275,7 @@ private struct TogetherChart: View {
                     }
                 }
             }
-            .chartXSelection(value: $finger)
+            .chartXSelection(value: point.reads($finger) { s in ChartPlace.nearest(data.grid, to: s).map { data.grid[$0] } })
             .chartXScale(domain: (data.grid.first ?? 0)...(data.grid.last ?? 1))
             .chartYScale(domain: .automatic(includesZero: !pace, reversed: pace))
             .chartXAxis {
@@ -294,9 +294,6 @@ private struct TogetherChart: View {
             }
             .frame(height: 160)
             .accessibilityIdentifier("together-chart")
-        }
-        .onChange(of: finger) {
-            if let finger, let k = ChartPlace.nearest(data.grid, to: finger) { point.at = data.grid[k] }
         }
     }
 

@@ -5,6 +5,17 @@ import SwiftUI
 @MainActor @Observable final class ChartPoint {
     /// The place in the recording (ActivityDetail.Point.place), or the second on the clock of the comparison (Together.grid); nil for none.
     var at: Double?
+
+    /// What a chart's finger writes to. It reads each move at once: with onChange, the last move of a quick drag was lost, because the finger
+    /// left before the chart drew again, and the point stayed behind.
+    func reads(_ finger: Binding<Double?>, _ place: @escaping @MainActor (Double) -> Double?) -> Binding<Double?> {
+        Binding {
+            finger.wrappedValue
+        } set: { now in
+            finger.wrappedValue = now
+            if let now, let place = place(now) { self.at = place }
+        }
+    }
 }
 
 /// Where the point is on the map, in the colour of the web's, or of the athlete.
