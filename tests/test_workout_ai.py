@@ -200,7 +200,7 @@ def test_without_an_ai_the_builder_works_and_sends_nothing(client, db):
     page = client.get('/training/builder').data
     assert b'The workouts from the fixed rules do not need this' in page and b'>Ask the AI</button>' not in page
     bad = client.post('/training/builder/ai', data={**FORM, 'words': 'Keep this'})
-    assert bad.status_code == 400 and b'API key' in bad.data and jobs.last(db, workout_ai.JOB) is None
+    assert bad.status_code == 400 and 'Set up an AI provider in Settings → AI to let the AI make your workouts.' in bad.get_data(as_text=True) and jobs.last(db, workout_ai.JOB) is None
     assert client.get('/training/builder/ai').status_code == 302
 
 
