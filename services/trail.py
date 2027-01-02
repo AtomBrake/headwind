@@ -699,10 +699,17 @@ def from_route(db, rider_id, route_id):
     if _length(line) < PIECE_M:
         return 'That route is too short for a trail.'
     zones = privacy_zones.hider(db, rider_id)
-    g = Geometry(line) if zones else None                  # every 20 m along it, not only its points: a straight stretch is its two ends
-    if zones and any(zones.inside(*g.point_at(s)) for s in [*range(0, int(g.length), 20), g.length]):
+    if zones.touches(line):
         return f'“{r["name"]}” goes into one of your privacy zones, thus Headwind cannot send it to friends.'
     return r['name'] or 'Trail', line, r['id']
+
+
+def in_a_zone(db, rider_id, cid):
+    """Whether a trail started here goes into one of the rider's privacy zones now: one made, or made larger, after the trail was."""
+    from services import privacy_zones
+    zones = privacy_zones.hider(db, rider_id)
+    t = db.execute('SELECT line FROM ChallengeTrail WHERE challengeId=?', [cid]).fetchone() if zones else None
+    return bool(t) and zones.touches(json.loads(t['line']))
 
 
 def routes(db, rider_id):

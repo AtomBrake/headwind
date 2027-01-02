@@ -75,7 +75,7 @@ A linked friend gets the activities and segments that you select to share, and t
 
 Headwind does not send data from inside a zone to these places:
 
-- **The Headwinds of friends.** Headwind removes the positions, heart rate, power and other data that you recorded in the zone. The start point becomes the first point outside the zone. Headwind does not share a segment that starts or ends in a zone. For photos, see below.
+- **The Headwinds of friends.** Headwind removes the positions, heart rate, power and other data that you recorded in the zone. The start point becomes the first point outside the zone. Headwind does not share a segment that starts or ends in a zone. It does not send a trail challenge that goes into a zone to a friend who is not in it yet. For photos, see below.
 - **A live tracking link**: its track, your position, and the route that it follows.
 - **A link that you share** to a route or an activity: its line, heights, distance and climb, and its GPX file. This includes links that you sent before you made the zone.
 - **A file of your segments.** Headwind leaves out each segment that goes into a zone at any point. To include such a segment, select **Include** under the list.

@@ -33,6 +33,7 @@ This page is for people who change the code. It records the decisions that [OWAS
 - `Strict-Transport-Security` applies for one year, without `includeSubDomains`. The domain is that of the user, who can have other services on it.
 - `img-src` permits all `https:` addresses, because the map tiles come from many hosts. `style-src` permits inline styles. `script-src` permits only the files of Headwind.
 - Pages for a signed-in browser get `Cache-Control: no-store`, if the page sets no other value. Files with their own value become `private`.
+- An answer to a friend's Headwind that depends on its token is `no-store`. A cache between the two does not know the token.
 
 ## Cryptography
 
@@ -60,7 +61,7 @@ This page is for people who change the code. It records the decisions that [OWAS
 - a phone, a backup token or a friend code that the owner made or revoked, a backup with the secrets key, and a restore
 - a refused token, and a request that came from a different site.
 
-The log files are in the data folder (`LOG_DIR`), and Headwind keeps 6 files of 5 MB. `services/logs.py` removes known secrets from each line. Any person can send a request with any address. Thus `logs.asked` cuts the address, and replaces its line breaks. To keep a copy on a different machine, set `LOG_FORMAT=json` and collect the console output.
+The log files are in the data folder (`LOG_DIR`), and Headwind keeps 6 files of 5 MB. `services/logs.py` removes known secrets from each line, and the diagnostics file removes them again from older log files. Any person can send a request with any address. Thus `logs.asked` cuts the address, and replaces its line breaks. To keep a copy on a different machine, set `LOG_FORMAT=json` and collect the console output.
 
 ## Addresses that other people choose
 

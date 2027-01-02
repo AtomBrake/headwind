@@ -279,3 +279,20 @@ def test_probing_with_a_code_returns_its_address_and_token(app, monkeypatch):
     assert got == {'riders': [{'name': 'Sam', 'isDefault': 1}], 'url': 'https://sam.example', 'token': 'hwf_samstoken'}
     assert seen == [('https://sam.example', 'hwf_samstoken')]
     assert 'error' in app.test_client().post('/friends/probe', json={'code': 'hwf_samstoken'}).get_json()
+
+
+def test_a_paused_code_gets_no_name_with_the_foods(app):
+    made = _make(app)
+    with app.app_context():
+        d = database.get_db()
+        d.execute('UPDATE FeedToken SET paused=1 WHERE id=?', [made['id']])
+        d.commit()
+    assert _lines(_get(app, '/api/foods-feed', made['token']), 'meta') == [{'type': 'meta', 'name': None}]
+
+
+def test_a_food_photo_is_not_for_a_cache(app, monkeypatch):
+    from services import food_cache, shared_foods
+    monkeypatch.setattr(shared_foods, 'in_feed', lambda *a: True)
+    monkeypatch.setattr(food_cache, 'local_image', lambda ref: (b'x', 'image/jpeg'))
+    r = _get(app, '/api/food-image/' + 'a' * 40 + '.jpg', _make(app)['token'])
+    assert r.status_code == 200 and r.headers['Cache-Control'] == 'no-store'

@@ -482,3 +482,23 @@ def test_adding_or_deleting_a_photo_nudges_only_friends_who_get_them(web, alex, 
     pid, = _sql(alex, 'SELECT id FROM ActivityPhoto')[0]
     web.post(f'/activities/mine/photos/{pid}/delete')
     assert told == [[1], [1]]
+
+
+def test_a_round_track_inside_a_zone_sends_no_photo(tom):
+    """The zone is a circle: a round track in it has a box whose corners are outside."""
+    from services import tracks
+    with tom.app_context():
+        d = database.get_db()
+        privacy_zones.add(d, 1, 'Home', *HOME)
+        lat, lng, r = privacy_zones.circle(d.execute('SELECT * FROM PrivacyZone').fetchone())
+        pts = [privacy_zones._moved(lat, lng, b, 0.85 * r) for b in range(0, 361, 5)]
+        for aid, extra in (('swim', []), ('ride', [list(AWAY)])):           # the ride goes out of it in the end
+            ll = [list(p) for p in pts] + extra
+            _streams.save(d, aid, json.dumps({'latlng': {'data': ll}, 'time': {'data': list(range(len(ll)))}}))
+        tracks.fill(d)
+        d.commit()
+    inside, late, out = _add(tom, 'swim', 'Cold'), _add(tom, 'swim', taken='2026-09-09T08:00:00+01:00'), _add(tom, 'ride')
+    assert _listed(tom) == {'ride': [out]}
+    assert [_get(tom, p, query='?size=full').status_code for p in (inside, late, out)] == [404, 404, 200]
+    nogps = _sql(tom, "DELETE FROM ActivityStream WHERE activityId='swim'") or _listed(tom)
+    assert nogps == {'swim': [inside, late], 'ride': [out]}, 'an activity with no GPS is in no zone'

@@ -9,6 +9,8 @@ made, and kept, so a new radius doesn't give a second circle to compare with the
 Where it's applied, each with the rider whose activity or link it is:
   - a friend's feed (routes/friends.feed): the streams (every stream's samples at the positions inside, so they stay in step), the start
     point, segments that start or end inside, and photos taken inside, both the listing and the picture (services/friend_photos.hidden);
+  - a trail challenge started here (services/challenges.feed_lines): one whose line goes into a zone made later isn't sent to a friend who
+    doesn't have it yet;
   - a live tracking link (services/live_share.view), besides the start of its own track and the ends of the route it follows: its track,
     position and route (Hider.pieces);
   - a share link to a route or an activity's track (services/share_links.shown): its line, figures and GPX (Hider.pieces);
@@ -284,10 +286,13 @@ def touch_near(db, rider_id, zones):
     if not h:
         return 0
     tracks.fill(db)
-    rows = db.execute('SELECT a.id, t.minLat, t.maxLat, t.minLng, t.maxLng, t.cells FROM Activity a JOIN ActivityTrack t ON t.activityId = a.id '
-                      'WHERE a.riderId=? AND t.minLat IS NOT NULL', [rider_id]).fetchall()
+    rows = db.execute('SELECT a.id, a.startLat, a.startLng, t.minLat, t.maxLat, t.minLng, t.maxLng, t.cells FROM Activity a '
+                      'JOIN ActivityTrack t ON t.activityId = a.id WHERE a.riderId=? AND (t.minLat IS NOT NULL OR a.startLat IS NOT NULL)',
+                      [rider_id]).fetchall()
     # By the cells a track passes through as well as its box: a loop whose box takes in home needn't go near it
-    ids = [r['id'] for r in rows if h.may_cross([r['minLat'], r['maxLat'], r['minLng'], r['maxLng']], r['cells'])]
+    # (a track of one point has no box: its start says where it is)
+    ids = [r['id'] for r in rows if (h.inside(r['startLat'], r['startLng']) if r['minLat'] is None else
+                                     h.may_cross([r['minLat'], r['maxLat'], r['minLng'], r['maxLng']], r['cells']))]
     for i in range(0, len(ids), 500):
         part = ids[i:i + 500]
         db.execute(f"UPDATE Activity SET updatedAt=strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE id IN ({','.join('?' * len(part))})", part)

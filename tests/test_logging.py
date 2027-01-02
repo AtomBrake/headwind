@@ -117,6 +117,19 @@ def test_secrets_are_blanked_in_log_lines():
     assert logs.redact('used 1200 tokens in 3s') == 'used 1200 tokens in 3s'
 
 
+def test_the_diagnostics_hide_what_an_older_log_file_has(app, tmp_path, monkeypatch):
+    import zipfile
+
+    from services import diagnostics
+    old = tmp_path / 'headwind.log.1'
+    old.write_text(f"GET /live/hwl_{'A' * 32} → 200\nGET /share/hws_{'B' * 32} → 200\n", encoding='utf-8')
+    monkeypatch.setattr(logs, 'files', lambda: [str(old)])
+    with app.app_context():
+        import database
+        made = zipfile.ZipFile(io.BytesIO(diagnostics.build_zip(database.get_db(), app.config['DATABASE'])))
+    assert made.read('logs/headwind.log.1').decode() == 'GET /live/hwl_*** → 200\nGET /share/hws_*** → 200\n'
+
+
 def test_the_generated_password_reaches_the_console_but_never_the_file(app):
     console = io.StringIO()
     stream = next(h for h in logging.getLogger().handlers if type(h) is logging.StreamHandler)

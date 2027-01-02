@@ -53,6 +53,13 @@
 - **Headwind removes code that is not its own from a backup**, and deletes only files in its own folders.
 - **If you revoke a phone, the friend codes that you made on it stop.** Codes that nobody used end. The others pause until you select **Share again** on the Friends page. Database step 84 adds `FeedToken.deviceId` and `FeedToken.pausedBy`. An older Headwind ignores them.
 - **A link for a friend only fills in the code in the phone apps.** The app connects when you select **Connect**.
+- **Privacy zones apply in more cases**, for all sports:
+  - Photos of an activity that is fully in a zone never go to friends, also if the photo has no time and no place.
+  - If you make a zone on the trail of a trail challenge, Headwind does not send that trail to more friends. The page of the challenge tells you this.
+  - A recording with only one GPS point in a zone goes to friends, and into the copy for troubleshooting, without that point.
+- **A paused friend code gets nothing about you**, also not your name.
+- **Caches between two Headwinds do not keep the photos of foods.**
+- **The diagnostics file hides links and keys in older log files too.**
 - **The copy for troubleshooting leaves out more places**: photos, cropped tracks, and the segments and trails of challenges.
 - **Large or unusual files cannot stop Headwind.** This applies to GPX files, videos, Strava exports and backups.
 - **The log is safer.** A long address cannot slow down Headwind, and cannot write a false line in the log.

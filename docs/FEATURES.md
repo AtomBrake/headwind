@@ -269,6 +269,7 @@ Headwind divides the trail into pieces of 100 m. A piece is done when one activi
 **Limits and notifications:**
 
 - A route that goes into one of your privacy zones cannot be a trail, because the route goes to friends with the challenge. You cannot change the trail after the start.
+- If you make a privacy zone on the trail later, Headwind does not send the trail to more friends. The page of the challenge tells you this. Friends who are in the challenge already have the trail, and stay in it.
 - You get a notification when a friend gets ahead of you on distance, one time for each occurrence. You do not get one for distance that they did before they joined, or if you fall behind because you left out one of your activities.
 - You get a notification when you close the last gap.
 - When all persons finish, the challenge moves to Finished. It has a note such as "Coast to Coast finished: 14 walks, 11 Mar to 19 Nov 2026".
