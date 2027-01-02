@@ -42,7 +42,7 @@ Activities lists all activities of all sports, in pages, with a search. The filt
 Each activity has:
 
 - Its map. A Zwift ride shows on its Zwift world, and its Zwift route is with the figures.
-- Stats, the Commute switch and charts.
+- Stats, the Commute switch and charts. Drag along a chart to see that point on all the charts and on the map (the map needs server API 42). The comparison with a friend has this too.
 - The other times on the same route: the rank, a comparison with the last few, and a chart. Each one opens its activity.
 - Segments, with the time, PR, lap, trend and the times of other persons that day. Tap a segment for its screen: its line, numbers, difficulty, your times through the years, the leaderboard and your efforts. If an athlete stopped during an effort, the paused time is below its time. Each effort opens its own screen: the stops, a second effort to compare it with, the gap between the two along the segment, and speed or pace, heart rate and power (server API 40; with an older server, the effort opens its activity). A ride segment has All / Bike / E-bike.
 - Photos and videos: add, delete, reorder, caption, and pins on the map that you can place by hand.
@@ -584,6 +584,7 @@ The UI tests run against a live server. Without one, they skip themselves.
 
 - `RecordRideUITests` simulates GPS, records a ride, and waits until the server accepts it.
 - `LiveShareUITests` starts a run with "Share live location" on. A server with an https outside address gives the share sheet and then **Stop sharing**. A local server refuses. The test then makes sure that the app shows the reason and that the recording continues.
+- `LinkedChartsUITests` needs an activity with two charts and a track, and one that you did with a friend (`TEST_RUNNER_HW_SEGMENT_ACTIVITY`, `TEST_RUNNER_HW_WITH_ACTIVITY`).
 - `ListFiltersUITests` needs a bike with rides, and a friend who did some of them with you (`TEST_RUNNER_HW_FILTER_BIKE`, `TEST_RUNNER_HW_WITH_FRIEND`).
 - `ServerSwitchUITests` pairs with one server and then with a different one (`TEST_RUNNER_HW_SERVER2`, `TEST_RUNNER_HW_TOKEN2`). The servers need different activities, and the first one needs a friend.
 - `FavouriteSportsUITests` needs a server with Rides and Run in its favourite sports, and `TEST_RUNNER_HW_FAVOURITES=1`. It taps the buttons, and makes sure that the list and the sport filter menu follow.

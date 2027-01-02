@@ -29,6 +29,8 @@ struct ActivityDetailView: View {
     /// The recording kept in place of this one, when a date set in To check showed it to be a copy of another.
     @State private var keptId: String?
     @State private var loads = 0
+    /// The place in the recording that a finger on a chart showed last: on each chart and on the map.
+    @State private var point = ChartPoint()
 
     var body: some View {
         Loaded(value: detail, error: error, retry: load) { d in
@@ -46,9 +48,10 @@ struct ActivityDetailView: View {
                         Group {
                             let pinned = (d.photos ?? []).filter { $0.coordinate != nil }
                             if let world = d.zwiftWorld {
-                                ZwiftTrackMap(track: track, world: world, photos: pinned, picked: picked?.line ?? []) { mapPhoto = $0 }
+                                ZwiftTrackMap(track: track, world: world, photos: pinned, picked: picked?.line ?? [], spot: { point.at.flatMap(d.spot) }) { mapPhoto = $0 }
                             } else {
-                                TrackMap(track: track, colour: PersonColour.color(d.trackColour), others: d.with ?? [], photos: pinned, picked: picked?.line ?? []) { mapPhoto = $0 }
+                                TrackMap(track: track, colour: PersonColour.color(d.trackColour), others: d.with ?? [], photos: pinned, picked: picked?.line ?? [],
+                                         spot: { point.at.flatMap(d.spot) }) { mapPhoto = $0 }
                             }
                         }
                             .frame(height: 260)
@@ -81,7 +84,9 @@ struct ActivityDetailView: View {
                             }
                         }
                         ForEach(Array(charts(d).enumerated()), id: \.element.title) { i, chart in
-                            Card(title: chart.title) { SeriesChart(points: chart.points, tint: chart.tint, picked: picked) }
+                            Card(title: chart.title) {
+                                SeriesChart(points: chart.points, tint: chart.tint, units: session.units, decimals: chart.decimals, hint: i == 0, point: point, picked: picked)
+                            }
                                 .id(i == 0 ? "charts" : chart.title)
                         }
                         if let changes = d.changes {                    // the history, with Undo, under the charts it changed
@@ -181,6 +186,8 @@ struct ActivityDetailView: View {
         var title: String
         var points: [ActivityDetail.Point]
         var tint: Color
+        /// Of the value at the point.
+        var decimals = 0
     }
 
     private func charts(_ d: ActivityDetail) -> [ChartSpec] {
@@ -188,13 +195,13 @@ struct ActivityDetailView: View {
         let units = session.units
         if let e = d.series?.elevation, !e.isEmpty {
             out.append(ChartSpec(title: "Elevation · \(units.metric ? "m" : "ft")",
-                                 points: e.map { .init(d: $0.d, v: units.metric ? $0.v : $0.v * 3.28084) }, tint: .green))
+                                 points: e.map { .init(d: $0.d, v: units.metric ? $0.v : $0.v * 3.28084, i: $0.i) }, tint: .green))
         }
         // For anything but a ride too while it's asked about a speed that can't be right, so there's a chart to see it on
         let doubted = (d.findings ?? []).contains { $0.kind == "looks_wrong" && $0.waiting && $0.show?.isEmpty == false }
         if let s = d.series?.speed, !s.isEmpty, ActivitySport.group(d.sport) == "ride" || doubted {
             out.append(ChartSpec(title: "Speed · \(units.metric ? "km/h" : "mph")",
-                                 points: s.map { .init(d: $0.d, v: $0.v * (units.metric ? 3.6 : 2.236936)) }, tint: .blue))
+                                 points: s.map { .init(d: $0.d, v: $0.v * (units.metric ? 3.6 : 2.236936), i: $0.i) }, tint: .blue, decimals: 1))
         }
         if let h = d.series?.heartrate, !h.isEmpty { out.append(ChartSpec(title: "Heart rate · bpm", points: h, tint: .red)) }
         if let w = d.series?.watts, !w.isEmpty { out.append(ChartSpec(title: "Power · W", points: w, tint: .orange)) }
@@ -211,6 +218,7 @@ struct ActivityDetailView: View {
     /// After an answer or an undo.
     private func answered(_ reply: FindingReply) async {
         picked = nil
+        point.at = nil
         if reply.id != id { keptId = reply.id }
         await load()
     }
@@ -218,6 +226,7 @@ struct ActivityDetailView: View {
     /// After the Crop screen, also after Cancel: a crop whose reply was lost is on the server.
     private func reload() async {
         picked = nil
+        point.at = nil
         await load()
     }
 
@@ -449,6 +458,8 @@ private struct TrackMap: View {
     var photos: [ActivityDetail.Photo] = []
     /// A finding's part of the track (Finding.Place.line), over the rest, with the map moved to it; empty for none.
     var picked: [[Double]] = []
+    /// The point that the charts show.
+    var spot: () -> [Double]? = { nil }
     var open: (ActivityDetail.Photo) -> Void = { _ in }
     @State private var camera: MapCameraPosition = .automatic
 
@@ -469,6 +480,7 @@ private struct TrackMap: View {
     }
 
     var body: some View {
+        let dot = Self.coordinates([spot() ?? []]).first
         Map(position: $camera, interactionModes: [.pan, .zoom]) {
             MapPolyline(coordinates: coordinates)
                 .stroke(colour, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
@@ -490,6 +502,9 @@ private struct TrackMap: View {
                     }
                     .annotationTitles(.hidden)
                 }
+            }
+            if let dot {
+                Annotation("", coordinate: dot, anchor: .center) { PointDot() }.annotationTitles(.hidden)
             }
         }
         .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
@@ -534,6 +549,7 @@ private struct ZwiftTrackMap: View {
     var photos: [ActivityDetail.Photo] = []
     /// A finding's part of the track, as TrackMap's.
     var picked: [[Double]] = []
+    var spot: () -> [Double]? = { nil }
     var open: (ActivityDetail.Photo) -> Void = { _ in }
     @State private var zoom: CGFloat = 1
     @State private var center: CGPoint?          // in projected degrees; nil is the track's middle
@@ -559,7 +575,7 @@ private struct ZwiftTrackMap: View {
         if let worldRect {
             GeometryReader { geo in map(size: geo.size, worldRect: worldRect) }
         } else {
-            TrackMap(track: track, photos: photos, picked: picked, open: open)
+            TrackMap(track: track, photos: photos, picked: picked, spot: spot, open: open)
         }
     }
 
@@ -606,6 +622,7 @@ private struct ZwiftTrackMap: View {
                         .onTapGesture { open(photo) }
                 }
             }
+            if let at = spot(), at.count >= 2 { PointDot().position(screen(Self.project(at[0], at[1]))) }
         }
         .frame(width: size.width, height: size.height)
         .clipped()
@@ -633,28 +650,63 @@ private struct ZwiftTrackMap: View {
     }
 }
 
+/// One figure along the activity. A finger on it sets the point, and each chart of the activity shows its own value there.
 private struct SeriesChart: View {
     var points: [ActivityDetail.Point]
     var tint: Color
+    var units: Units
+    var decimals: Int
+    /// Say what a finger does, before the first touch.
+    var hint: Bool
+    var point: ChartPoint
     /// A finding's part of it, shaded behind the line.
     var picked: Finding.Place?
+    /// Where the finger is, along the chart; nil after it leaves. The point stays, so that you can scroll to the other charts and the map.
+    @State private var finger: Double?
 
     var body: some View {
-        Chart {
-            if let picked, let span = ChartSpan.of(picked, in: points) {
-                RectangleMark(xStart: .value("From", span.lowerBound), xEnd: .value("To", span.upperBound))
-                    .foregroundStyle(.purple.opacity(0.22))
+        let now = point.at.flatMap { ChartPlace.on(points, $0) }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                if let now {
+                    Text(now.v.formatted(.number.precision(.fractionLength(0...decimals)))).monospacedDigit().foregroundStyle(.primary)
+                    if ChartPlace.hasDistance(points) { Text("at \(SegmentStats.distance(metres: now.d, units: units))") }
+                } else if point.at != nil {
+                    Text("–")
+                } else if hint {
+                    Text("Drag along a chart to read a point.")
+                }
             }
-            // By place, not by distance: standing still, several readings are at the same one
-            ForEach(Array(points.enumerated()), id: \.offset) { _, p in
-                AreaMark(x: .value("Distance", p.d), y: .value("Value", p.v))
-                    .foregroundStyle(tint.opacity(0.18))
-                LineMark(x: .value("Distance", p.d), y: .value("Value", p.v))
-                    .foregroundStyle(tint)
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .frame(minHeight: 14)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("chart-reading")
+            Chart {
+                if let picked, let span = ChartSpan.of(picked, in: points) {
+                    RectangleMark(xStart: .value("From", span.lowerBound), xEnd: .value("To", span.upperBound))
+                        .foregroundStyle(.purple.opacity(0.22))
+                }
+                // By place, not by distance: standing still, several readings are at the same one
+                ForEach(Array(points.enumerated()), id: \.offset) { _, p in
+                    AreaMark(x: .value("Distance", p.d), y: .value("Value", p.v))
+                        .foregroundStyle(tint.opacity(0.18))
+                    LineMark(x: .value("Distance", p.d), y: .value("Value", p.v))
+                        .foregroundStyle(tint)
+                }
+                if let now {
+                    RuleMark(x: .value("Distance", now.d)).foregroundStyle(Color.secondary.opacity(0.6))
+                    PointMark(x: .value("Distance", now.d), y: .value("Value", now.v)).foregroundStyle(tint)
+                }
             }
+            .chartXSelection(value: $finger)
+            .chartXAxis(.hidden)
+            .frame(height: 140)
+            .accessibilityIdentifier("activity-chart")
         }
-        .chartXAxis(.hidden)
-        .frame(height: 140)
+        .onChange(of: finger) {
+            if let finger, let k = ChartPlace.nearest(points.map(\.d), to: finger) { point.at = points[k].place }
+        }
     }
 }
 

@@ -28,7 +28,8 @@
                             sent can follow it: the same upload again, now with its file, puts the track on the activity (api 15).
   GET  /api/v1/activities  every activity, newest first and paged, filtered by sport, words, whose, gear and who it was done with
                             (activity_list), the first page with the gear and people to choose from; GET /api/v1/activities/<id> one, with its segment efforts as the web
-                            page's table has them (segments), DELETE deletes it; GET /api/v1/activities/<id>/matched the others on the
+                            page's table has them (segments), and its charts (series: {d, v, i}, d metres along, i the place in the
+                            recording, which track_i has for each point of track: a place on all the charts and the map; api 42), DELETE deletes it; GET /api/v1/activities/<id>/matched the others on the
                             same route (services/matched.compare), as the web page's Same route card (api 8). The detail's findings
                             are what was checked on one of the rider's own activities and wants an answer, or can be undone (never on a
                             friend's: an empty list), each {kind, waiting, can_revert, title, text, answers: [{id, label, confirm}]} and
@@ -211,7 +212,8 @@ def ping():
     # 38: GET /exercises, with the pictures; and start in /training, the way to make a plan when there is none.
     # 39: running_form in /activities/<id>: stride length, ground contact time and vertical oscillation of a run from the Watch.
     # 40: GET /segments/<id>/efforts/<effort>.
-    return jsonify({'ok': True, 'api': 40, 'ai': get_chat() is not None,
+    # 42: i in the series of /activities/<id>, and track_i: the same point on all the charts and on the map.
+    return jsonify({'ok': True, 'api': 42, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -950,6 +952,7 @@ def activity_detail(rid):
             coords = []
     dist = (streams.get('distance') or {}).get('data') or []
     from services import activity_detail as _detail, phone_checks, sports, zwift_routes
+    track = _downsample(list(zip(coords, _detail.track_places(coords, streams))), 700)
     recorded = (streams.get('latlng') or {}).get('data') or []          # not the summary's line, which a link doesn't use
     can_share = not friend and len(recorded) > 1 and not sports.is_virtual(r.get('sportType'))
     can_crop = not friend and len((streams.get('time') or {}).get('data') or []) > 2       # as the web page's menu (activities._can_crop)
@@ -963,7 +966,7 @@ def activity_detail(rid):
         idx = list(range(len(vals)))
         keep = sorted({*_downsample(idx, 150), *(i for i in phone_checks.spike_points(found, key) if i < len(vals))})
         keep = [i for i in keep if vals[i] is not None]             # a gap of the sensor: the apps read numbers only
-        return [{'d': round(dist[i]) if i < len(dist) else i, 'v': round(vals[i], 2)} for i in keep]
+        return [{'d': round(dist[i]) if i < len(dist) else i, 'v': round(vals[i], 2), 'i': i} for i in keep]
 
     def num(k, nd=None):
         v = r.get(k)
@@ -999,7 +1002,8 @@ def activity_detail(rid):
         'weather': {'summary': r.get('weatherSummary'), 'temp_c': num('weatherTempC', 1), 'wind_kph': num('weatherWindKph', 0), 'rain_mm': num('weatherRainMm', 1)},
         'description': r.get('description'), 'notes': r.get('notes'), 'kudos': r.get('aiKudos'),
         'analysing': not friend and auto_analyse.is_pending(r['id'], get_db()),      # a new activity's analysis is on its way (api 25)
-        'track': [[round(c[0], 6), round(c[1], 6)] for c in _downsample(coords, 700)],
+        'track': [[round(c[0], 6), round(c[1], 6)] for c, _ in track],
+        'track_i': [i for _, i in track],       # where each is in the streams, as the i of a point in series: a chart's point on the map (api 42)
         'zwift_world': _zwift_world(r.get('sportType'), coords),
         'zwift_route': zwift_routes.of(get_db(), r['id'], r.get('name'), r.get('sportType')),     # {slug, name, laps, text}, or null (api 35)
         'series': {'elevation': series('altitude'), 'speed': series('velocity_smooth'), 'heartrate': series('heartrate'), 'watts': series('watts')},

@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.swipe
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.atombrake.headwind.core.ActivityDetail
 import io.github.atombrake.headwind.core.ActivityPage
@@ -61,6 +62,17 @@ class ActivityPageTest : LiveServerTest() {
         compose.onAllNodesWithTag("segment-row").onFirst().assertExists()
         back()
         waitForTag("activities")
+    }
+
+    /** hw_segments: a ride with a minimum of two charts. */
+    @Test fun aPointShowsOnAllCharts() {
+        open(activityFrom("hw_segments"))
+        waitForTag("activity-chart").performScrollTo()
+        val charts = compose.onAllNodesWithTag("activity-chart").fetchSemanticsNodes().size
+        assertTrue("The activity needs a minimum of two charts", charts > 1)
+        compose.onAllNodesWithTag("activity-chart").onFirst().performTouchInput { swipe(centerLeft, center, 300) }
+        compose.waitForIdle()
+        assertEquals(charts, compose.onAllNodesWithText("at ", substring = true).fetchSemanticsNodes().size)
     }
 
     @Test fun commuteGoesToTheServer() {
@@ -186,6 +198,8 @@ class ActivityPageTest : LiveServerTest() {
         waitForTag("with-compare").performScrollTo().performClick()
         waitForText("Side by side", seconds = 30)
         compose.onNodeWithTag("together-map").performScrollTo()
+        compose.onAllNodesWithTag("together-chart").onFirst().performScrollTo().performTouchInput { swipe(centerLeft, center, 300) }
+        waitForText("at ", part = true)
         back()
         waitForTag("activity-page")
     }

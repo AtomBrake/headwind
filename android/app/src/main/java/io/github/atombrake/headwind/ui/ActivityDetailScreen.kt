@@ -47,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -77,6 +78,7 @@ import io.github.atombrake.headwind.core.ActivityDetail
 import io.github.atombrake.headwind.core.ActivityItem
 import io.github.atombrake.headwind.core.ActivityPath
 import io.github.atombrake.headwind.core.AppError
+import io.github.atombrake.headwind.core.ChartPlace
 import io.github.atombrake.headwind.core.ChartSpan
 import io.github.atombrake.headwind.core.Feature
 import io.github.atombrake.headwind.core.Finding
@@ -494,6 +496,9 @@ private fun ActivityBody(
             }
         }
         detail.findings.orEmpty().filter { it.waiting }.forEach { FindingCard(it, units, busy, picked, onPick, onAnswer) }   // at the top, as on the web
+        // The place in the recording that a finger on a chart showed last: on each chart and on the map. None after the recording changes.
+        val point = remember(detail.series, detail.trackI) { mutableStateOf<Double?>(null) }
+        fun spot() = point.value?.let(detail::spot)
         // The map (or, with none, the charts) goes to the top of the screen when a finding's place is picked out
         var here by remember { mutableStateOf(0) }
         LaunchedEffect(picked) { if (picked != null) scroll.animateScrollTo(here) }
@@ -502,12 +507,12 @@ private fun ActivityBody(
             TextButton(onClick = { onPick(null) }, Modifier.testTag("picked-clear")) { Text("Showing ${place.label} · Clear") }
         }
         if (detail.zwiftWorld != null && detail.track.orEmpty().size > 1) {
-            ZwiftActivityMap(detail, session, picked?.line.orEmpty()) { ZwiftPins(it, pins, onOpenPhoto) }
+            ZwiftActivityMap(detail, session, picked?.line.orEmpty(), ::spot) { ZwiftPins(it, pins, onOpenPhoto) }
         } else if (detail.track.orEmpty().size > 1) {
             // A new map for a new track (a crop, or its undo): it's drawn once, when it's made
             androidx.compose.runtime.key(detail.track) {
                 ActivityMap(detail.track.orEmpty(), PersonColour.of(detail.trackColour, Accent),
-                    detail.with.orEmpty().map { it.track.orEmpty() to PersonColour.of(it.colour, Accent) }, picked?.line.orEmpty(), pins, onOpenPhoto)
+                    detail.with.orEmpty().map { it.track.orEmpty() to PersonColour.of(it.colour, Accent) }, picked?.line.orEmpty(), pins, ::spot, onOpenPhoto)
             }
         }
         CardContent(detail.label ?: detail.sport ?: "Activity") {
@@ -568,7 +573,7 @@ private fun ActivityBody(
                 series.speed?.takeIf { it.isNotEmpty() }?.takeIf { group == "ride" || doubted }?.let { "Speed" to it },
                 series.heartrate?.takeIf { it.isNotEmpty() }?.let { "Heart rate" to it },
                 series.watts?.takeIf { it.isNotEmpty() }?.let { "Power" to it },
-            ).forEach { (title, points) ->
+            ).forEachIndexed { n, (title, points) ->
                 val factor = when (title) {
                     "Elevation" -> if (units.metric) 1.0 else 3.28084
                     "Speed" -> if (units.metric) 3.6 else 2.236936
@@ -582,7 +587,9 @@ private fun ActivityBody(
                     else -> ""
                 }
                 val tint = when (title) { "Elevation" -> GOOD; "Speed" -> WATER; "Heart rate" -> BAD; else -> BEHIND }
-                CardContent(title + suffix) { ActivitySeriesChart(points.map { it.copy(v = it.v * factor) }, tint, units, picked) }
+                CardContent(title + suffix) { 
+                    ActivitySeriesChart(points.map { it.copy(v = it.v * factor) }, tint, units, point, if (title == "Speed") 1 else 0, hint = n == 0, picked)
+                }
             }
         }
         val changes = detail.changes
@@ -632,14 +639,16 @@ private fun ActivityBody(
     }
 }
 
-/** An activity's track in its athlete's colour, with those it was done with as beads in theirs over it (api 11). */
+/** An activity's track in its athlete's colour, with those it was done with as beads in theirs over it (api 11). [spot]: the point that the
+ * charts show. */
 @Composable
 internal fun ActivityMap(
     track: List<List<Double>>, colour: Color = Color(0xFF2373D2), others: List<Pair<List<List<Double>>, Color>> = emptyList(),
     picked: List<List<Double>> = emptyList(), pins: List<Pair<ActivityDetail.Photo, android.graphics.Bitmap?>> = emptyList(),
-    onOpenPhoto: (ActivityDetail.Photo) -> Unit = {},
+    spot: () -> List<Double>? = { null }, onOpenPhoto: (ActivityDetail.Photo) -> Unit = {},
 ) {
     val shown = remember { ShownPart() }
+    val dots = remember { PointDots() }
     val onMap = remember { PhotoPins() }
     val accent = Accent
     AndroidView(
@@ -666,22 +675,44 @@ internal fun ActivityMap(
                 if (points.isNotEmpty()) fitTo(points)
             }
         },
-        update = { map -> shown.show(map, picked, track); onMap.show(map, pins, accent, onOpen = onOpenPhoto) },
+        update = { map ->
+            shown.show(map, picked, track)
+            onMap.show(map, pins, accent, onOpen = onOpenPhoto)
+            dots.show(map, listOf(spot() to POINT))
+        },
         onRelease = { it.onDetach() },
     )
     MapCredit()
 }
 
-/** One figure along the activity, with its scale and the distance below. The points are at even spaces, as the server sends them. */
+/**
+ * One figure along the activity, with its scale and the distance below. The points are at even spaces, as the server sends them. A finger on it
+ * sets [point], and each chart of the activity shows its own value there. [decimals]: of that value. [hint]: say so before the first touch.
+ */
 @Composable
-private fun ActivitySeriesChart(points: List<ActivityDetail.Point>, tint: Color, units: Units, picked: Finding.Place? = null) {
+private fun ActivitySeriesChart(
+    points: List<ActivityDetail.Point>, tint: Color, units: Units, point: MutableState<Double?>, decimals: Int, hint: Boolean, picked: Finding.Place? = null,
+) {
     val lo = points.minOf { it.v }
     val hi = points.maxOf { it.v }.coerceAtLeast(lo + 1)
     val pad = (hi - lo) * 0.05
     val last = points.lastIndex.coerceAtLeast(1)
-    fun distance(i: Int) = if (points[i].d <= 0 && i > 0) "" else if (i == 0) "0" else units.distance(points[i].d)
+    val far = ChartPlace.hasDistance(points)
+    fun distance(i: Int) = if (!far || (points[i].d <= 0 && i > 0)) "" else if (i == 0) "0" else units.distance(points[i].d)
     val labels = listOf(0, points.lastIndex / 2, points.lastIndex).distinct().map { it.toDouble() / last to distance(it) }
-    Chart(lo - pad, hi + pad, ticks(lo - pad, hi + pad, 3), { Units.upTo(it, 1) }, labels, height = 150.dp) { plot ->
+    val now = point.value?.let { ChartPlace.on(points, it) }
+    val faint = MaterialTheme.colorScheme.onSurfaceVariant
+    // Above the chart, thus the finger does not cover it; the line is always there, so that the page does not move
+    Row(Modifier.testTag("chart-reading"), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (point.value != null) Text(now?.let { Units.upTo(it.v, decimals) } ?: "–", style = MaterialTheme.typography.labelMedium)
+        Text(if (now != null && far) "at ${units.segmentDistance(now.d)}" else if (hint && point.value == null) "Drag along a chart to read a point." else "",
+            style = MaterialTheme.typography.labelSmall, color = faint)
+    }
+    val edges = remember { ChartEdges() }
+    Chart(lo - pad, hi + pad, ticks(lo - pad, hi + pad, 3), { Units.upTo(it, 1) }, labels,
+        Modifier.testTag("activity-chart").readsAlong(points, edges) { point.value = points[Math.round(it * points.lastIndex).toInt()].place }, height = 150.dp) { plot ->
+        edges.left = plot.x(0.0)
+        edges.width = plot.width
         picked?.let { ChartSpan.of(it, points) }?.let { (from, to) ->
             drawRect(PICKED.copy(alpha = 0.22f), Offset(plot.x(from.toDouble()), plot.ceiling),
                 androidx.compose.ui.geometry.Size((to - from) * plot.width, plot.floor - plot.ceiling))
@@ -691,6 +722,11 @@ private fun ActivitySeriesChart(points: List<ActivityDetail.Point>, tint: Color,
         val area = Path().apply { addPath(line); lineTo(plot.x(points.lastIndex.toDouble() / last), plot.floor); lineTo(plot.x(0.0), plot.floor); close() }
         drawPath(area, tint.copy(alpha = 0.15f))
         drawPath(line, tint, style = Stroke(2.dp.toPx()))
+        now?.let {
+            val at = plot.at(points.indexOf(it).toDouble() / last, it.v)
+            drawLine(faint, Offset(at.x, plot.ceiling), Offset(at.x, plot.floor), 1.dp.toPx())
+            drawCircle(tint, 4.dp.toPx(), at)
+        }
     }
 }
 
@@ -1057,6 +1093,24 @@ private class ShownPart {
         })
         map.overlays.addAll(overlays)
         part.ifEmpty { points(track) }.takeIf { it.isNotEmpty() }?.let { map.fitTo(it, animated = true) }
+        map.invalidate()
+    }
+}
+
+/** The colour of the point that the charts show, on the map: the web's --c-yellow. */
+internal val POINT = Color(0xFFCA8A04)
+
+/** The dots that show on a map where the point of the charts is, each in its colour; none for a place that is null. */
+internal class PointDots {
+    private var shown: List<Pair<List<Double>?, Color>> = emptyList()
+    private var dots: List<MapDot> = emptyList()
+
+    fun show(map: MapView, places: List<Pair<List<Double>?, Color>>) {
+        if (places == shown) return
+        shown = places
+        map.overlays.removeAll(dots)
+        dots = places.mapNotNull { (at, colour) -> at?.takeIf { it.size >= 2 }?.let { MapDot(GeoPoint(it[0], it[1]), colour.toArgb()) } }
+        map.overlays.addAll(dots)
         map.invalidate()
     }
 }

@@ -408,6 +408,8 @@ data class ActivityDetail(
     /** It has a recording to cut the start or the end off (CropScreen, api 25); null from an older server, which has no such endpoint. */
     val canCrop: Boolean? = null,
     val track: List<List<Double>>? = null,
+    /** Where each point of the track is in the recording, as [Point.i] (api 42); null from an older server. */
+    val trackI: List<Double>? = null,
     val zwiftWorld: ZwiftWorld? = null,
     /** The route of Zwift it was on (api 35); null when the server can't tell. */
     val zwiftRoute: ZwiftRoute? = null,
@@ -429,6 +431,10 @@ data class ActivityDetail(
     /** The analysis to show, as on the web: only on your own activity, with the AI coach on in Settings, and when there is a text. */
     fun analysis(coachOn: Boolean): String? = kudos?.trim()?.takeIf { coachOn && own != false && it.isNotEmpty() }
 
+    /** Where on the map a place in the recording is, as [lat, lng]; null with no track, and from an older server. */
+    fun spot(place: Double): List<Double>? =
+        if (track == null || trackI?.size != track.size) null else ChartPlace.nearest(trackI, place)?.let(track::get)
+
     /** Another athlete's activity done together with this one: text is "Together for 1 h 10 of 2 h 05" when only part of it was; colour and
      * track (api 11) draw theirs over this one's on the map. */
     @Serializable data class DoneWith(
@@ -437,7 +443,11 @@ data class ActivityDetail(
         val colour: String? = null, val track: List<List<Double>>? = null,
     )
     @Serializable data class Weather(val summary: String? = null, val tempC: Double? = null, val windKph: Double? = null, val rainMm: Double? = null)
-    @Serializable data class Point(val d: Double, val v: Double)
+    /** [d]: metres along, or the place in the recording if it has no distance. [i]: the place in the recording (api 42), null from an older server. */
+    @Serializable data class Point(val d: Double, val v: Double, val i: Double? = null) {
+        /** What the charts of one activity have in common: two points with the same place are the same moment. */
+        val place: Double get() = i ?: d
+    }
     @Serializable data class Series(val elevation: List<Point>? = null, val speed: List<Point>? = null, val heartrate: List<Point>? = null, val watts: List<Point>? = null)
     /** In milliseconds since 1970, with a few minutes on each side. */
     @Serializable data class PhotoSpan(val fromMs: Long, val toMs: Long)
@@ -577,6 +587,26 @@ data class GalleryPage(
     }
 }
 
+/** The same point on all the charts of a page and on its map, as on the web (static/js/chart_link.js). */
+object ChartPlace {
+    /** The index of the value nearest to [at] in a list that never falls; null for an empty one. */
+    fun nearest(values: List<Double>, at: Double): Int? {
+        if (values.isEmpty()) return null
+        val next = values.binarySearch(at).let { if (it >= 0) return it else -it - 1 }
+        return if (next == 0) 0 else if (next == values.size || at - values[next - 1] <= values[next] - at) next - 1 else next
+    }
+
+    /** The point of a chart at a place in the recording. Null where the chart has none near: past its ends, or while its sensor gave no value. */
+    fun on(points: List<ActivityDetail.Point>, place: Double): ActivityDetail.Point? {
+        val near = nearest(points.map { it.place }, place)?.let(points::get) ?: return null
+        val step = (points.last().place - points.first().place) / (points.size - 1).coerceAtLeast(1)
+        return near.takeIf { kotlin.math.abs(it.place - place) <= 2 * step }
+    }
+
+    /** False for a recording with no distance, whose points have only their place. */
+    fun hasDistance(points: List<ActivityDetail.Point>): Boolean = points.any { it.i == null || it.i != it.d }
+}
+
 /** The part of a chart to shade for a finding's place, as fractions of its width (the chart's points are evenly spaced). */
 object ChartSpan {
     /** At least 1.5% wide, so that one bad reading is still seen. Null where the chart doesn't reach. */
@@ -652,6 +682,12 @@ data class Together(
     )
 
     val sharedS: Double get() = stretches.sumOf { it.secs }
+
+    /** Where a person was at second [s], as [lat, lng]; null when they did not record within a minute of it. */
+    fun spot(person: Person, s: Double): List<Double>? {
+        val k = ChartPlace.nearest(person.trackS, s)?.takeIf { kotlin.math.abs(person.trackS[it] - s) <= 60 } ?: return null
+        return person.track.getOrNull(k)
+    }
 
     fun together(s: Double): Boolean = stretches.any { s >= it.fromS && s <= it.toS }
 

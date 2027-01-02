@@ -1,0 +1,77 @@
+import XCTest
+
+/// End-to-end: a finger on a chart of an activity shows that point on all its charts and on the map, and the page still scrolls. The same on the
+/// comparison with a friend. Needs a running server with api 42, a device token, and the names of an activity with a track and a minimum of two
+/// charts, and of one done with a friend:
+///
+///     TEST_RUNNER_HW_SERVER=http://localhost:5161 TEST_RUNNER_HW_TOKEN=hw_... TEST_RUNNER_HW_SEGMENT_ACTIVITY="Morning ride" \
+///         TEST_RUNNER_HW_WITH_ACTIVITY="Saved by Sam" xcodebuild test -only-testing:HeadwindUITests/LinkedChartsUITests ...
+///
+/// Without them the tests are skipped. Screenshots are kept in the .xcresult.
+@MainActor
+final class LinkedChartsUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    func testAPointShowsOnAllChartsAndOnTheMap() throws {
+        let app = try openActivity("HW_SEGMENT_ACTIVITY")
+        let charts = app.descendants(matching: .any).matching(identifier: "activity-chart")
+        bringIntoView(charts.element(boundBy: 0), in: app)
+        XCTAssertGreaterThan(charts.count, 1, "The activity needs a minimum of two charts")
+        drag(charts.element(boundBy: 0), to: 0.6)
+        let readings = app.descendants(matching: .any).matching(identifier: "chart-reading")
+        for i in 0..<charts.count {
+            XCTAssertTrue(readings.element(boundBy: i).label.contains("at "), "Chart \(i) does not show the point: \(readings.element(boundBy: i).label)")
+        }
+        snapshot(app, "1-charts")
+        let before = readings.element(boundBy: 0).label
+        drag(charts.element(boundBy: 1), to: 0.25)
+        XCTAssertNotEqual(readings.element(boundBy: 0).label, before, "The first chart did not follow the second")
+        snapshot(app, "2-from-the-second-chart")
+
+        let y = charts.element(boundBy: 0).frame.midY
+        app.swipeUp()                                           // starts on a chart or near one
+        XCTAssertNotEqual(charts.element(boundBy: 0).frame.midY, y, "The page did not scroll")
+        for _ in 0..<5 { app.swipeDown() }
+        XCTAssertTrue(app.descendants(matching: .any)["chart-point"].firstMatch.waitForExistence(timeout: 5), "No point on the map")
+        snapshot(app, "3-map")
+    }
+
+    func testTheComparisonShowsTheSameMoment() throws {
+        let app = try openActivity("HW_WITH_ACTIVITY")
+        let compare = app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'Compare'")).firstMatch
+        XCTAssertTrue(compare.waitForExistence(timeout: 10), "No Compare under who it was done with")
+        tapInTheOpen(compare, in: app)
+        let chart = app.descendants(matching: .any)["together-chart"].firstMatch
+        XCTAssertTrue(chart.waitForExistence(timeout: 15), "The comparison did not open")
+        bringIntoView(chart, in: app)
+        drag(chart, to: 0.5)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'at '")).firstMatch.exists, "The charts do not show the moment")
+        snapshot(app, "4-comparison-charts")
+        for _ in 0..<4 { app.swipeDown() }
+        XCTAssertTrue(app.descendants(matching: .any)["chart-point"].firstMatch.waitForExistence(timeout: 5), "No point on the map")
+        snapshot(app, "5-comparison-map")
+    }
+
+    private func drag(_ chart: XCUIElement, to x: CGFloat) {
+        chart.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
+            .press(forDuration: 0.3, thenDragTo: chart.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)))
+    }
+
+    private func openActivity(_ variable: String) throws -> XCUIApplication {
+        let (server, token) = try liveServer()
+        guard let activity = ProcessInfo.processInfo.environment[variable] else { throw XCTSkip("Set TEST_RUNNER_\(variable) to the name of an activity.") }
+        let app = launchPaired(server: server, token: token)
+        app.tabBars.buttons["Activities"].tap()
+        let search = app.searchFields.firstMatch
+        if !search.waitForExistence(timeout: 3) { app.swipeDown() }
+        search.tap()
+        search.typeText(activity)
+        let row = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", activity)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "No activity called \(activity)")
+        row.tap()
+        XCTAssertTrue(app.buttons["More"].waitForExistence(timeout: 10), "The activity did not open")
+        return app
+    }
+}

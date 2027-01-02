@@ -3,6 +3,10 @@ package io.github.atombrake.headwind.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -37,6 +41,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -176,6 +181,21 @@ internal fun PrBadge() {
         modifier = Modifier.background(MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
 }
 
+
+/** Where a chart's lines start, and how wide they are, in pixels: known when it has drawn. */
+internal class ChartEdges(var left: Float = 0f, var width: Float = 1f)
+
+/** Gives the place under a finger that drags along a chart or taps it, 0 at the start and 1 at the end. Sideways only, thus the page still
+ * scrolls. [key]: what the chart shows. */
+internal fun Modifier.readsAlong(key: Any?, edges: ChartEdges, onRead: (Double) -> Unit): Modifier = pointerInput(key) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        fun read(x: Float) = onRead(((x - edges.left) / edges.width).toDouble().coerceIn(0.0, 1.0))
+        val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume(); read(change.position.x) }
+        if (drag != null) horizontalDrag(drag.id) { it.consume(); read(it.position.x) }
+        else if (currentEvent.changes.any { it.id == down.id && !it.pressed && !it.isConsumed }) read(down.position.x)      // a tap, and not a scroll
+    }
+}
 
 /** A page of cards that scrolls and that you pull down to load again, as each page of the iPhone app. */
 @OptIn(ExperimentalMaterial3Api::class)
