@@ -14,8 +14,9 @@
   GET  /api/v1/goals       the rider's goals, each with its history, and every challenge they have, with its standings (api 4)
   GET  /api/v1/overview    every sport group's totals for the week, month, year and all time, and the last 12 weeks (the app's Overview tab)
   GET  /api/v1/perform     best efforts, biggest climbs and segment PRs
+  GET  /api/v1/segments    the segments of one sport as the Segments page lists them, ?sport= and ?only=bike|ebike (segment_list; api 43)
   GET  /api/v1/segments/<id>   one segment as its web page has it: its line, numbers, difficulty and every shown athlete's efforts, fastest
-                            first, with ?only=bike|ebike on a ride segment (api 6)
+                            first, with ?only=bike|ebike on a ride segment (api 6), and no_efforts, why it has none (api 41)
   GET  /api/v1/segments/<id>/efforts/<effort>   one effort: its stops, and where it was ahead of or behind another one (?with=, else the
                             athlete's PR; services/segment_compare.compare; api 40)
   GET  /api/v1/weight      the weight trend for ?period= W, M, 3M, 6M, Y or ALL (default M), ending on ?end= (default today): the Weight
@@ -210,8 +211,9 @@ def ping():
     # 37: exercises in a workout of /training, each set as its own step, and amount, round, about_secs, halfway and exercise in a step.
     # 38: GET /exercises, with the pictures; and start in /training, the way to make a plan when there is none.
     # 39: running_form in /activities/<id>: stride length, ground contact time and vertical oscillation of a run from the Watch.
-    # 40: GET /segments/<id>/efforts/<effort>.
-    return jsonify({'ok': True, 'api': 40, 'ai': get_chat() is not None,
+    # 40: GET /segments/<id>/efforts/<effort>. 41: no_efforts in /segments/<id>.
+    # 42: for the linked charts of an activity. 43: GET /segments.
+    return jsonify({'ok': True, 'api': 43, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -1254,6 +1256,30 @@ def _segments_json(activity, coords):
     } for e in t['seg_efforts']]}
 
 
+@bp.route('/segments')
+def segment_list():
+    """The segments of one family, newest first, as the Segments page lists them (routes/segments.listing): {sport, sports: [{key, label, icon,
+    count}], only, segments: [{id, name, distance_m, efforts, best_s, pr_date, fastest: [names], held_label, private}]}. efforts, best_s and
+    pr_date are this athlete's own. Without ?sport= it is the first family that has a segment. ?only=bike or ebike on ride segments."""
+    from routes import segments as seg_page
+    if not whose.rider():
+        return jsonify({'error': 'no rider'}), 409
+    db = get_db()
+    asked = seg_page.family_asked(request.args.get('sport'))
+    tabs = seg_page.family_tabs(db, asked)
+    sport = asked or next((t['family'] for t in tabs if t['n']), 'ride')
+    only = seg_page.only_asked(sport, request.args.get('only'))
+    segs, fastest, held = seg_page.listing(db, sport, only)
+    return jsonify({
+        'sport': sport, 'sports': [{'key': t['family'], 'label': t['label'], 'icon': t['icon'], 'count': t['n']} for t in tabs], 'only': only,
+        'segments': [{
+            'id': s['id'], 'name': s['name'], 'distance_m': s['distanceM'] and round(s['distanceM']), 'efforts': s['effort_count'],
+            'best_s': s['best_secs'], 'pr_date': s['pr_date'], 'fastest': [k['rider_name'] for k in fastest.get(s['id'], [])],
+            'held_label': held[s['id']]['label'], 'private': bool(s['private']),
+        } for s in segs],
+    })
+
+
 @bp.route('/segments/<int:sid>')
 def segment_detail(sid):
     """One segment for the app's segment screen, from what its web page reads (routes/segments.detail): name, family and how its speed reads,
@@ -1261,9 +1287,10 @@ def segment_detail(sid):
     false for one only a friend sends, which the app shows and leaves unchanged), and every shown athlete's efforts, fastest first, each with
     its activity, whether it's this athlete's (own), its lap and PR, and paused_s (api 26): the seconds the athlete stood still in it, which
     elapsed_s includes, 0 for no stop and null when Headwind does not know. On a ride segment ?only=bike or ebike keeps the pedal or e-bike
-    efforts, as the web's chips do, and classes counts each."""
+    efforts, as the web's chips do, and classes counts each. no_efforts (api 41) is why it has none (services/segment_no_efforts.for_phone), or
+    null when it has some, when Headwind still looks for them, and when no activity goes along it."""
     from routes import segments as seg_page
-    from services import segment_sources, sports
+    from services import segment_no_efforts, segment_sources, sports
     from services.segments import lap_numbers, seg_sport
     rider = whose.rider()
     if not rider:
@@ -1279,6 +1306,7 @@ def segment_detail(sid):
     races = [r[0] for r in db.execute('''SELECT DISTINCT c.name FROM ChallengeSegment cs JOIN Challenge c ON c.id = cs.challengeId
                                          WHERE cs.segmentId=? AND c.dismissed=0 ORDER BY c.endDate DESC''', [sid])]
     speeds = [e['avgSpeedMps'] for e in efforts if e['avgSpeedMps'] is not None]
+    matching = seg_page.scanning(db, sid) is not None
     dist, gain = seg['distanceM'], seg['elevationGainM']
 
     def point(p):
@@ -1292,7 +1320,8 @@ def segment_detail(sid):
         'difficulty': seg_page.segment_difficulty(seg, family)[0],
         'mine': segment_sources.ours(seg), 'held_label': None if seg['challengeOnly'] else held['label'],
         'friends': [f[1] for f in held['friends']], 'private': bool(seg['private']), 'challenge_only': bool(seg['challengeOnly']),
-        'races': races, 'matching': seg_page.scanning(db, sid) is not None,
+        'races': races, 'matching': matching,
+        'no_efforts': segment_no_efforts.for_phone(db, seg) if not efforts and not only and not matching else None,
         'start': point(map_data['start']), 'end': point(map_data['end']),
         'line': [point(p) for p in _downsample(map_data['shape'], 700)] if map_data['shape'] else None,
         'only': only, 'classes': classes if family == 'ride' else None,

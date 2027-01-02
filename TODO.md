@@ -108,8 +108,6 @@ The sequence is: the dev branch and the channels, the new name, then the first s
     - **To review** must show how many wait. After **Check**, an activity with the heights of the ground must have the shape of the ground through the zone on its chart. No activity with an answer must wait again.
     - This was tried on a copy of the data of 30 Nov (localhost:5171, 385 such checks).
 
-- [ ] **Show in the phone apps why a segment has no efforts** (2027-01-01). The web page tells you which activities go along it in the other direction or in a different sport (`services/segment_no_efforts.py`). The apps show only "No efforts yet." (`SegmentView.swift`, `Models.kt`). Add the reason to `GET /api/v1/segments/<id>`.
-
 ### Nutrition
 
 - [ ] **Log anything you eat or drink from a photo and a description** (asked 2026-11-22). This is built on the web (CHANGELOG, Unreleased):

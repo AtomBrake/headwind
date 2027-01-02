@@ -15,6 +15,7 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | The page of an activity: map, stats, charts, segments, photos and videos (add, delete, reorder, caption), delete | ✓ | ✓ |
 | Commute on an activity, and Same route: your other times on the route | ✓ | ✓ |
 | The page of a segment: your efforts, the leaderboard, a chart, the map, and the time that you were paused | ✓ | ✓ |
+| A list of the segments of one sport, and why a segment has no efforts (server API 43) | ✓ | ✓ |
 | An effort on a segment beside another: the stops, the gap along the segment, speed, heart rate and power (server API 40) | ✓ | ✓ |
 | The videos with the photos of an activity: a frame on the tile, play, delete, reorder, caption | ✓ | ✓ |
 | Add a video to an activity or a recording: made smaller on the phone first, with an upload in the background | ✓ | ✓ |
@@ -116,6 +117,7 @@ These arguments are not the id of an activity:
 
 | Argument | Value |
 |---|---|
+| `hw_empty_segment` | the id of a segment on foot with no efforts, which activities go along from the finish to the start. It also needs a segment in the other direction that has efforts |
 | `hw_food` | `1` to run the food tests, which write to the food diary, or `online` to include a search and a barcode (Open Food Facts) |
 | `hw_record` | `1` to run the Record tests, which give the app positions in place of the GPS of the emulator, and make activities on the server. They also follow a route of the server, and add and remove a contact |
 | `hw_training` | `<ride id>,<other id>`: two planned workouts of today. The first is an indoor ride (`VirtualRide`) with three steps: **Warm-up** of 20 seconds, **Work** of 60 seconds with a target, and **Cool-down** of 60 seconds. The test discards its recording |

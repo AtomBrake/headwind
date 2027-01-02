@@ -5,9 +5,9 @@ sport (routes/segments.set_sport)."""
 import json
 from math import ceil, sqrt
 
-from services import segments as S, tracks, whose
+from services import segment_sources, segments as S, tracks, whose
 from services import streams as _streams
-from services.sports import segment_family
+from services.sports import SEGMENT_FAMILY_LABELS, segment_family
 
 STEP_M = 10                     # a stored line has points only at its bends: the matcher gets one at least this often near the segment
 MAX_LINES = 200                 # lines looked at, newest first: a segment on the way out of town can have thousands near it
@@ -75,13 +75,30 @@ def _count(n, fam, capped):
 
 
 def reason(db, seg):
-    """What the page of a segment with no efforts says: {'other_way': text or None, 'reverse_id': the segment the other way when there is one,
-    'other_sports': [(family, text)], the commonest first}."""
+    """What the page of a segment with no efforts says: {'rule': what an effort is, 'other_way': a sentence or None, 'reverse_id': the segment
+    the other way when there is one, 'other_sports': [(family, sentence)], the commonest first}. None when no activity goes along it."""
     found = along(db, seg)
     n = len(found['other_way'])
-    return {'other_way': _count(n, S.seg_sport(seg), found['capped']) if n else None,
+    if not n and not found['other_sports']:
+        return None
+    return {'rule': f'An effort goes from the start to the finish, in the sport of the segment ({SEGMENT_FAMILY_LABELS[S.seg_sport(seg)]}).',
+            'other_way': f"{_count(n, S.seg_sport(seg), found['capped'])} went along it from the finish to the start." if n else None,
             'reverse_id': reverse_of(db, seg) if n else None,
-            'other_sports': [(f, _count(k, f, found['capped'])) for f, k in sorted(found['other_sports'].items(), key=lambda x: -x[1])]}
+            'other_sports': [(f, f"{_count(k, f, found['capped'])} went along it from the start to the finish.")
+                             for f, k in sorted(found['other_sports'].items(), key=lambda x: -x[1])]}
+
+
+def for_phone(db, seg):
+    """The reason for the apps (api_v1.segment_detail), which only show it: {'rule', 'reasons': [sentences], 'reverse_id', 'on_web': what the
+    athlete can do about it on the web page, or None (a friend's segment, or nothing to do)}. None when no activity goes along it."""
+    why = reason(db, seg)
+    if not why:
+        return None
+    can = [*(['make a segment in the other direction'] if why['other_way'] and not why['reverse_id'] else []),
+           *(['change the sport of the segment'] if why['other_sports'] else [])]
+    return {'rule': why['rule'], 'reasons': [*([why['other_way']] if why['other_way'] else []), *(text for _, text in why['other_sports'])],
+            'reverse_id': why['reverse_id'],
+            'on_web': f"On the web page of this segment, you can {' or '.join(can)}." if can and segment_sources.ours(seg) else None}
 
 
 def reverse_of(db, seg):

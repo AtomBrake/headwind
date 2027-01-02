@@ -130,6 +130,7 @@ fun ActivitiesScreen() {
     // Kept when the phone turns, or goes from light to dark
     var showToCheck by rememberSaveable { mutableStateOf(false) }
     var showGallery by rememberSaveable { mutableStateOf(false) }
+    var showSegments by rememberSaveable { mutableStateOf(false) }
 
     // Before the screens that open in place of the list, thus Back finds it at the same row
     val listState = rememberLazyListState()
@@ -148,6 +149,10 @@ fun ActivitiesScreen() {
                 items = items.filterNot { it.id == id }
             },
         )
+        return
+    }
+    if (showSegments) {
+        SegmentsScreen(onBack = { showSegments = false })
         return
     }
     selectedActivity?.let { selected ->
@@ -289,6 +294,10 @@ fun ActivitiesScreen() {
                     GalleryRow { showGallery = true }
                     HorizontalDivider()
                 }
+                if (session.info?.hasSegmentList == true && whose.isEmpty() && query.isEmpty()) item(key = "segments") {
+                    SegmentsRow { showSegments = true }
+                    HorizontalDivider()
+                }
                 // In the list, not behind it, where TalkBack can't reach them; and an empty list can still be pulled to refresh
                 if (shownError != null && items.isEmpty()) item {
                     Box(Modifier.fillParentMaxSize()) {
@@ -376,7 +385,7 @@ internal fun ChoiceMenu(name: String, icon: ImageVector, none: String, groups: L
 }
 
 @Composable
-private fun MenuChoice(label: String, selected: Boolean, icon: ImageVector?, onClick: () -> Unit) {
+internal fun MenuChoice(label: String, selected: Boolean, icon: ImageVector?, onClick: () -> Unit) {
     DropdownMenuItem(
         text = { Text(label, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) },
         leadingIcon = icon?.let { { Icon(it, contentDescription = null) } },

@@ -13,8 +13,14 @@ struct SegmentView: View {
     @State private var page: SegmentPage?
     @State private var error: AppError?
     /// "" for every effort, bike or ebike: sent as ?only=.
-    @State private var only = ""
+    @State private var only: String
     @State private var allMine = false
+
+    init(id: Int, name: String, only: String = "") {
+        self.id = id
+        self.name = name
+        _only = State(initialValue: only)
+    }
 
     private static let shortList = 10
 
@@ -57,7 +63,7 @@ struct SegmentView: View {
                         }
                         if p.efforts.isEmpty {
                             Card(title: nil) {
-                                Text(emptyText(p)).foregroundStyle(.secondary)
+                                if let why = p.noEfforts { NoEffortsReason(why: why) } else { Text(emptyText(p)).foregroundStyle(.secondary) }
                             }
                         }
                         if p.leaderboard.count > 1 {
@@ -148,6 +154,28 @@ struct SegmentView: View {
         } catch {
             self.error = error
         }
+    }
+}
+
+/// Why a segment has no efforts, as its web page says it, with the segment in the other direction if there is one.
+private struct NoEffortsReason: View {
+    var why: SegmentPage.NoEfforts
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("No efforts yet.").font(.headline)
+            Text(why.rule).foregroundStyle(.secondary)
+            ForEach(why.reasons, id: \.self) { Text($0) }
+            if let other = why.reverseId {
+                NavigationLink("Open the segment in the other direction") { SegmentView(id: other, name: "Segment") }
+                    .accessibilityIdentifier("segment-reverse")
+            }
+            if let web = why.onWeb { Text(web).font(.footnote).foregroundStyle(.secondary) }
+        }
+        .font(.subheadline)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("no-efforts-reason")
     }
 }
 
@@ -386,7 +414,7 @@ private struct SegmentMap: View {
 }
 
 /// The efforts' dates are days ("2026-10-12"), read here as local midnight.
-private enum SegmentDates {
+enum SegmentDates {
     static func day(_ text: String) -> Date? {
         let parts = text.prefix(10).split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return nil }

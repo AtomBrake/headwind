@@ -20,6 +20,30 @@ struct SegmentTests {
         #expect(e.allSatisfy { $0.pausedText == nil })
     }
 
+    @Test func whyASegmentHasNoEfforts() throws {
+        func page(_ more: String) throws -> SegmentPage {
+            try JSONDecoder.headwind.decode(SegmentPage.self, from: Data(#"{"id": 1, "name": "Lane", "sport": "foot", "efforts": []\#(more)}"#.utf8))
+        }
+        let why = try #require(try page(#", "no_efforts": {"rule": "A rule.", "reasons": ["3 rides.", "1 swim."], "reverse_id": 7, "on_web": null}"#).noEfforts)
+        #expect(why.rule == "A rule." && why.reasons == ["3 rides.", "1 swim."] && why.reverseId == 7 && why.onWeb == nil)
+        #expect(try page(#", "no_efforts": null"#).noEfforts == nil && page("").noEfforts == nil)        // null, and an older server
+    }
+
+    @Test func theListOfSegmentsIsFoundAndSorted() throws {
+        let list = try JSONDecoder.headwind.decode(SegmentList.self, from: Data(#"""
+        {"sport": "ride", "only": null, "sports": [{"key": "ride", "label": "Ride", "icon": "x", "count": 3}], "segments": [
+        {"id": 3, "name": "Zig Hill", "distance_m": 900, "efforts": 0, "best_s": null, "pr_date": null, "fastest": [], "held_label": null, "private": true},
+        {"id": 2, "name": "Alder Lane", "distance_m": 1200, "efforts": 1, "best_s": 90, "pr_date": "2026-10-02", "fastest": ["Sam", "Alex"], "held_label": "From Sam", "private": false},
+        {"id": 1, "name": "beech hill", "distance_m": null, "efforts": 4, "best_s": 200, "pr_date": "2026-10-01", "fastest": ["Me"], "held_label": null, "private": false}]}
+        """#.utf8))
+        func ids(_ find: String, _ order: SegmentList.Order) -> [Int] { list.shown(find: find, order: order).map(\.id) }
+        #expect(ids("", .newest) == [3, 2, 1] && ids("", .name) == [2, 1, 3] && ids("", .most) == [1, 2, 3])
+        #expect(ids("", .fewest) == [3, 2, 1] && ids("", .longest) == [2, 3, 1] && ids(" HILL ", .newest) == [3, 1])
+        #expect(list.segments[0].private && list.segments[1].fastest == ["Sam", "Alex"] && list.segments[2].distanceM == nil)
+        func ping(_ api: Int) throws -> PingInfo { try JSONDecoder.headwind.decode(PingInfo.self, from: Data(#"{"api": \#(api)}"#.utf8)) }
+        #expect(try ping(43).hasSegmentList && !ping(42).hasSegmentList)
+    }
+
     /// One effort beside another (GET /api/v1/segments/<id>/efforts/<effort>), as services/segment_compare.compare writes it.
     private func compared() throws -> SegmentEffortPage {
         try JSONDecoder.headwind.decode(SegmentEffortPage.self, from: Data(#"""

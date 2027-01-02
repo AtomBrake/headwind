@@ -149,7 +149,7 @@ def segment_difficulty(seg, family):
     return _difficulty(seg, query_db("SELECT * FROM Segment WHERE COALESCE(sport, 'ride') = ? AND COALESCE(challengeOnly, 0) = 0", [family]))
 
 
-def _only(family, value):
+def only_asked(family, value):
     """The leaderboard filter on ride segments (?only=bike / ebike): pedal or e-bike efforts only. None shows every effort, and is all there is on foot."""
     return value if family == 'ride' and value in ('bike', 'ebike') else None
 
@@ -163,16 +163,16 @@ def _only_links(endpoint, only, counts=None, **kw):
     return out
 
 
-@bp.route('/segments')
-def index():
-    sport = request.args.get('sport')
-    only = request.args.get('only')
-    if sport == 'eride':                                # a bookmark from 0.7.3, when e-bike rides had segments of their own
-        sport, only = 'ride', 'ebike'
-    sport = 'foot' if sport == 'run' else (sport if sport in SEGMENT_FAMILIES else 'ride')      # ?sport=run: a bookmark from before 0.7.3
-    only = _only(sport, only)
-    # Every segment of the family is listed, whoever has efforts on it: a friend's segment that only they have done too. Its numbers count the
-    # efforts of the request's own rider (whose.rider_id) that the filter keeps.
+def family_asked(value):
+    """The family of segments that ?sport= asks for, or None. run: a bookmark from before 0.7.3."""
+    return 'foot' if value == 'run' else (value if value in SEGMENT_FAMILIES else None)
+
+
+def listing(db, family, only):
+    """(segments, kom_map, held) of one family for the Segments page and the apps' list (api_v1.segment_list), newest first. Every segment of
+    the family is there, whoever has efforts on it: a friend's segment that only they have done too. Its effort_count, best_secs and pr_date
+    count the efforts of the request's own rider (whose.rider_id) that the filter (only) keeps. kom_map: {segment id: [the fastest, several
+    when they tie]}, and held: segment_sources.holders."""
     keep = class_sql(only)
     segs = query_db(f'''
         SELECT s.*,
@@ -186,9 +186,8 @@ def index():
         WHERE COALESCE(s.sport, 'ride') = :family AND COALESCE(s.challengeOnly, 0) = 0
         GROUP BY s.id
         ORDER BY s.createdAt DESC
-    ''', {'me': whose.rider_id(), 'family': sport})
+    ''', {'me': whose.rider_id(), 'family': family})
     # Fetch all KOM holders per segment (handles ties), among the efforts the filter keeps
-    db = get_db()
     kom_map = {}
     for seg in segs:
         best = db.execute(f'''
@@ -207,12 +206,29 @@ def index():
             ''', [seg['id'], best['t']])
             if koms:
                 kom_map[seg['id']] = koms
+    return segs, kom_map, segment_sources.holders(db, [s['id'] for s in segs])      # who has each: "Yours and Sam's", "From Sam and Alex"
+
+
+def family_tabs(db, sport):
+    """The sports of the Segments page, [{family, label, icon, n}]. Ride and on foot always; the other families once they have a segment (or
+    one is asked for), so a rider who only rides sees two tabs."""
     counts = {r[0]: r[1] for r in db.execute("SELECT COALESCE(sport, 'ride'), COUNT(*) FROM Segment WHERE COALESCE(challengeOnly, 0) = 0 GROUP BY 1")}
-    # Ride and on foot always; the other families once they have a segment (or one is asked for), so a rider who only rides sees two tabs
-    tabs = [{'family': f, 'label': SEGMENT_FAMILY_LABELS[f], 'icon': SEGMENT_FAMILY_ICONS[f], 'n': counts.get(f, 0)} for f in SEGMENT_FAMILIES
+    return [{'family': f, 'label': SEGMENT_FAMILY_LABELS[f], 'icon': SEGMENT_FAMILY_ICONS[f], 'n': counts.get(f, 0)} for f in SEGMENT_FAMILIES
             if f in ('ride', 'foot') or counts.get(f) or f == sport]
+
+
+@bp.route('/segments')
+def index():
+    sport = request.args.get('sport')
+    only = request.args.get('only')
+    if sport == 'eride':                                # a bookmark from 0.7.3, when e-bike rides had segments of their own
+        sport, only = 'ride', 'ebike'
+    sport = family_asked(sport) or 'ride'
+    only = only_asked(sport, only)
+    db = get_db()
+    segs, kom_map, held = listing(db, sport, only)
+    tabs = family_tabs(db, sport)
     only_links = _only_links('segments.index', only, sport='ride') if sport == 'ride' else []
-    held = segment_sources.holders(db, [s['id'] for s in segs])          # who has each: "Yours and Sam's", "From Sam and Alex"
     # The map's Whose boxes: Mine, when any listed is ours, and each friend who sends any of them; none when everything listed is ours
     friends = sorted({f for h in held.values() for f in h['friends']}, key=lambda f: f[1].lower())
     whose_boxes = ([('me', 'Mine')] if any(h['mine'] for h in held.values()) else []) + [(f'f{i}', f'{n}’s') for i, n in friends]
@@ -237,8 +253,7 @@ def lines():
     simplified to MAP_TOL_M and rounded to 5 places (about a metre). One with no shape stored is its start and finish, listed in straight, which
     the map draws dashed."""
     from services import tracks
-    sport = request.args.get('sport')
-    sport = 'foot' if sport == 'run' else (sport if sport in SEGMENT_FAMILIES else 'ride')
+    sport = family_asked(request.args.get('sport')) or 'ride'
     out, straight = {}, []
     for s in get_db().execute("SELECT id, startLat, startLng, endLat, endLng, polyline FROM Segment "
                               "WHERE COALESCE(sport, 'ride') = ? AND COALESCE(challengeOnly, 0) = 0", [sport]):
@@ -368,7 +383,7 @@ def segment_efforts(seg, family, only):
         WHERE e.segmentId = ? AND {whose.shown('a.riderId')}
         ORDER BY e.elapsedSecs ASC
     ''', [seg['id']])
-    only = _only(family, only)
+    only = only_asked(family, only)
     class_counts = {}
     for e in efforts:
         class_counts[e['cls']] = class_counts.get(e['cls'], 0) + 1
