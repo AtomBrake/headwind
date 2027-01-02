@@ -30,6 +30,7 @@ struct ActivitiesView: View {
     @State private var toCheck = 0
     @State private var showToCheck = false
     @State private var showGallery = false
+    @State private var showSegments = false
 
     private static let pageSize = 30
 
@@ -131,6 +132,7 @@ struct ActivitiesView: View {
         .searchable(text: $query, prompt: "Name or place")
         .sheet(isPresented: $showToCheck, onDismiss: { Task { await load(reset: true) } }) { ToCheckSheet() }
         .sheet(isPresented: $showGallery, onDismiss: { Task { await load(reset: true) } }) { GallerySheet() }
+        .sheet(isPresented: $showSegments, onDismiss: { Task { await load(reset: true) } }) { SegmentsSheet() }
         .onChange(of: favourites) {
             // A favourite unpicked on the web since: back to every sport rather than a filter nothing shows as chosen
             if !filter.isEmpty, !Self.menuFilters.contains(filter), !favourites.contains(where: { Self.tag($0) == filter }) { filter = "" }
@@ -191,6 +193,7 @@ struct ActivitiesView: View {
             if !favourites.isEmpty { favouritesRow }
             if toCheck > 0, whose.isEmpty, query.isEmpty { ToCheckRow(count: toCheck) { showToCheck = true } }
             if session.info?.hasGallery == true, whose.isEmpty, query.isEmpty { GalleryRow { showGallery = true } }
+            if session.info?.hasSegmentList == true, whose.isEmpty, query.isEmpty { SegmentsRow { showSegments = true } }
             if let error, items.isEmpty {
                 ContentUnavailableView {
                     Label("Could not connect to Headwind", systemImage: "wifi.exclamationmark")

@@ -306,7 +306,7 @@ ENDPOINTS = {
     'api_v1.goals_list': ('goals', 'challenges'),        # either half is null with its own switch off
     'api_v1.weight': 'weight',
     'api_v1.write_analysis': 'coach',
-    'api_v1.segment_detail': 'segments', 'api_v1.segment_effort': 'segments',
+    'api_v1.segment_list': 'segments', 'api_v1.segment_detail': 'segments', 'api_v1.segment_effort': 'segments',
     'api_v1.exercise_list': 'training', 'api_v1.training': 'training', 'api_v1.training_suggestion': 'training', 'api_v1.training_workout': 'training',
     'api_v1.route_list': 'routes', 'api_v1.route_detail': 'routes',
     # Settings: the contacts a live link is emailed to

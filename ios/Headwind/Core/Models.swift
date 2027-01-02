@@ -37,6 +37,9 @@ struct PingInfo: Codable, Equatable {
     /// GET /api/v1/segments/<id>/efforts/<effort> is there (api 40): an effort opens its own screen, and not its activity.
     var hasEffortScreen: Bool { (api ?? 0) >= 40 && isOn(.segments) }
 
+    /// GET /api/v1/segments is there (api 43), for the list of segments.
+    var hasSegmentList: Bool { (api ?? 0) >= 43 && isOn(.segments) }
+
     /// GET /api/v1/activities/<id>/matched is there (api 8), for an activity's Same route card.
     var hasSameRoute: Bool { (api ?? 0) >= 8 }
 
@@ -532,6 +535,62 @@ struct FriendList: Decodable, Sendable {
         var id: Int { riderId }
     }
     var friends: [Friend]
+}
+
+/// GET /api/v1/segments (api 43): the segments of one sport, newest first, as the web's Segments page lists them.
+struct SegmentList: Decodable {
+    /// The family that the list is of: ride, foot, swim, paddle, wind, snow or skate.
+    var sport: String
+    var sports: [SportChoice]
+    /// bike or ebike, on ride segments; nil for every effort.
+    var only: String?
+    var segments: [Item]
+
+    struct SportChoice: Decodable, Identifiable {
+        var key: String
+        var label: String
+        var icon: String
+        var count: Int
+        var id: String { key }
+    }
+
+    struct Item: Decodable, Identifiable, Hashable {
+        var id: Int
+        var name: String
+        var distanceM: Double?
+        /// Your own efforts, your best time and the day of your PR.
+        var efforts: Int
+        var bestS: Double?
+        var prDate: String?
+        /// Who has the fastest time; more than one if they tie.
+        var fastest: [String]
+        /// "From Sam", "Yours and Sam's"; nil for one that is only yours.
+        var heldLabel: String?
+        var `private`: Bool
+    }
+
+    enum Order: String, CaseIterable, Identifiable {
+        case newest = "Newest", name = "Name", most = "Most efforts", fewest = "Fewest efforts", longest = "Longest"
+        var id: String { rawValue }
+    }
+
+    /// The segments with this text in their name, in this order. Equal ones stay newest first.
+    func shown(find: String, order: Order) -> [Item] {
+        let text = find.trimmingCharacters(in: .whitespaces)
+        let found = text.isEmpty ? segments : segments.filter { $0.name.localizedCaseInsensitiveContains(text) }
+        func sorted(_ before: (Item, Item) -> Bool) -> [Item] {
+            found.enumerated().sorted { a, b in
+                before(a.element, b.element) || (!before(b.element, a.element) && a.offset < b.offset)
+            }.map(\.element)
+        }
+        return switch order {
+        case .newest: found
+        case .name: sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        case .most: sorted { $0.efforts > $1.efforts }
+        case .fewest: sorted { $0.efforts < $1.efforts }
+        case .longest: sorted { ($0.distanceM ?? 0) > ($1.distanceM ?? 0) }
+        }
+    }
 }
 
 /// GET /api/v1/segments/<id> (api 6): one segment as its web page has it (routes/segments.detail), with every shown athlete's efforts,

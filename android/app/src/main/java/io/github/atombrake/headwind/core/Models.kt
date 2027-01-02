@@ -49,6 +49,9 @@ data class PingInfo(
     /** GET /api/v1/segments/<id>/efforts/<effort> is there (api 40): an effort opens its own screen, and not its activity. */
     val hasEffortScreen: Boolean get() = (api ?: 0) >= 40 && isOn(Feature.Segments)
 
+    /** GET /api/v1/segments is there (api 43), for the list of segments. */
+    val hasSegmentList: Boolean get() = (api ?: 0) >= 43 && isOn(Feature.Segments)
+
     /** GET /api/v1/routes is there (api 7), for Follow a route. */
     val canFollowRoutes: Boolean get() = (api ?: 0) >= 7 && isOn(Feature.Routes)
 
@@ -762,6 +765,43 @@ data class SegmentEffortPage(
 
     /** The place nearest to a distance along the segment. */
     fun placeAt(metres: Double): Int? = gridM.indices.minByOrNull { kotlin.math.abs(gridM[it] - metres) }
+}
+
+/** GET /api/v1/segments (api 43): the segments of one sport, newest first, as the web's Segments page lists them. */
+@Serializable
+data class SegmentList(
+    /** The family that the list is of: ride, foot, swim, paddle, wind, snow or skate. */
+    val sport: String,
+    val sports: List<SportChoice> = emptyList(),
+    /** "bike" or "ebike", on ride segments; null for every effort. */
+    val only: String? = null,
+    val segments: List<Item> = emptyList(),
+) {
+    @Serializable data class SportChoice(val key: String, val label: String, val icon: String, val count: Int)
+    @Serializable data class Item(
+        val id: Int, val name: String, val distanceM: Double? = null,
+        /** Your own efforts, your best time and the day of your PR. */
+        val efforts: Int = 0, val bestS: Double? = null, val prDate: String? = null,
+        /** Who has the fastest time; more than one if they tie. */
+        val fastest: List<String> = emptyList(),
+        /** "From Sam", "Yours and Sam's"; null for one that is only yours. */
+        val heldLabel: String? = null,
+        val private: Boolean = false,
+    )
+
+    enum class Order(val label: String) { Newest("Newest"), Name("Name"), Most("Most efforts"), Fewest("Fewest efforts"), Longest("Longest") }
+
+    /** The segments with this text in their name, in this order. Equal ones stay newest first. */
+    fun shown(find: String, order: Order): List<Item> {
+        val found = segments.filter { it.name.contains(find.trim(), ignoreCase = true) }
+        return when (order) {
+            Order.Newest -> found
+            Order.Name -> found.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+            Order.Most -> found.sortedByDescending { it.efforts }
+            Order.Fewest -> found.sortedBy { it.efforts }
+            Order.Longest -> found.sortedByDescending { it.distanceM ?: 0.0 }
+        }
+    }
 }
 
 /** GET /api/v1/segments/<id> (api 6): one segment, its line, and the efforts of each athlete, fastest first. */

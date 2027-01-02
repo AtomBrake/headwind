@@ -13,8 +13,14 @@ struct SegmentView: View {
     @State private var page: SegmentPage?
     @State private var error: AppError?
     /// "" for every effort, bike or ebike: sent as ?only=.
-    @State private var only = ""
+    @State private var only: String
     @State private var allMine = false
+
+    init(id: Int, name: String, only: String = "") {
+        self.id = id
+        self.name = name
+        _only = State(initialValue: only)
+    }
 
     private static let shortList = 10
 
@@ -408,7 +414,7 @@ private struct SegmentMap: View {
 }
 
 /// The efforts' dates are days ("2026-10-12"), read here as local midnight.
-private enum SegmentDates {
+enum SegmentDates {
     static func day(_ text: String) -> Date? {
         let parts = text.prefix(10).split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return nil }

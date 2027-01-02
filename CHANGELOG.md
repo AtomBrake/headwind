@@ -25,6 +25,11 @@
   - Speed or pace, heart rate and power of the two efforts are on the same charts.
   - If a friend hides a part of their track, the charts have a gap there.
   - The apps use the new `GET /api/v1/segments/<id>/efforts/<effort>` (API 40). **Update the server before the apps.** With an older server, a tap on an effort opens its activity, as before.
+- **A list of your segments in the iPhone and Android apps.** Select **Segments** at the top of the **Activities** list. Before, an app opened a segment only from an activity that has an effort on it.
+  - The list shows your efforts, your best time and the fastest athlete. Select the sport and the sequence, or find a segment by its name. Ride segments have All / Bike / E-bike.
+  - It also has the segments with no efforts. Their screen tells you why they have none.
+  - The map of all segments stays on the web. To make, export and import segments, use the web page.
+  - The apps use the new `GET /api/v1/segments` (API 43). **Update the server before the apps.**
 - **Sign-in with a code.** After your password, Headwind can also ask for a code from an authenticator app. Turn it on under **Settings → Address and login**. You also get 10 recovery codes.
 - **A list of the browsers that are signed in**, on the same page. You can sign out one browser, or all the others.
 - **A daily limit on paid AI requests**, under **Settings → AI**. The initial value is 300 requests, and 0 means no limit. It does not apply to Ollama.

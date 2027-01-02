@@ -57,12 +57,12 @@ private const val SHORT_LIST = 10
  * ([SegmentEffortScreen]; its activity with a server before api 40). The time that an athlete stood still in an effort shows below its time (api 26). It is only shown here: the web renames, hides and deletes it.
  */
 @Composable
-fun SegmentScreen(id: Int, name: String, onBack: () -> Unit) {
+fun SegmentScreen(id: Int, name: String, only: String = "", onBack: () -> Unit) {
     val session = LocalSession.current
     var page by remember(id) { mutableStateOf<SegmentPage?>(null) }
     var error by remember(id) { mutableStateOf<AppError?>(null) }
     /** "" for each effort, or "bike" or "ebike": sent as ?only=. */
-    var only by remember(id) { mutableStateOf("") }
+    var only by remember(id) { mutableStateOf(only) }
     var allMine by remember(id) { mutableStateOf(false) }
     var opened by remember(id) { mutableStateOf<ActivityItem?>(null) }
     var effort by remember(id) { mutableStateOf<Int?>(null) }

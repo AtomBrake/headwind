@@ -90,6 +90,8 @@ These rules apply to an effort:
 
 If a segment has no efforts, its page tells you if activities go along it in the other direction, or in a different sport. You can then make a segment in the other direction, or change the sport of the segment. The phone apps show the reason too.
 
+In the iPhone and Android apps, **Segments** is at the top of the **Activities** list. It lists the segments of one sport. You can sort the list, and find a segment by its name.
+
 If you import your Strava export again, Headwind does not bring back the segments that you deleted. **To review** lists them, and you select the ones that you want back.
 
 The segments and efforts of linked friends show on the same leaderboard.

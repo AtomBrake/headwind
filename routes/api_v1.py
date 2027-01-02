@@ -14,6 +14,7 @@
   GET  /api/v1/goals       the rider's goals, each with its history, and every challenge they have, with its standings (api 4)
   GET  /api/v1/overview    every sport group's totals for the week, month, year and all time, and the last 12 weeks (the app's Overview tab)
   GET  /api/v1/perform     best efforts, biggest climbs and segment PRs
+  GET  /api/v1/segments    the segments of one sport as the Segments page lists them, ?sport= and ?only=bike|ebike (segment_list; api 43)
   GET  /api/v1/segments/<id>   one segment as its web page has it: its line, numbers, difficulty and every shown athlete's efforts, fastest
                             first, with ?only=bike|ebike on a ride segment (api 6), and no_efforts, why it has none (api 41)
   GET  /api/v1/segments/<id>/efforts/<effort>   one effort: its stops, and where it was ahead of or behind another one (?with=, else the
@@ -211,7 +212,8 @@ def ping():
     # 38: GET /exercises, with the pictures; and start in /training, the way to make a plan when there is none.
     # 39: running_form in /activities/<id>: stride length, ground contact time and vertical oscillation of a run from the Watch.
     # 40: GET /segments/<id>/efforts/<effort>. 41: no_efforts in /segments/<id>.
-    return jsonify({'ok': True, 'api': 41, 'ai': get_chat() is not None,
+    # 42: for the linked charts of an activity. 43: GET /segments.
+    return jsonify({'ok': True, 'api': 43, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -1252,6 +1254,30 @@ def _segments_json(activity, coords):
                     'trend': trend(t['rival_trends'].get(x['rider_id'], {}).get(e['seg_id']))}
                    for x in sorted(t['seg_rivals'].get(e['seg_id'], []), key=lambda x: x['elapsedSecs'])],
     } for e in t['seg_efforts']]}
+
+
+@bp.route('/segments')
+def segment_list():
+    """The segments of one family, newest first, as the Segments page lists them (routes/segments.listing): {sport, sports: [{key, label, icon,
+    count}], only, segments: [{id, name, distance_m, efforts, best_s, pr_date, fastest: [names], held_label, private}]}. efforts, best_s and
+    pr_date are this athlete's own. Without ?sport= it is the first family that has a segment. ?only=bike or ebike on ride segments."""
+    from routes import segments as seg_page
+    if not whose.rider():
+        return jsonify({'error': 'no rider'}), 409
+    db = get_db()
+    asked = seg_page.family_asked(request.args.get('sport'))
+    tabs = seg_page.family_tabs(db, asked)
+    sport = asked or next((t['family'] for t in tabs if t['n']), 'ride')
+    only = seg_page.only_asked(sport, request.args.get('only'))
+    segs, fastest, held = seg_page.listing(db, sport, only)
+    return jsonify({
+        'sport': sport, 'sports': [{'key': t['family'], 'label': t['label'], 'icon': t['icon'], 'count': t['n']} for t in tabs], 'only': only,
+        'segments': [{
+            'id': s['id'], 'name': s['name'], 'distance_m': s['distanceM'] and round(s['distanceM']), 'efforts': s['effort_count'],
+            'best_s': s['best_secs'], 'pr_date': s['pr_date'], 'fastest': [k['rider_name'] for k in fastest.get(s['id'], [])],
+            'held_label': held[s['id']]['label'], 'private': bool(s['private']),
+        } for s in segs],
+    })
 
 
 @bp.route('/segments/<int:sid>')

@@ -7,7 +7,9 @@ import io.github.atombrake.headwind.ui.chartValue
 import io.github.atombrake.headwind.ui.effortFigures
 import io.github.atombrake.headwind.ui.gainedAndLost
 import io.github.atombrake.headwind.ui.groupFigures
+import io.github.atombrake.headwind.ui.segmentDetails
 import io.github.atombrake.headwind.ui.segmentFigures
+import io.github.atombrake.headwind.ui.segmentPeople
 import io.github.atombrake.headwind.ui.stopPlace
 import io.github.atombrake.headwind.ui.ticks
 import io.github.atombrake.headwind.ui.timeTicks
@@ -149,6 +151,26 @@ class ScreenRulesTest {
             why(""", "no_efforts": {"rule": "A rule.", "reasons": ["3 rides.", "1 swim."], "reverse_id": 7, "on_web": null}"""))
         assertEquals(null, why(""", "no_efforts": null"""))
         assertEquals(null, why(""))                                     // a server before api 41
+    }
+
+    @Test fun theListOfSegmentsIsFoundAndSorted() {
+        val list = decode<SegmentList>("""{"sport": "ride", "only": null, "sports": [{"key": "ride", "label": "Ride", "icon": "x", "count": 3}], "segments": [
+        {"id": 3, "name": "Zig Hill", "distance_m": 900, "efforts": 0, "best_s": null, "pr_date": null, "fastest": [], "held_label": null, "private": true},
+        {"id": 2, "name": "Alder Lane", "distance_m": 1200, "efforts": 1, "best_s": 90, "pr_date": "2026-10-02", "fastest": ["Sam", "Alex"], "held_label": "From Sam", "private": false},
+        {"id": 1, "name": "beech hill", "distance_m": null, "efforts": 4, "best_s": 200, "pr_date": "2026-10-01", "fastest": ["Me"], "held_label": null, "private": false}]}""")
+        fun ids(find: String, order: SegmentList.Order) = list.shown(find, order).map { it.id }
+        assertEquals(listOf(3, 2, 1), ids("", SegmentList.Order.Newest))
+        assertEquals(listOf(2, 1, 3), ids("", SegmentList.Order.Name))
+        assertEquals(listOf(1, 2, 3), ids("", SegmentList.Order.Most))
+        assertEquals(listOf(3, 2, 1), ids("", SegmentList.Order.Fewest))
+        assertEquals(listOf(2, 3, 1), ids("", SegmentList.Order.Longest))
+        assertEquals(listOf(3, 1), ids(" HILL ", SegmentList.Order.Newest))
+        val lane = list.segments[1]
+        assertEquals("1.20 km · 1 effort · PR ${ActivityDates.short("2026-10-02")}", segmentDetails(lane, "ride", Units("metric")))
+        assertEquals("From Sam · Fastest: Sam, Alex", segmentPeople(lane))
+        assertEquals("0.90 km · 0 efforts", segmentDetails(list.segments[0], "ride", Units("metric")))
+        assertEquals(null, segmentPeople(list.segments[0]))
+        assertTrue(decode<PingInfo>("""{"api": 43}""").hasSegmentList && !decode<PingInfo>("""{"api": 42}""").hasSegmentList)
     }
 
     @Test fun theNotesOfASegmentSayWhoseItIs() {
