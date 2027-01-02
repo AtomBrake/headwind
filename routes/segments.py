@@ -1,7 +1,7 @@
 import json
 import logging
 
-from flask import Blueprint, Response, abort, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, flash, jsonify, redirect, render_template, request, url_for
 
 from database import get_db, query_db
 from services import (features, jobs, nudge, segment_compare, segment_deleted, segment_file, segment_no_efforts, segment_race, segment_sources,
@@ -217,7 +217,7 @@ def index():
     friends = sorted({f for h in held.values() for f in h['friends']}, key=lambda f: f[1].lower())
     whose_boxes = ([('me', 'Mine')] if any(h['mine'] for h in held.values()) else []) + [(f'f{i}', f'{n}’s') for i, n in friends]
     return render_template('segments.html', segments=segs, kom_map=kom_map, sport=sport, tabs=tabs, only=only, only_links=only_links,
-                           family_sports=SEGMENT_FAMILY_SPORTS[sport],
+                           family_sports=SEGMENT_FAMILY_SPORTS[sport], any_deleted=segment_deleted.any_listed(db),
                            held=held, whose_boxes=whose_boxes if friends else [], page={'sport': sport, **_centre()})
 
 
@@ -459,12 +459,34 @@ def delete(sid):
     db = get_db()
     seg = db.execute('SELECT * FROM Segment WHERE id=?', [sid]).fetchone()
     if seg:
-        segment_deleted.note(db, seg)                                     # an import of the Strava export asks before it comes back
-    db.execute('DELETE FROM SegmentSource WHERE segmentId=?', [sid])      # a friend who still sends it brings it back at their next sync
+        segment_deleted.note(db, seg)                                     # no import and no friend's sync brings it back by itself
+    db.execute('DELETE FROM SegmentSource WHERE segmentId=?', [sid])
     db.execute('DELETE FROM SegmentEffort WHERE segmentId=?', [sid])
     db.execute('DELETE FROM Segment WHERE id=?', [sid])
     db.commit()
+    if seg and not seg['challengeOnly']:
+        flash(f'{seg["name"]} is deleted. To restore it, open Deleted segments on this page.', 'success')
     return redirect(url_for('segments.index', sport=seg_sport(seg) if seg else None))
+
+
+@bp.route('/segments/deleted')
+def deleted():
+    """Deleted segments: the ones deleted here that can be restored (services/segment_deleted.listed)."""
+    return render_template('segments_deleted.html', segments=segment_deleted.listed(get_db()), labels=SEGMENT_FAMILY_LABELS,
+                           icons=SEGMENT_FAMILY_ICONS)
+
+
+@bp.route('/segments/deleted/<int:did>/restore', methods=['POST'])
+def restore(did):
+    """Bring a deleted segment back, and find its efforts again in the worker. To its page."""
+    db = get_db()
+    sid = segment_deleted.bring_back(db, did)
+    if sid is None:
+        abort(404)
+    db.commit()
+    queue_scan(db, [sid])
+    flash('The segment is back. Headwind now finds its efforts.', 'success')
+    return redirect(url_for('segments.detail', sid=sid))
 
 
 @bp.route('/segments/<int:sid>/sport', methods=['POST'])

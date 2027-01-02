@@ -146,7 +146,7 @@ OWNED = {
 SHARED = {
     'Segment': 'every athlete is timed on every segment; only their efforts are theirs',
     'SegmentChoice': "Strava segments done on foot and by bike, waiting for a choice of which to make (shared segments), or answered",
-    'SegmentDeleted': 'segments deleted here (shared segments), so that an import of the Strava export asks before it brings one back',
+    'SegmentDeleted': 'segments deleted here (shared segments), so that no import and no sync with a friend brings one back without asking',
     'FoodOverride': 'a food corrected here, for everyone',
     'FoodImage': 'the picture chosen for a food, for everyone',
     'SavedMeal': 'saved meals, for everyone',
@@ -164,6 +164,7 @@ INSTANCE = {
     'Friend': 'friends',
     'SharedFood': 'the foods friends share',
     'SegmentSource': "the segments friends' lines bring",
+    'SegmentDeletedSource': "friends' lines for segments deleted here (services/segment_deleted.py)",
     'NamedStorm': 'the named storms',
     'Athlete': "the Strava account's athlete, from before Strava sign-in went",
     'FoodCache': 'looked-up foods',

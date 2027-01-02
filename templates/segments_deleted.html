@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+
+{% block title %}Deleted segments{% endblock %}
+{% block page_title %}Deleted segments{% endblock %}
+{% block parent %}<a href="{{ url_for('segments.index') }}">Segments</a>{% endblock %}
+
+{% block content %}
+{% if not segments %}
+<div class="card empty-state">
+  <div class="empty-icon">🗑️</div>
+  <h3>No deleted segments</h3>
+  <p>When you delete a segment, Headwind lists it here, and you can restore it.</p>
+</div>
+{% else %}
+<div class="card">
+  <p class="hint m-0">No sync brings these segments back. If you restore a segment, Headwind finds its efforts again.
+    The segment of a friend stays in this list while your friend shares it with you.</p>
+  {% for s in segments %}
+  <div style="display:flex; align-items:center; gap:0.75rem; border-top:1px solid var(--divider); margin-top:0.6rem; padding-top:0.6rem;">
+    <div style="flex:1; min-width:0; overflow-wrap:anywhere;"><strong>{{ s.name }}</strong>{% if s.private %} <span title="Private: not sent to your friends" aria-label="Private">🔒</span>{% endif %}
+      <div class="hint">{{ icons[s.sport] }} {{ labels[s.sport] }}{% if s.distanceM %} · {{ s.distanceM | fmt_dist(2) }}{% endif %}{% if s.who %} · {{ s.who }}{% endif %} · deleted {{ s.deletedAt | fmt_date }}</div></div>
+    <form method="POST" action="{{ url_for('segments.restore', did=s.id) }}" class="m-0">
+      <button class="btn btn-secondary btn-sm" aria-label="Restore {{ s.name }}">Restore</button></form>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

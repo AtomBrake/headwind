@@ -65,7 +65,7 @@
       </div>
       {% endif %}
       <form method="POST" action="{{ url_for('segments.delete', sid=seg.id) }}"
-            data-confirm="Delete this segment and all its efforts? The activities stay. You cannot undo this.">
+            data-confirm="Delete this segment and all its efforts? The activities stay. No sync brings the segment back. You can restore it from Deleted segments, on the Segments page.">
         <button type="submit" class="danger">Delete</button>
       </form>
     </div>

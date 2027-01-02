@@ -93,6 +93,8 @@ If a segment has no efforts, its page tells you if activities go along it in the
 
 If you import your Strava export again, Headwind does not bring back the segments that you deleted. **To review** lists them, and you select the ones that you want back.
 
+A friend's sync does not bring back a segment that you deleted. [Restore a deleted segment](#restore-a-deleted-segment) tells you how to get it back.
+
 The segments and efforts of linked friends show on the same leaderboard.
 
 Select the time of an effort to analyse it, on the page of the segment or of the activity. In the phone apps, tap the effort on the screen of the segment. This works for all sports that have segments.
@@ -943,6 +945,16 @@ Headwind compares the start, the finish, the length and the line to find if two 
 - **Not the same as Sam's** makes them two segments again. If the segment that went was yours, only the copy from your friend comes back, without your name for it.
 
 If a friend stops sending you a segment, Headwind removes it and its efforts at the next full sync. This occurs when your friend made it private, deleted it, stopped sharing segments with you, or put a privacy zone around it. A segment that you added to your own segments stays. A segment in a race stays only for the race.
+
+### Restore a deleted segment
+A segment that you delete does not come back at the next sync with a friend. This applies to the segments of all sports. It also applies if a different friend sends you the same segment.
+
+To get a segment back, select **Deleted segments** on the Segments page, and then **Restore**. Headwind finds its efforts again.
+
+- The page lists your own deleted segments, and the ones that a friend still shares with you.
+- If your friend changes the name of the segment, or moves its line a little, it stays deleted. If your friend moves it to a different place, it is a new segment, and you get it.
+- A race can use a segment that you deleted. The segment is then here only for the race.
+- Headwind does not know the segments that you deleted before this function came. If such a segment comes back, delete it again.
 
 ### Keep the segments of a friend
 Use **Add to my segments** on a segment of a friend (on its page, or **+ Mine** on the Segments list). To keep all of them, use **Keep all of Sam's segments** in **Edit** on the Friends page. The segment is then yours:

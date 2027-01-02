@@ -22,6 +22,7 @@ the one we last stored, NULL from such a friend. A change to how a line is read 
 has to set it to NULL, or they stay as they were read. One the feed stops listing (they made it private or deleted it, unticked Segments
 on our code, or put a privacy zone round it) is taken back after a sync that arrived whole (forget_unsent): their source goes, and the segment
 is settled as when they're removed. One we kept is ours and stays; one in a race stays for the race only (challengeOnly), with its efforts.
+One deleted here stays away, and isn't fetched again, until the athlete restores it (services/segment_deleted).
 
 Segment.private: one of ours that never goes to friends (routes/friends.feed leaves it out, segment_race.pickable doesn't offer it). Our own
 pages, leaderboards and PRs are the same either way.
@@ -182,17 +183,20 @@ def _lead_on(db, sid):
 
 
 def outdated(db, friend_id, listed):
-    """Which of the segments a friend's manifest lists ({id there: version}) to fetch: the ones with no source here (new, or deleted here), whose
-    segment here has gone, or whose version isn't the one stored."""
+    """Which of the segments a friend's manifest lists ({id there: version}) to fetch: the ones with no source here (new), whose segment
+    here has gone, or whose version isn't the one stored. One that was deleted here has its version too (segment_deleted.versions)."""
+    from services import segment_deleted
     have = {r[0]: r[1] for r in db.execute('SELECT x.sourceSegId, x.version FROM SegmentSource x JOIN Segment s ON s.id = x.segmentId '
                                            'WHERE x.friendId=?', [friend_id])}
+    have.update(segment_deleted.versions(db, friend_id))
     return [i for i, v in listed.items() if have.get(i) is None or have[i] != v]
 
 
 def store(db, friend_id, obj):
     """routes/friends._store_segment: one of the friend's 'segment' lines. Returns the id of the segment here it
-    is, or None for one that is ignored. A row that is new or moved is marked matchPending, and only those are matched again; a source added
-    to a segment already here needs nothing matched. Does not commit."""
+    is, or None for one that is ignored, or that was deleted here. A row that is new or moved is marked matchPending, and only those are
+    matched again; a source added to a segment already here needs nothing matched. Does not commit."""
+    from services import segment_deleted
     s = clean_line(obj)
     if not s:
         return None
@@ -227,6 +231,9 @@ def store(db, friend_id, obj):
     # A row of theirs from before sources (a database the merge step missed it in): theirs again
     row = db.execute('SELECT id FROM Segment WHERE friendId=? AND sourceSegId=? AND COALESCE(challengeOnly, 0) = 0', [friend_id, s['id']]).fetchone()
     sid = row[0] if row and row[0] not in skip else None
+    here = find_same(db, s, skip) if sid is None else None
+    if sid is None and here is None and segment_deleted.stays_deleted(db, friend_id, s):    # before the race's, which stays for the race only
+        return None
     if sid is None:
         # One added for a race from someone's challenge line (services/segment_race): this is it, so it becomes theirs, not a second copy
         from services import segment_race
@@ -234,12 +241,13 @@ def store(db, friend_id, obj):
         if sent:
             sid = segment_race.take_over(db, friend_id, sent, s['id'])
     if sid is None:
-        sid = find_same(db, s, skip)
+        sid = here
     if sid is None:
         if crowded(db, s):
             return None
         sid = _new_segment(db, friend_id, s)
     _save_source(db, friend_id, s, sid)
+    segment_deleted.forget_line(db, friend_id, s['id'])
     return sid
 
 
@@ -247,8 +255,10 @@ def forget_friend(db, friend_id, keep=False):
     """A friend removed: their sources go. A segment someone else still sends, or ours, stays; the rest go with their efforts. keep: theirs
     become ours first (keep_all), so all of them stay. Then anything still theirs (one here only for a race, a row from before sources) goes
     too. Returns how many segments went. Does not commit."""
+    from services import segment_deleted
     if keep:
         keep_all(db, friend_id)
+    segment_deleted.forget_unsent(db, friend_id)
     ids = [r[0] for r in db.execute('SELECT DISTINCT segmentId FROM SegmentSource WHERE friendId=?', [friend_id])]
     db.execute('DELETE FROM SegmentSource WHERE friendId=?', [friend_id])
     gone = sum(_lead_on(db, sid) for sid in ids)
@@ -268,7 +278,9 @@ def forget_unsent(db, friend_id, sent):
     a race still has it: then it stays for the race only (challengeOnly), with its efforts, as the race keeps the shape it was started with.
     Never call it after a sync that stopped early: a segment line not reached isn't one taken back. Returns the ids of the segments that
     went. Does not commit."""
+    from services import segment_deleted
     sent = {i for i in sent if isinstance(i, int) and not isinstance(i, bool)}
+    segment_deleted.forget_unsent(db, friend_id, sent)
     dropped = [r for r in db.execute('SELECT sourceSegId, segmentId FROM SegmentSource WHERE friendId=?', [friend_id]).fetchall()
                if r['sourceSegId'] not in sent]
     ids = {r['segmentId'] for r in dropped}
