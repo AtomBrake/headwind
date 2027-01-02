@@ -65,7 +65,7 @@ ALLOWED_WRITES = {
 # refused even for GET: third-party proxies, whole-database download, public peer/token endpoints, bulk or outbound work
 DENIED_ENDPOINTS = {
     'ai_page.bulk_analyse', 'friends.feed', 'friends.food_image', 'friends.avatar', 'friends.foods_feed', 'friends.riders_list', 'garmin.sync_activities', 'heatmap.tile_proxy',
-    'friends.connect_relay', 'friends.connect_answer', 'friends.challenge_suggestion', 'friends.nudged', 'friends.friend_code', 'friends.out_now',
+    'friends.connect_relay', 'friends.connect_answer', 'friends.challenge_suggestion', 'friends.nudged', 'friends.friend_code', 'phones.pair', 'friends.out_now',
     'friends.out_now_friends',
     'friends.feed_photo', 'activities.friend_photo', 'api_v1.friend_photo',
     'nutrition.image_search', 'nutrition.stock_image', 'settings.backup_export', 'settings.backup_download', 'settings.activities_export', 'settings.activities_export_download', 'settings.activities_export_status', 'settings.originals_setting', 'settings.originals_delete', 'activities.export_original', 'riders.move_download', 'riders.move_status', 'route_builder.export_saved', 'route_builder.plan_route', 'route_builder.segment_list', 'route_builder.route_segments', 'route_builder.map_get', 'route_builder.map_state', 'route_builder.change_route', 'import_rides.api_upload_ride',
@@ -112,7 +112,7 @@ SAFE_READS = {
     'nutrition.lookup', 'nutrition.recent_foods', 'nutrition.search_food', 'nutrition.steps_list', 'nutrition.steps_page', 'nutrition.week_index', 'nutrition.week_log',
     'nutrition.weight_backfill_page', 'nutrition.weight_graph_data', 'nutrition.weight_graph_page',
     'old_rides.moved',
-    'phones.index', 'phones.old_address',
+    'phones.index', 'phones.old_address', 'phones.pairing_state',
     'riders.detail', 'riders.index', 'riders.old_address',
     'roughness.data', 'roughness.index',
     'route_builder.get_route', 'route_builder.heights_state', 'route_builder.index', 'route_builder.list_routes', 'route_builder.route_waypoints',

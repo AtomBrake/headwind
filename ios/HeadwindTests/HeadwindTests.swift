@@ -23,11 +23,27 @@ struct PairLinkTests {
         }
     }
 
-    @Test func parsesTheLinkThePhonesPageMakes() throws {
+    private func offered(_ link: String) throws(AppError) -> Pairing {
+        _ = try PairLink.offer(link)
+        return Pairing(server: URL(string: "https://a.example")!, token: "")
+    }
+
+    @Test func readsALinkWithAOneTimeCode() throws {
+        let code = "hwp_TestOnlyNotARealCode0123456789abcdefghij"
+        let offer = try PairLink.offer("headwind://pair?u=https%3A%2F%2Fbike.example.com&c=\(code)")
+        #expect(offer == PairOffer(server: try #require(URL(string: "https://bike.example.com")), key: .code(code)))
+        for wrong in ["hwp_short", token] {
+            #expect(failure { () throws(AppError) in try offered("headwind://pair?u=https%3A%2F%2Fa.example&c=\(wrong)") } == AppError.notAPairingLink.localizedDescription)
+        }
+        #expect(failure { () throws(AppError) in try offered("headwind://pair?u=http%3A%2F%2Fa.example&c=\(code)") } == AppError.insecureServer.localizedDescription)
+    }
+
+    /// For an older app: the page makes this link only when asked to.
+    @Test func parsesTheLinkWithAToken() throws {
         // routes/phones.py: f"headwind://pair?u={quote(url, safe='')}&t={token}"
-        let p = try PairLink.parse("headwind://pair?u=https%3A%2F%2Fbike.example.com%2Fhw&t=\(token)")
+        let p = try PairLink.offer("headwind://pair?u=https%3A%2F%2Fbike.example.com%2Fhw&t=\(token)")
         #expect(p.server.absoluteString == "https://bike.example.com/hw")
-        #expect(p.token == token)
+        #expect(p.key == .token(token))
     }
 
     @Test func trimsWhitespaceAndTrailingSlashes() throws {
@@ -37,8 +53,8 @@ struct PairLinkTests {
     }
 
     @Test func rejectsOtherLinks() {
-        #expect(failure { () throws(AppError) in try PairLink.parse("https://bike.example.com") } == AppError.notAPairingLink.localizedDescription)
-        #expect(failure { () throws(AppError) in try PairLink.parse("headwind://open?u=x") } == AppError.notAPairingLink.localizedDescription)
+        #expect(failure { () throws(AppError) in try offered("https://bike.example.com") } == AppError.notAPairingLink.localizedDescription)
+        #expect(failure { () throws(AppError) in try offered("headwind://open?u=x") } == AppError.notAPairingLink.localizedDescription)
     }
 
     @Test func rejectsPlainHTTPExceptLocalDebug() throws {
@@ -53,7 +69,7 @@ struct PairLinkTests {
     @Test func rejectsMissingOrMalformedTokens() {
         #expect(failure { () throws(AppError) in try PairLink.make(server: "https://a.example", token: "") } == AppError.badToken.localizedDescription)
         #expect(failure { () throws(AppError) in try PairLink.make(server: "https://a.example", token: "abc_123456789012345678901") } == AppError.badToken.localizedDescription)
-        #expect(failure { () throws(AppError) in try PairLink.parse("headwind://pair?u=https%3A%2F%2Fa.example") } == AppError.badToken.localizedDescription)
+        #expect(failure { () throws(AppError) in try offered("headwind://pair?u=https%3A%2F%2Fa.example") } == AppError.badToken.localizedDescription)
         #expect(failure { () throws(AppError) in try PairLink.make(server: "", token: token) } == AppError.missingServer.localizedDescription)
     }
 }

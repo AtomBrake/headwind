@@ -137,6 +137,7 @@ This section describes how Headwind protects your data now. [Security design](SE
 - **The server ends a sign-in** when you sign out, 30 days after the last use, and 90 days after the sign-in. A copy of the cookie then has no effect. A new username or password ends all the other sessions.
 - **Settings shows the browsers that are signed in**, and you can sign out each one.
 - **Headwind asks for your password again** before it pairs a phone, makes a backup token, puts the secrets key in a backup, or changes the sign-in with a code. It does not ask again for 10 minutes.
+- **A phone gets access only after you allow it.** The QR code on the Phones page contains a code that works for one phone, for 5 minutes. The app and the page show the same number, so you know that it is your phone. A photo of the code gives no access. A token for an older app is different: any person who sees it can use it until you revoke the phone.
 - **Scripts of a page cannot read the login cookie.** After a sign-in through HTTPS, the browser sends the cookie only through HTTPS. With `SESSION_COOKIE_SECURE=true`, sign-in through plain HTTP is not possible ([Configuration](CONFIGURATION.md)).
 - **Browsers keep no copy of your pages** in their cache.
 - **The log shows sign-ins, refused sign-ins, and the tokens that you make or revoke** (**Settings → Status and logs**). It never contains a password, a code or a token.

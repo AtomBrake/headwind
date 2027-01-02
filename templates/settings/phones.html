@@ -10,16 +10,21 @@
   .ph-stale { color:var(--warning); }
   .ph-live { color:var(--success-text); font-size:0.8rem; margin-left:0.3rem; }
   .ph-note { display:flex; align-items:center; justify-content:space-between; gap:0.5rem; flex-wrap:wrap; font-size:0.85rem; margin:0 0 0.6rem; }
-  #phResult { display:none; text-align:center; }
-  #phResult img { width:220px; height:220px; background:var(--white); padding:6px; border-radius:10px; }
-  #phResult code { display:block; word-break:break-all; font-size:0.72rem; background:var(--border); padding:0.5rem; border-radius:6px; margin-top:0.5rem; text-align:left; }
+  .ph-code { text-align:center; }
+  .ph-code img { width:220px; height:220px; background:var(--white); padding:6px; border-radius:10px; }
+  .ph-code code { display:block; word-break:break-all; font-size:0.72rem; background:var(--border); padding:0.5rem; border-radius:6px; margin-top:0.5rem; text-align:left; }
+  #phAsk { border:2px solid var(--accent); border-radius:10px; padding:1rem; }
+  .ph-number { font-size:2.2rem; font-weight:700; letter-spacing:0.2em; text-align:center; margin:0.5rem 0; }
+  .ph-answers { display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem; }
+  .ph-answers .btn { flex:1; min-height:44px; justify-content:center; text-align:center; }
+  #phOlder { margin-top:1rem; font-size:0.9rem; }
+  #phOlder summary { cursor:pointer; padding:0.7rem 0; }
 </style>
 {% endblock %}
 {% block cards %}
 <div class="card" id="pair">
   <div class="card-title">Pair a phone</div>
   <div class="ph-form">
-    <div class="form-group"><label>Name</label><input id="phName" placeholder="e.g. iPhone" value="Phone"></div>
     <div class="form-group"><label>Server address the phone will use</label>
       {% if server_url %}<div style="padding:0.45rem 0;"><code>{{ server_url }}</code> <span class="text-sm"><a href="{{ settings_path('address') }}">Change in Settings</a></span></div>
       {% else %}<div class="text-md" style="padding:0.45rem 0; color:var(--danger);">⚠ {% if other_url %}<code>{{ other_url }}</code> is not
@@ -27,14 +32,37 @@
         are away from home, in <a href="{{ settings_path('address') }}">Settings → Address and login</a>.</div>{% endif %}
     </div>
     <div id="phPassword">{% include 'settings/_password_again.html' %}</div>
-    <button class="btn btn-primary" id="phGo" style="min-height:44px" {% if not server_url %}disabled{% endif %}>Create token</button>
+    <button class="btn btn-primary" id="phGo" style="min-height:44px" {% if not server_url %}disabled{% endif %}>Show pairing code</button>
   </div>
-  <p class="text-xs m-0 mt-2" style="color:var(--text-muted);">Headwind shows the token only one time. If you lose it, make a new one.</p>
-  <div id="phResult" class="mt-4">
-    <img id="phQr" alt="pairing QR code">
-    <p class="text-md m-0 mt-2">Scan this in the Headwind app, or paste the link:</p>
+  <p class="text-xs m-0 mt-2" style="color:var(--text-muted);">A code works for one phone, for 5 minutes. Keep this page open: it then asks if you allow the phone.</p>
+  <div id="phResult" class="ph-code mt-4" hidden>
+    <img id="phQr" alt="Pairing QR code">
+    <p class="text-md m-0 mt-2">Scan this in the Headwind app or with the camera of the phone, or paste the link in the app:</p>
     <code id="phLink"></code>
   </div>
+  <div id="phAsk" class="mt-4" role="alertdialog" aria-labelledby="phAskTitle" hidden>
+    <strong id="phAskTitle">A phone wants to pair</strong>
+    <p class="text-md m-0 mt-2">Look at the number in the app on your phone. Allow the phone only if it shows the same number:</p>
+    <div class="ph-number" id="phNumber"></div>
+    <div class="form-group m-0"><label for="phName">Name of the phone</label><input id="phName" maxlength="60" style="width:100%; font-size:16px; min-height:44px;"></div>
+    <div class="ph-answers">
+      <button class="btn btn-primary" data-click="answerPhone('allow')">Allow</button>
+      <button class="btn btn-danger-quiet" data-click="answerPhone('deny')">Don't allow</button>
+    </div>
+  </div>
+  <p id="phStatus" class="text-md m-0 mt-2" role="status"></p>
+  {% if server_url %}
+  <details id="phOlder">
+    <summary>The app is an older version</summary>
+    <p class="text-md m-0">Older versions of the app cannot read a pairing code. They need a token, which works until you revoke the phone. Each person who sees the token or its QR code can use it. Update the app if you can.</p>
+    <button class="btn btn-secondary mt-2" id="phToken" style="min-height:44px">Show a token for an older app</button>
+    <div id="phTokenResult" class="ph-code mt-4" hidden>
+      <img id="phTokenQr" alt="Pairing QR code with a token">
+      <p class="text-md m-0 mt-2">Scan this in the app, or paste the link. Headwind shows it only one time.</p>
+      <code id="phTokenLink"></code>
+    </div>
+  </details>
+  {% endif %}
 </div>
 
 <div class="card" id="phones">
@@ -53,5 +81,5 @@
 </div>
 {% endblock %}
 {% block page_scripts %}
-<script src="{{ url_for('static', filename='js/phones.js') }}" data-stale-days="{{ stale_days }}"></script>
+<script src="{{ url_for('static', filename='js/phones.js') }}" data-stale-days="{{ stale_days }}" data-asking="{{ asking or '' }}"></script>
 {% endblock %}

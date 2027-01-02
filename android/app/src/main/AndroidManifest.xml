@@ -53,7 +53,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="headwind" android:host="pair" />
             </intent-filter>
-            <!-- headwind://friend?c=hwfc_…, the link in the QR code of a friend's code -->
+            <!-- headwind://friend?c=hwfc_…, the link in the QR code of a friend's code from an older Headwind -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

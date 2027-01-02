@@ -142,6 +142,8 @@ To open a pairing link as the camera does:
 adb shell am start -a android.intent.action.VIEW -d "'headwind://pair?u=http%3A%2F%2Flocalhost%3A5551&t=hw_…'"
 ```
 
+The link of the Phones page has a one-time code, `c=hwp_…`, in place of the token. The app then shows a number until you press **Allow** on that page (`Session.pair`).
+
 ## Logs
 
 **Settings → Export logs** opens the share sheet with a text file. The file shows what the app did and why something failed. The version of the app, the version of Android and the model of the phone are at the top.

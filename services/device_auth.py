@@ -1,4 +1,5 @@
-"""Device tokens for the phone app: one per paired phone, revocable, stored only as a SHA-256 hash (shown once at pairing).
+"""Device tokens for the phone app: one per paired phone, revocable, stored only as a SHA-256 hash. A phone gets its
+token with a one-time code (services/pairing.py); for an older app, the page shows one (create).
 
 A phone can make one more for its Apple Watch (create_child), so the Watch can upload a ride itself when the phone isn't with it. The Watch's token
 names the phone's (parentId): it's listed under the phone on Settings → Phones, can be revoked on its own, and stops working when the phone's is revoked,
@@ -25,9 +26,14 @@ def _hash(token):
 def create(name):
     token = PREFIX + secrets.token_urlsafe(32)
     db = get_db()
-    cur = db.execute('INSERT INTO DeviceToken (name, tokenHash) VALUES (?, ?)', [(name or 'Phone').strip()[:60], _hash(token)])
+    device_id = add(db, name, _hash(token))
     db.commit()
-    return token, cur.lastrowid
+    return token, device_id
+
+
+def add(db, name, token_hash):
+    """The row of a phone whose token has this hash: create's, or one that paired with a code (services/pairing.py). The caller commits."""
+    return db.execute('INSERT INTO DeviceToken (name, tokenHash) VALUES (?, ?)', [(name or 'Phone').strip()[:60], token_hash]).lastrowid
 
 
 def create_child(parent_id, name):

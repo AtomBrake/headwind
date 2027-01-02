@@ -5,6 +5,8 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.BatteryManager
+import android.os.Build
+import android.provider.Settings
 import io.github.atombrake.headwind.core.ApiClient
 import io.github.atombrake.headwind.core.AppError
 import io.github.atombrake.headwind.core.AppLog
@@ -97,7 +99,10 @@ class HeadwindApplication : Application() {
         super.onCreate()
         AppLog.start(noBackupFilesDir.resolve("logs"))
         appearance = AppearanceStore(getSharedPreferences("settings", Context.MODE_PRIVATE))
-        session = Session(KeystorePairingStore(this), getSharedPreferences("session", Context.MODE_PRIVATE))
+        session = Session(
+            KeystorePairingStore(this), getSharedPreferences("session", Context.MODE_PRIVATE),
+            phoneName = Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL,
+        )
         widgets = WidgetFigures(filesDir.resolve("widgets"), session)
         diary = FoodDiary(
             filesDir.resolve("food"), scope, canSend = { session.info?.canLogFood == true }, canPickDay = { session.info?.hasWholeDiary == true },

@@ -68,6 +68,7 @@ extension AppError {
         message: "Headwind pairs only with https://. Use the address of your reverse proxy.")
     static let badToken = AppError.validationError(
         message: "That token is not correct. A token starts with hw_. Headwind shows it one time, when you create a pairing.")
+    static let pairingStopped = AppError.validationError(message: "You stopped the pairing.")
     static let rideTooShort = AppError.validationError(
         message: "There is not enough GPS data to save this ride. Before you start, wait for \"GPS ready\".")
     static let serverTooOld = AppError.validationError(

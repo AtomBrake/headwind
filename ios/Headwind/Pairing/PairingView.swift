@@ -58,7 +58,7 @@ struct PairingView: View {
                 // waits for the alert below, so a link from a web page or a message can't pair the phone with its server unseen.
                 guard let link = session.pendingLink else { return }
                 do throws(AppError) {
-                    _ = try PairLink.parse(link)
+                    _ = try PairLink.offer(link)
                 } catch {
                     session.pendingLink = nil
                     self.error = error
@@ -79,7 +79,7 @@ struct PairingView: View {
 
     /// The server of a pairing link opened from outside the app, while it waits to be confirmed.
     private var offeredHost: String? {
-        session.pendingLink.flatMap { try? PairLink.parse($0) }?.server.host()
+        session.pendingLink.flatMap { try? PairLink.offer($0) }?.server.host()
     }
 
     /// Only unpaired; paired, RootView asks instead. Both buttons settle pendingLink themselves, so the setter does nothing.
@@ -123,7 +123,7 @@ private struct PairingHeader: View {
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             Text("Pair with your Headwind")
                 .font(.title2.bold())
-            Text("On your Headwind server, open **Settings → Phones**, enter a name for this phone and create a pairing. Then scan the QR code that it shows.")
+            Text("On your Headwind server, open **Settings → Phones** and select **Show pairing code**. Then scan the QR code that it shows, and allow this phone there.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -153,6 +153,36 @@ private struct ManualPairingFields: View {
                 .autocorrectionDisabled()
             Button("Pair", action: onPair)
                 .disabled(busy || token.isEmpty)
+        }
+    }
+}
+
+/// While the owner has not answered yet, over whatever screen started the pairing.
+struct WaitingToBeAllowed: View {
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        if let number = session.pairingNumber {
+            ZStack {
+                Color.black.opacity(0.4).ignoresSafeArea()
+                VStack(spacing: 16) {
+                    Text("Allow this phone").font(.headline)
+                    Text("On your Headwind server, **Settings → Phones** now asks about this phone. Select **Allow** there if it shows this number:")
+                        .multilineTextAlignment(.center)
+                    Text(number)
+                        .font(.system(.largeTitle, design: .rounded, weight: .bold).monospacedDigit())
+                        .kerning(6)
+                        .accessibilityLabel(number.map(String.init).joined(separator: " "))
+                        .accessibilityIdentifier("pairing-number")
+                    ProgressView()
+                    Button("Cancel", role: .cancel) { session.stopPairing() }
+                        .frame(minHeight: 44)
+                }
+                .padding(24)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+                .padding(32)
+            }
+            .accessibilityAddTraits(.isModal)
         }
     }
 }

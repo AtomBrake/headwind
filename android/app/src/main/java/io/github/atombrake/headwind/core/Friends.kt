@@ -9,7 +9,7 @@ import java.net.URLDecoder
 import java.time.LocalDate
 import kotlin.math.ceil
 
-/** A friend's share code: `hwfc_…`, or `headwind://friend?c=hwfc_…` as their QR code holds it (services/feed_tokens.py). The app only
+/** A friend's share code: `hwfc_…`, or `headwind://friend?c=hwfc_…` as the QR code of an older Headwind holds it (services/feed_tokens.py). The app only
  * recognises it; the server reads what's in it. As ios/Headwind/Friends/FriendLink.swift. */
 object FriendLink {
     const val CODE_PREFIX = "hwfc_"

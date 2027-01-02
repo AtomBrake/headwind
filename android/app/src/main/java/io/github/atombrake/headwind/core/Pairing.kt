@@ -22,23 +22,48 @@ fun isSameServer(one: String?, other: String?): Boolean {
     return one == other || runCatching { URI(one) == URI(other) }.getOrDefault(false)
 }
 
-/** Parses and checks `headwind://pair?u=<server>&t=<token>`, the link routes/phones.py puts in the QR code (as ios/Shared/Pairing.swift). */
+/** What a pairing link holds: a server, with a one-time [code] that its owner must allow (Session.pair), or the [token] itself for an older app. */
+data class PairOffer(val server: String, val code: String? = null, val token: String? = null) {
+    val host: String get() = Pairing(server, "").host
+}
+
+/** The server's reply to a code (POST /api/pair): [state] is waiting, with the [number] that the Phones page shows too, or allowed, with the [token]. */
+@Serializable data class PairReply(val state: String, val number: String? = null, val token: String? = null)
+
+/**
+ * Parses and checks `headwind://pair?u=<server>&c=<code>`, the link routes/phones.py puts in the QR code, and the one with `t=<token>` in place of the
+ * code (as ios/Shared/Pairing.swift).
+ */
 object PairLink {
     const val TOKEN_PREFIX = "hw_"
+    const val CODE_PREFIX = "hwp_"
 
     /** Plain http only for a server on this device, in debug builds: with `adb reverse tcp:5551 tcp:5551` that's a dev server on the Mac. */
     private val allowsLocalHttpByDefault = BuildConfig.DEBUG
 
-    fun parse(text: String, allowsLocalHttp: Boolean = allowsLocalHttpByDefault): Pairing {
+    fun offer(text: String, allowsLocalHttp: Boolean = allowsLocalHttpByDefault): PairOffer {
         val uri = runCatching { URI(text.trim()) }.getOrNull() ?: throw AppError.notAPairingLink
         if (!uri.scheme.equals("headwind", ignoreCase = true) || !uri.host.equals("pair", ignoreCase = true)) {
             throw AppError.notAPairingLink
         }
         val query = queryItems(uri.rawQuery)
-        return make(query["u"].orEmpty(), query["t"].orEmpty(), allowsLocalHttp)
+        val code = query["c"]?.trim()
+        if (code != null) {
+            val server = address(query["u"].orEmpty(), allowsLocalHttp)
+            if (!code.startsWith(CODE_PREFIX) || code.length <= CODE_PREFIX.length + 16) throw AppError.notAPairingLink
+            return PairOffer(server, code = code)
+        }
+        return make(query["u"].orEmpty(), query["t"].orEmpty(), allowsLocalHttp).let { PairOffer(it.server, token = it.token) }
     }
 
     fun make(server: String, token: String, allowsLocalHttp: Boolean = allowsLocalHttpByDefault): Pairing {
+        val address = address(server, allowsLocalHttp)
+        val t = token.trim()
+        if (!t.startsWith(TOKEN_PREFIX) || t.length <= TOKEN_PREFIX.length + 16) throw AppError.badToken
+        return Pairing(address, t)
+    }
+
+    private fun address(server: String, allowsLocalHttp: Boolean): String {
         val address = server.trim().trimEnd('/')
         val uri = runCatching { URI(address) }.getOrNull()
         val scheme = uri?.scheme?.lowercase()
@@ -46,9 +71,7 @@ object PairLink {
         if (scheme == null || host.isNullOrEmpty()) throw AppError.missingServer
         val isLocal = host in setOf("localhost", "127.0.0.1", "::1", "[::1]")
         if (!(scheme == "https" || (scheme == "http" && isLocal && allowsLocalHttp))) throw AppError.insecureServer
-        val t = token.trim()
-        if (!t.startsWith(TOKEN_PREFIX) || t.length <= TOKEN_PREFIX.length + 16) throw AppError.badToken
-        return Pairing(address, t)
+        return address
     }
 
     private fun queryItems(raw: String?): Map<String, String> =

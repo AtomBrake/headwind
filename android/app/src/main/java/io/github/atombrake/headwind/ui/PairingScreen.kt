@@ -37,7 +37,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,7 +58,6 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import io.github.atombrake.headwind.R
 import io.github.atombrake.headwind.core.AppError
 import io.github.atombrake.headwind.core.PairLink
-import kotlinx.coroutines.launch
 
 /** Google's code scanner, which runs in Play services with its own camera screen, so the app needs no camera permission (as the iPhone's
  * VisionKit scanner needs none of its own). Closing it without a scan calls neither. */
@@ -75,7 +73,7 @@ internal fun scanQr(context: Context, onText: (String) -> Unit, onFailure: (Stri
 fun PairingScreen() {
     val session = LocalSession.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val app = headwindApp()
     val serverField = rememberTextFieldState()
     val tokenField = rememberTextFieldState()
     val server = serverField.text.toString()
@@ -84,8 +82,9 @@ fun PairingScreen() {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
+    // By the app and not this screen: it goes on while the phone is turned
     fun run(action: suspend () -> Unit) {
-        scope.launch {
+        app.run {
             busy = true
             error = null
             try { action() } catch (e: AppError) { error = e.message } finally { busy = false }
@@ -107,10 +106,10 @@ fun PairingScreen() {
     // A headwind://pair link opened from outside while unpaired: one that can't be read says why here; one that can waits for the
     // dialog below, so a link from a web page or a message can't pair the phone with its server unseen.
     val pending = session.pendingLink
-    val offeredHost = pending?.let { runCatching { PairLink.parse(it).host }.getOrNull() }
+    val offeredHost = pending?.let { runCatching { PairLink.offer(it).host }.getOrNull() }
     LaunchedEffect(pending) {
         if (pending != null && offeredHost == null) {
-            error = runCatching { PairLink.parse(pending) }.exceptionOrNull()?.message
+            error = runCatching { PairLink.offer(pending) }.exceptionOrNull()?.message
             session.pendingLink = null
         }
     }
@@ -126,7 +125,9 @@ fun PairingScreen() {
             buildAnnotatedString {
                 append("On your Headwind server, open ")
                 withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Settings → Phones") }
-                append(", enter a name for this phone and create a pairing. Then scan the QR code that it shows.")
+                append(" and select ")
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Show pairing code") }
+                append(". Then scan the QR code that it shows, and allow this phone there.")
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -199,4 +200,23 @@ fun PairingScreen() {
             dismissButton = { TextButton(onClick = { session.pendingLink = null }) { Text("Cancel") } },
         )
     }
+}
+
+/** While the owner has not answered yet, over whatever screen started the pairing. */
+@Composable
+fun WaitingToBeAllowed() {
+    val session = LocalSession.current
+    val number = session.pairingNumber ?: return
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text("Allow this phone") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("On your Headwind server, Settings → Phones now asks about this phone. Select Allow there if it shows this number:")
+                Text(number, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("pairing-number"))
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            }
+        },
+        confirmButton = { TextButton(onClick = session::stopPairing) { Text("Cancel") } },
+    )
 }
