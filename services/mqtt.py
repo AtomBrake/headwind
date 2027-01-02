@@ -1107,6 +1107,11 @@ def _broker_send(msgs, host, port, auth, tls=None):
 # (challenge_<id>_place, _total and _leader), each with its details as attributes. Distances, climbs and times are in mi, ft and hours, as
 # the other sensors are. Which were published is kept in GoalNews ('ha', services/goal_news), so one whose goal or challenge has gone (or
 # whose feature is switched off) is taken down, even after a restart.
+# A challenge's have no state_class, so Home Assistant keeps no long-term statistics for them: it would go on showing an error for each
+# after the challenge ends and its entities go. Those published with one before that keep it while they last, as taking it away is an error
+# in Home Assistant too. What tells them apart is the value of the note: NO_STATISTICS, or 1.
+
+NO_STATISTICS = {'statistics': False}
 
 _PROGRESS_UNITS = {'distance': 'mi', 'climb': 'ft', 'time': 'h', 'count': 'activities'}
 
@@ -1190,13 +1195,18 @@ def _progress_msgs(rid, force=False):
     try:
         db = get_db()
         sensors = _progress_sensors(db, rid)
-        published = set(goal_news.notes(db, 'ha'))
+        noted = goal_news.notes(db, 'ha')
+        published = set(noted)
+        left_some = {(v or {}).get('uid') for v in goal_news.notes(db, 'ha_gone').values()}      # back before its statistics were deleted
     except Exception:
         log.warning('Working out the goal and challenge entities failed', exc_info=True)
         return [], lambda: None
+    with_statistics = {u for u, v in noted.items() if v != NO_STATISTICS}
     msgs, sent = [], {}
     for x in sensors:
         uid = x['uid']
+        if x['number'] and uid not in published and (uid.startswith('goal_') or uid in left_some):
+            with_statistics.add(uid)
         attrs = json.dumps(x['attrs'], separators=(',', ':'), sort_keys=True)
         key = (x['name'], x['state'], attrs)
         if not force and uid in published and _last_state.get(uid) == key:
@@ -1204,7 +1214,8 @@ def _progress_msgs(rid, force=False):
         config_topic, state_topic, config_json = _discovery(uid, x['name'], x['icon'], x['unit'])
         config = json.loads(config_json)
         config['json_attributes_topic'] = _attr_topic(uid)
-        if x['number']:
+        config.pop('state_class', None)                     # _discovery's, for the unit
+        if x['number'] and uid in with_statistics:
             config['state_class'] = 'measurement'
         msgs.append({'topic': config_topic, 'payload': json.dumps(config), 'retain': True, 'qos': 1})
         msgs.append({'topic': state_topic, 'payload': x['state'], 'retain': True, 'qos': 1})
@@ -1212,7 +1223,7 @@ def _progress_msgs(rid, force=False):
         sent[uid] = key
     gone = published - {x['uid'] for x in sensors}
     from services import ha_statistics
-    left = ha_statistics.entity_ids(rid, gone)              # asked before the removal: Home Assistant forgets which id each had
+    left = ha_statistics.entity_ids(rid, gone & with_statistics)     # asked before the removal: Home Assistant forgets which id each had
     for uid in sorted(gone):
         config_topic, state_topic, _ = _discovery(uid, uid, None, None)
         for topic in (config_topic, state_topic, _attr_topic(uid)):
@@ -1224,7 +1235,7 @@ def _progress_msgs(rid, force=False):
             for uid in gone:
                 _last_state.pop(uid, None)
             for uid in set(sent) - published:
-                goal_news.note(db, 'ha', uid, 1)
+                goal_news.note(db, 'ha', uid, 1 if uid in with_statistics else NO_STATISTICS)
             goal_news.forget(db, 'ha', gone)
             ha_statistics.note_gone(db, left, back=set(sent))
             db.commit()

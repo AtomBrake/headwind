@@ -47,12 +47,6 @@ The sequence is: the dev branch and the channels, the new name, then the first s
 
 ### Housekeeping
 
-- [ ] **Do not ask for an OpenAI key when no AI is set up** (Tom, 2026-12-27). Headwind also supports Claude and a local Ollama, but the message names only OpenAI. For example, the **AI Coach** page shows "Add an OpenAI API key in Settings to analyse new activities automatically."
-  - **The cause:** `missing_key_message` in `services/ai.py` writes all of these messages. If `aiProvider` in Settings is empty, the function uses OpenAI. The form in **Settings → AI** also starts with OpenAI selected. Thus a saved `openai` with no key does not show that the athlete selected OpenAI.
-  - **Where it shows:** the AI Coach page (`routes/ai_page.py`), the training plans (`routes/training.py`, `services/training_plan.py`), the analysis of an activity (`generate_analysis` in `services/ai.py`), and meals and screenshots (`services/food_vision.py`). The two apps show the same text when `/api/v1` returns it as an error.
-  - [ ] **Change the text** in `missing_key_message`, so that it names no provider unless the athlete selected Claude. For example: "Set up an AI provider in Settings → AI to get a training plan." The iPhone and Android apps already say "no AI provider" for meals. If possible, make **Settings → AI** a link on the web pages.
-  - [ ] **Change the tests** that look for "API key in Settings": `tests/test_auto_analyse.py` and `tests/test_food_logging_api.py`. Add a test for a server with no provider, and for OpenAI and Claude with no key.
-
 - [ ] **Run this repo as a project of its own, split from upstream.** Decided 2026-11-23. Upstream (lordmaa/headwind) closed the PRs of this repo unmerged, and force-pushed its own rewrite (0.8–0.9). Thus the two have no shared history, and this one goes its own way (multi-sport, the iPhone and Watch app, imports). The new name comes before the public release (**Rename the project before going public** below Public release).
 
   This is already done:

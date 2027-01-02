@@ -402,10 +402,11 @@ def get_chat():
 
 
 def missing_key_message(purpose='to use AI features'):
-    """'Add a Claude API key in Settings …', naming whichever provider is chosen."""
+    """'Set up an AI provider in Settings → AI …'. It names Claude only if the athlete selected it. OpenAI is what the form in Settings starts
+    with, so a saved 'openai' without a key does not show that the athlete selected OpenAI."""
     s = query_db('SELECT aiProvider FROM Settings WHERE id=1', one=True)
-    provider = (s['aiProvider'] if s else None) or 'openai'
-    return f'Add {"a Claude" if provider == "claude" else "an OpenAI"} API key in Settings {purpose}.'
+    what = 'Add a Claude API key' if s and s['aiProvider'] == 'claude' else 'Set up an AI provider'
+    return f'{what} in Settings → AI {purpose}.'
 
 
 def _format_receipts(receipts):
