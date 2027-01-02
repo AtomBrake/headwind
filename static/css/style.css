@@ -534,6 +534,7 @@ body {
 .btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;      /* for a button wider than its text: full width, or a share of a row */
   gap: 0.375rem;
   padding: 0.5rem 1rem;
   border-radius: 0.375rem;
@@ -565,7 +566,7 @@ body {
 .btn-danger-quiet:hover { background: var(--danger-soft); }
 
 .btn-sm    { padding: 0.25rem 0.6rem; font-size: 0.8125rem; }       /* in a table row, a card header or a toolbar */
-.btn-block { width: 100%; justify-content: center; }               /* the one action of a narrow form or dialog */
+.btn-block { width: 100%; }                                         /* the one action of a narrow form or dialog */
 .btn:disabled, .btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 
 /* A small label on a row or card: a status (ok / soon / due / overdue), a sport, "Default" */

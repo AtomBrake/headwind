@@ -27,6 +27,8 @@ Each page uses the same small set of parts from `static/css/style.css`. Use thes
 | `btn-sm` | In a table row, a card header or a toolbar. |
 | `btn-block` | Full width, for the one action of a narrow form or dialog. |
 
+`btn` puts its text in the centre, at each width. Do not add `justify-content: center` to a button.
+
 Use these words:
 
 - **Add …** creates something.

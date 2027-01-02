@@ -368,8 +368,6 @@ The web part of this section is complete: training load, fitness and zones, plan
 
 ### Activities and stats
 
-- [ ] **Buttons with the full width have their text at the left.** `.btn` is a flex box without `justify-content`, and only `.btn-block` (`static/css/style.css`) puts the text in the centre. These buttons set only the width: **Sign in** (`templates/login.html`), **Continue** in the setup (`.submit-btn`, `templates/setup.html`) and the segment buttons (`templates/activity.html`). Use `.btn-block`, or its rule, for each of them.
-
 - [ ] **Same route: what is left.** `services/matched.py` and the Same route card of the activity page are done.
   - [ ] The rank uses only the moving time. A route that matches at ±12% could use the speed. A "fair" comparison could include the wind (`weatherWindRel` shows but is not used).
   - [ ] Pedal rides and e-bike rides of one commute stay apart, as segment PRs do. Offer to show the two in one chart, with a mark for each.
